@@ -72,7 +72,7 @@ lấy theo **người tổ chức**; truy cập của khách chỉ áp cho tài 
   thêm họ vào nhóm như thành viên; họ luôn mang vai trò Khách. Giới hạn của khách: không tạo nhóm, không tìm nhóm công khai,
   không tạo cuộc họp, không thêm ứng dụng/tab; các quyền gọi, video, chia sẻ màn hình, chat, sửa/xoá tin theo mục "Truy cập
   của khách" (docs/00 D64, D65).
-- **Người không có tài khoản** vào cuộc họp bằng liên kết + mật mã (hoặc liên kết riêng của webinar), qua phòng chờ, được
+- **Người không có tài khoản** vào cuộc họp bằng liên kết trong thư mời, hoặc mã + mật mã (hoặc liên kết riêng của webinar), qua phòng chờ, được
   ghi "Chưa xác minh". Tắt bằng chính sách cuộc họp "Người không có tài khoản được vào cuộc họp".
 
 ## 6. Ứng dụng desktop (Windows)

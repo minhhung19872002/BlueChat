@@ -2124,6 +2124,12 @@ public sealed class Meeting : Entity
 
     public required string PasscodeHash { get; set; }
 
+    /// <summary>SHA-256 of the secret in the meeting's shared link (T-1000, docs/00 D154); null until it has one.</summary>
+    public byte[]? LinkHash { get; set; }
+
+    /// <summary>The passcode and the link's secret, sealed (Data Protection), to show them again to those who may share the meeting.</summary>
+    public string? SealedJoin { get; set; }
+
     public required string IcsUid { get; set; }
 
     /// <summary>Presenters the organiser made breakout room managers (T-714): they run the rooms as the organisers do.</summary>

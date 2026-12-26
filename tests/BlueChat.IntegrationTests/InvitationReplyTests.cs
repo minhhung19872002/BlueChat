@@ -58,7 +58,7 @@ public sealed partial class InvitationReplyTests(StackFixture stack)
             .Where(e => ((string)e.Key).StartsWith("BC_", StringComparison.Ordinal) && (string)e.Key != "BC_MEETING_REPLY_DOMAIN").ToDictionary(e => (string)e.Key, e => (string?)e.Value);
         var services = stack.Api.Services;
         var before = new MeetingMails(services.GetRequiredService<IServiceScopeFactory>(), BcSettings.Load(new ConfigurationBuilder().AddInMemoryCollection(values).Build()),
-            services.GetRequiredService<MeetingResponseLinks>(), TimeProvider.System, NullLogger<MeetingMails>.Instance);
+            services.GetRequiredService<MeetingResponseLinks>(), services.GetRequiredService<MeetingJoinSecrets>(), TimeProvider.System, NullLogger<MeetingMails>.Instance);
 
         // The API's own sender runs every 15 seconds: when it got to a mail first, look at another.
         for (var attempt = 1; ; attempt++)

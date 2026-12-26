@@ -9,7 +9,10 @@ import { inDesktopApp } from "./desktop/bridge";
 import { watchInstall } from "./layout/appIcon";
 import { dropOldShared } from "./modules/share/shared";
 import { startIconTips } from "./layout/iconTips";
+import { takeMeetingSecret } from "./modules/calendar/meetingSecret";
 import { markTappedMessage } from "./layout/tappedMessage";
+
+takeMeetingSecret();
 
 applyEfficiency();
 

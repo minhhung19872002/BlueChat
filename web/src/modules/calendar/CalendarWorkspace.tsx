@@ -21,6 +21,7 @@ import { RecapDialog } from "./RecapDialog";
 import { RecapsDialog } from "./RecapsDialog";
 import { RequestRecapAccess } from "./RequestRecapAccess";
 import { CopyMeetingLink } from "./CopyMeetingLink";
+import { MeetingJoinInfoButton } from "./MeetingJoinInfo";
 import { MeetingDetails } from "./MeetingDetails";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { MeetNowDialog } from "./MeetNowDialog";
@@ -603,7 +604,7 @@ export function CalendarWorkspace() {
                   <button type="button" onClick={() => navigate(`/chat?c=${m.conversationId}`)}>{t("meeting.openChat")}</button>
                   {m.eventStaff && <button type="button" onClick={() => void townHallsApi.eventChat(m.id)
                     .then((chat) => navigate(`/chat?c=${chat.conversationId}`)).catch(() => setNotice(t("townHall.eventChatFailed")))}>{t("townHall.eventChat")}</button>}
-                  <CopyMeetingLink joinCode={m.joinCode} />
+                  <CopyMeetingLink meetingId={m.id} />
                   {m.organizerId === me && m.type === 0 && !m.cancelled && m.recurrence === null && <button type="button" onClick={() => setEditing(m)}>{t("meeting.edit")}</button>}
                   {/* Just this one of a series (T-960): its time, title and details. */}
                   {m.organizerId === me && m.type === 0 && !m.cancelled && m.recurrence !== null && m.occurrenceStart && <button type="button" onClick={() => setEditing(m)}>{t("meeting.editOne")}</button>}
@@ -621,6 +622,7 @@ export function CalendarWorkspace() {
                   <button type="button" aria-expanded={moreOf === rowKey(m)} onClick={() => setMoreOf((now) => now === rowKey(m) ? null : rowKey(m))}>
                     {t("meeting.moreActions")} {moreOf === rowKey(m) ? <UpOutlined aria-hidden="true" /> : <DownOutlined aria-hidden="true" />}</button>
                   {moreOf === rowKey(m) && <div className="bc-calendar-meeting-more" role="group" aria-label={t("meeting.moreOf", { title: m.title })}>
+                    {m.type !== WEBINAR && m.type !== TOWN_HALL && !m.cancelled && <MeetingJoinInfoButton meetingId={m.id} title={m.title} />}
                     {m.organizerId !== me && m.myResponse !== null && <button type="button" title="Ctrl+Alt+F" onClick={() => setForwarding(m)}>{t("meeting.forward")}</button>}
                     {m.organizerId === me && m.type === 0 && <button type="button" onClick={() => setDuplicating(m)}>{t("meeting.duplicate")}</button>}
                     {/* How this meeting shows in my availability (T-349). */}

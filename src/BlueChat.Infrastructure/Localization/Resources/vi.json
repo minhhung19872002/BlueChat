@@ -284,6 +284,7 @@
   "error.meeting_invite_forwarding_off": "Cuộc họp này không cho chuyển tiếp.",
   "error.meeting_not_cancelled": "Cuộc họp chưa bị huỷ.",
   "error.meeting_passcode_wrong": "Mật mã không đúng.",
+  "error.meeting_link_fixed": "Webinar và họp toàn thể giữ nguyên liên kết; chỉ liên kết của cuộc họp mới đổi được.",
   "error.meeting_options_invalid": "Các tuỳ chọn cuộc họp này không hợp lệ.",
   "praise.for": "Dành cho {0}",
   "praise.badge.thanks": "Cảm ơn bạn",

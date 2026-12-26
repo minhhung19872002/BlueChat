@@ -59,7 +59,7 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         [FromQuery] bool followed = false, CancellationToken ct = default) =>
         ApiResponse.Ok(await mediator.Send(new GetMyMeetingRecaps(q, attended, recorded, before, limit, missed, followed), ct));
 
-    public sealed record JoinBody(string? Passcode);
+    public sealed record JoinBody(string? Passcode, string? LinkSecret = null);
 
     /// <summary>A meeting by its join code (T-147): what it is and whether a passcode is needed.</summary>
     /// <summary>At home: meetings of other organisations the caller is invited to (T-239), joined through those organisations.</summary>
@@ -78,7 +78,17 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
 
     [HttpPost("by-code/{code}/join")]
     public async Task<ApiResponse<MeetingDto>> Join(string code, JoinBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new JoinMeetingByCode(code, body.Passcode), ct));
+        ApiResponse.Ok(await mediator.Send(new JoinMeetingByCode(code, body.Passcode, body.LinkSecret), ct));
+
+    /// <summary>How to share the meeting (T-1000): its ID and link; the link's secret for those who may share it, the passcode for its organisers.</summary>
+    [HttpGet("{meetingId:guid}/join-info")]
+    public async Task<ApiResponse<MeetingJoinInfoDto>> JoinInfo(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMeetingJoinInfo(meetingId), ct));
+
+    /// <summary>A new ID, passcode and link (T-1000), for its organisers: the old ones stop working and everyone invited is sent the new.</summary>
+    [HttpPost("{meetingId:guid}/join-info/renew")]
+    public async Task<ApiResponse<MeetingJoinInfoDto>> RenewJoinInfo(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RenewMeetingJoinInfo(meetingId), ct));
 
     /// <summary>A channel meeting into my own calendar (T-548).</summary>
     [HttpPost("{meetingId:guid}/add-to-calendar")]

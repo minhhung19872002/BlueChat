@@ -18,7 +18,7 @@ namespace BlueChat.Infrastructure.Meetings;
 /// REQUEST when it is created or changed and a CANCEL when it is cancelled, with the meeting's current SEQUENCE. Mails go
 /// through an outbox and are retried (1, 2, 4… minutes, eight tries); nothing is sent without SMTP configured.
 /// </summary>
-public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings settings, MeetingResponseLinks links, TimeProvider clock, ILogger<MeetingMails> log)
+public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings settings, MeetingResponseLinks links, MeetingJoinSecrets secrets, TimeProvider clock, ILogger<MeetingMails> log)
 {
     public const int MaxAttempts = 8;
     public const int BatchSize = 50;
@@ -32,10 +32,10 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
     /// <summary>
     /// Queues one mail per invitee in <paramref name="to"/> that has an address (call before SaveChanges, in the same unit
     /// of work): REQUEST to those invited now, CANCEL to those dropped or to everyone when the meeting is cancelled.
-    /// <paramref name="passcode"/> only with a new meeting's first request.
+    /// The passcode and the link's secret are not in the queue: they are read when the mail goes out (T-1000).
     /// </summary>
     public static async Task EnqueueAsync(BlueChatDbContext db, Meeting meeting, string method, IReadOnlyList<MeetingInvitee> to,
-        string? passcode, DateTimeOffset now, CancellationToken ct, DateTimeOffset? occurrence = null)
+        DateTimeOffset now, CancellationToken ct, DateTimeOffset? occurrence = null)
     {
         var userIds = to.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).ToList();
         var users = await db.Users.Where(u => userIds.Contains(u.Id) && u.Email != null).ToDictionaryAsync(u => u.Id, u => (u.Email!, u.DisplayName), ct);
@@ -49,7 +49,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
 
             db.MeetingMails.Add(new MeetingMail
             {
-                MeetingId = meeting.Id, Email = email, Name = name, Method = method, Sequence = meeting.IcsSequence, Passcode = passcode,
+                MeetingId = meeting.Id, Email = email, Name = name, Method = method, Sequence = meeting.IcsSequence,
                 NextAttemptAt = now, OccurrenceStart = occurrence,
             });
         }
@@ -84,7 +84,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             {
                 await SendAsync(db, mail, now, ct);
                 mail.SentAt = now;
-                mail.Passcode = null; // the passcode leaves the database once it is in the invitee's mail
+                mail.Passcode = null; // a guest's one-time code leaves the database once it is in their mail
                 sent++;
             }
             catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -139,14 +139,19 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         IEnumerable<string> J(string key, params object[] args) =>
             joinCultures.Select(c => string.Format(c, JsonStringLocalizerFactory.Get(key, c), args)).Distinct();
 
-        // A webinar registrant's own link (T-186) stands in for the code and passcode.
-        var joinUrl = mail.JoinUrl ?? $"{settings.WebUrl}/meet/{meeting.JoinCode}";
         // A webinar registrant's mail (it has their own link) names only them, never the organisation's people (BUG-078).
         var attendees = mail.JoinUrl is not null ? [new ICalendarAttendee(mail.Email, mail.Name, true, "NEEDS-ACTION")]
             : invitees.Select(i => i.UserId is { } id && users.TryGetValue(id, out var u)
                 ? (u.Email is { } e ? new ICalendarAttendee(e, u.DisplayName, i.Required, PartStat(i.Response)) : null)
                 : i.Email is { } email ? new ICalendarAttendee(email, null, i.Required, PartStat(i.Response)) : null)
             .OfType<ICalendarAttendee>().ToList();
+        // The link that lets its holder in, and the passcode (T-1000): to those invited now, never with a cancellation, so that someone taken off
+        // does not get what was renewed since.
+        var invited = mail.JoinUrl is null && mail.Method != "CANCEL" && attendees.Any(a => string.Equals(a.Email, mail.Email, StringComparison.OrdinalIgnoreCase));
+        var secret = invited ? await secrets.ReadAsync(db, meeting, ct) : null;
+        var shownPasscode = invited ? secret?.Passcode ?? mail.Passcode : null;
+        // A webinar registrant's own link (T-186) stands in for the code and passcode.
+        var joinUrl = mail.JoinUrl ?? secrets.Link(meeting, secret);
         var code = string.Join(' ', Enumerable.Range(0, 4).Select(k => meeting.JoinCode.Substring(k * 3, 3)));
         var description = new StringBuilder();
         foreach (var c in joinCultures)
@@ -158,7 +163,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
                 description.AppendLine(Lc("meetingMail.code", code));
             }
 
-            if (mail.Passcode is { } passcode)
+            if (shownPasscode is { } passcode)
             {
                 description.AppendLine(Lc("meetingMail.passcode", passcode));
             }
@@ -271,7 +276,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             if (mail.JoinUrl is null)
             {
                 html.Append("<p>").Append(string.Join("<br>", J("meetingMail.code", code).Select(WebUtility.HtmlEncode)));
-                if (mail.Passcode is { } p)
+                if (shownPasscode is { } p)
                 {
                     html.Append("<br>").Append(string.Join("<br>", J("meetingMail.passcode", p).Select(WebUtility.HtmlEncode)));
                 }

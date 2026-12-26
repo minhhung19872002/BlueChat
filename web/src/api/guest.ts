@@ -25,7 +25,7 @@ const passKey = (code: string) => `bc.guest.${code}`;
  */
 export async function guestJoin(code: string, name: string, passcode: string, webinarToken?: string, consent = false,
   /** The address and one-time code when the meeting asks guests to verify (T-605). */
-  verify: { email?: string; emailCode?: string; captcha?: string } = {}): Promise<GuestJoin> {
+  verify: { email?: string; emailCode?: string; captcha?: string; linkSecret?: string | null } = {}): Promise<GuestJoin> {
   const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json", "Accept-Language": i18n.language || "en" };
   const pass = sessionStorage.getItem(passKey(code));
   if (pass) headers["X-BC-Guest"] = pass;
@@ -33,6 +33,8 @@ export async function guestJoin(code: string, name: string, passcode: string, we
     method: "POST", headers, body: JSON.stringify({ ...(webinarToken ? { webinarToken } : { name, passcode }), ...(consent ? { consent } : {}),
       ...(verify.email ? { email: verify.email } : {}), ...(verify.emailCode ? { emailCode: verify.emailCode } : {}),
       ...(verify.captcha ? { captcha: verify.captcha } : {}),
+      // The secret of the link that was opened (T-1000), instead of the passcode.
+      ...(verify.linkSecret ? { linkSecret: verify.linkSecret } : {}),
       // A browser under automation says so (T-515): the meeting may keep it waiting apart or turn it away.
       ...(navigator.webdriver ? { automated: true } : {}) }), credentials: "omit",
   });

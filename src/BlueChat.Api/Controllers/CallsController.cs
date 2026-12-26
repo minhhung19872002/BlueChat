@@ -305,10 +305,10 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CallDto>> HangUp(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new HangUpCall(callId), ct));
 
     public sealed record GuestJoinBody(string? Name, string? Passcode, string? WebinarToken = null, bool Consent = false, bool Automated = false,
-        string? Email = null, string? EmailCode = null, string? Captcha = null);
+        string? Email = null, string? EmailCode = null, string? Captcha = null, string? LinkSecret = null);
 
     /// <summary>
-    /// Someone without an account joins a meeting by its link (T-178, docs/00 D47): name and passcode, their pass (if any) in
+    /// Someone without an account joins a meeting by its link (T-178, docs/00 D47): name and passcode (or the link's own secret, T-1000), their pass (if any) in
     /// the X-BC-Guest header. Called again while waiting; answers where they stand and, once let in, a ticket.
     /// </summary>
     [AllowAnonymous]
@@ -316,7 +316,7 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<GuestJoinDto>> GuestJoin(string code, GuestJoinBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GuestJoinMeeting(code, body.Name ?? "", body.Passcode ?? "", Request.Headers[GuestPasses.Header].FirstOrDefault(),
             body.WebinarToken, HttpContext.Connection.RemoteIpAddress?.ToString(), body.Consent, Request.Headers.UserAgent.ToString(), body.Automated,
-            body.Email, body.EmailCode, body.Captcha), ct));
+            body.Email, body.EmailCode, body.Captcha, body.LinkSecret), ct));
 
     public sealed record QualityBody(DateTimeOffset From, DateTimeOffset To, int AudioPackets, double? RttMsAvg, double? RttMsMax, double? LossUpAvg,
         double? LossDownAvg, double? JitterMsAvg, string? Connection, int VideoPackets = 0, double? VideoFrameLossAvg = null, double? VideoLossAvg = null,

@@ -2895,7 +2895,6 @@
     "created": "Meeting scheduled",
     "joinCode": "Meeting ID",
     "passcode": "Passcode",
-    "passcodeOnce": "Note the passcode now: it can't be shown again.",
     "done": "Done",
     "cancelled": "Cancelled",
     "response0": "Not answered",
@@ -2994,7 +2993,21 @@
     "configureOptions": "Configure meeting options",
     "startMeeting": "Start meeting",
     "inRoom": "Room: {name}",
-    "noChannel": "No channel"
+    "noChannel": "No channel",
+    "joinInfo": "Joining information",
+    "joinInfoLoading": "Getting the joining information…",
+    "joinInfoFailed": "The joining information couldn't be loaded.",
+    "joinInfoLater": "You can see these again, or renew them, in the calendar: More > Joining information.",
+    "linkOpens": "Whoever opens this link types no passcode. The lobby and the meeting options still apply.",
+    "linkAsks": "This link asks people who were not invited for the passcode. Ask the organiser for a link to share.",
+    "passcodeUnknown": "This meeting's passcode was given out before BlueChat could show it again. It still works; renew to get one you can see.",
+    "renew": "Renew ID, passcode and link",
+    "renewAsk": "The current ID, passcode and link stop working at once, and everyone invited is sent the new ones. People already in the meeting stay, but someone without an account who loses the connection needs the new link.",
+    "renewNow": "Renew and send",
+    "renewKeep": "Keep them",
+    "renewed": "Renewed. The old link and passcode no longer work.",
+    "linkEnded": "This link no longer works: the organiser may have renewed it. Ask for the new link, or enter the passcode.",
+    "linkEndedAsk": "The organiser may have renewed the link. Ask them for the new one."
   },
   "meetingTemplates": {
     "yours": "Your templates",
@@ -3458,7 +3471,8 @@
     "notStarted": "The meeting has not started yet. You join as soon as someone from the organisation starts it.",
     "lobby": "Someone in the meeting will let you in soon.",
     "denied": "You weren't let into the meeting.",
-    "left": "You left the meeting."
+    "left": "You left the meeting.",
+    "passcodeHint": "It's in the invitation. Leave it empty if the invitation has none."
   },
   "workflows": {
     "title": "Workflows",

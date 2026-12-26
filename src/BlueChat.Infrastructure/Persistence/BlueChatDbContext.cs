@@ -786,6 +786,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.JoinCode).HasMaxLength(12);
             e.Property(x => x.PasscodeHash).HasMaxLength(200);
+            e.Property(x => x.LinkHash).HasMaxLength(32);
+            e.Property(x => x.SealedJoin).HasMaxLength(1000);
             e.Property(x => x.IcsUid).HasMaxLength(200);
             e.Property(x => x.Options).HasColumnType("jsonb");
             e.Property(x => x.ThemeColor).HasMaxLength(7);

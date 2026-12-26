@@ -432,7 +432,7 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
-    public async Task Invitees_get_icalendar_requests_and_cancellations_by_mail_with_the_passcode_only_once()
+    public async Task Invitees_get_icalendar_requests_and_cancellations_by_mail_with_the_passcode_that_never_waits_in_the_queue()
     {
         var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
         var org = await PersonAsync(tenant, "Organiser");
@@ -442,6 +442,11 @@ public sealed class MeetingsTests(StackFixture stack)
         var id = created.GetProperty("meeting").GetProperty("id").GetGuid();
         var passcode = created.GetProperty("passcode").GetString()!;
         var code = created.GetProperty("meeting").GetProperty("joinCode").GetString()!;
+        var (queueScope, queue) = stack.Db();
+        await using (queueScope)
+        {
+            (await queue.MeetingMails.IgnoreQueryFilters().Where(m => m.MeetingId == id).ToListAsync()).Should().ContainSingle().Which.Passcode.Should().BeNull();
+        }
 
         var first = Calendar((await CalendarsTo(guest, 1)).Single());
         first.Should().Contain("METHOD:REQUEST").And.Contain("SEQUENCE:0").And.Contain($"mailto:{guest}").And.Contain("SUMMARY:Design review");
@@ -451,11 +456,11 @@ public sealed class MeetingsTests(StackFixture stack)
         var raws = await CalendarsTo(guest, 2);
         var update = raws.Select(Calendar).Single(c => c.Contains("SEQUENCE:1", StringComparison.Ordinal));
         update.Should().Contain("METHOD:REQUEST");
-        update.Replace("\r\n ", "", StringComparison.Ordinal).Should().NotContain(passcode, "the passcode went out once and left the database");
+        update.Replace("\r\n ", "", StringComparison.Ordinal).Should().Contain(passcode, "every invitation has it (T-1000)");
 
         await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/cancel", null));
         var cancel = (await CalendarsTo(guest, 3)).Select(Calendar).Single(c => c.Contains("METHOD:CANCEL", StringComparison.Ordinal));
-        cancel.Should().Contain("SEQUENCE:2").And.Contain("STATUS:CANCELLED");
+        cancel.Should().Contain("SEQUENCE:2").And.Contain("STATUS:CANCELLED").And.NotContain(passcode);
 
         var (scope, db) = stack.Db();
         await using (scope)
@@ -711,6 +716,16 @@ public sealed class MeetingsTests(StackFixture stack)
         }
 
         refusals.Distinct().Should().ContainSingle("nothing tells which IDs exist");
+
+        // Asking here is a guess like joining is (BUG-338): five of Carol's so far.
+        for (var i = 5; i < BlueChat.Infrastructure.Calls.GuestJoinLimit.PerAddress.Limit; i++)
+        {
+            (await CheckAsync(carol, code, "wrong1")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
+
+        (await CheckAsync(carol, code, passcode)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        (await carol.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { passcode })).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        (await CheckAsync(an, code, null)).StatusCode.Should().Be(HttpStatusCode.OK, "someone invited guesses nothing");
     }
 
     [Fact]

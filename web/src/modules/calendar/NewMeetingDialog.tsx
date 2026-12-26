@@ -17,7 +17,7 @@ import { Scheduler } from "./Scheduler";
 import { bookChosenRoom, formSpan, useRoomChoice } from "./RoomChoice";
 import { useWhen, wallTime, WhenFields } from "./WhenFields";
 import { useAgenda } from "./AgendaField";
-import { CopyMeetingLink, meetingLink } from "./CopyMeetingLink";
+import { MeetingJoinFacts } from "./MeetingJoinInfo";
 import "./CalendarWorkspace.css";
 
 interface Invitee { key: string; label: string; userId?: string; email?: string; required: boolean }
@@ -116,7 +116,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<{ meeting: Meeting; passcode: string } | null>(null);
+  const [created, setCreated] = useState<{ meeting: Meeting; passcode: string; link: string } | null>(null);
   // A room of the organisation (T-511, T-513): each shows whether it is free at the chosen time, before the meeting is sent.
   const span = formSpan(firstDay, time, minutes, timeZone);
   const roomChoice = useRoomChoice(span.from, span.to, invitees.length + 1);
@@ -205,13 +205,9 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         <h2>{t("meeting.created")}</h2>
         <p>{created.meeting.title}</p>
         {error && <p role="alert">{error}</p>}
-        <dl>
-          <dt>{t("meeting.joinCode")}</dt><dd>{created.meeting.joinCode.replace(/(\d{3})(?=\d)/g, "$1 ")}</dd>
-          <dt>{t("meeting.passcode")}</dt><dd>{created.passcode}</dd>
-          {created.meeting.roomName && <><dt>{t("meeting.room")}</dt><dd>{created.meeting.roomName}</dd></>}
-          <dt>{t("meeting.link")}</dt><dd><code>{meetingLink(created.meeting.joinCode)}</code> <CopyMeetingLink joinCode={created.meeting.joinCode} /></dd>
-        </dl>
-        <p className="bc-meeting-hint">{t("meeting.passcodeOnce")}</p>
+        <MeetingJoinFacts meetingId={created.meeting.id} joinCode={created.meeting.joinCode} passcode={created.passcode} link={created.link} />
+        {created.meeting.roomName && <dl><dt>{t("meeting.room")}</dt><dd>{created.meeting.roomName}</dd></dl>}
+        <p className="bc-meeting-hint">{t("meeting.joinInfoLater")}</p>
         <button type="button" onClick={onClose}>{t("meeting.done")}</button>
       </div>
     );

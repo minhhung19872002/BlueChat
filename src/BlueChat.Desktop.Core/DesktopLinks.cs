@@ -35,7 +35,11 @@ public static class DesktopLinks
             .Where(s => s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
             .ToList();
         var path = "/" + app.ToLowerInvariant() + (segments.Count > 0 ? "/" + string.Join('/', segments) : "");
-        var builder = new UriBuilder(server) { Path = path, Query = uri.Query.TrimStart('?'), Fragment = "" };
+        var builder = new UriBuilder(server) { Path = path, Query = uri.Query.TrimStart('?'),
+            // A meeting link's secret is in its fragment (T-1000): the page takes it and clears it.
+            Fragment = path.StartsWith("/meet/", StringComparison.Ordinal) && uri.Fragment.StartsWith("#k=", StringComparison.Ordinal)
+                && uri.Fragment[3..].All(char.IsAsciiLetterOrDigit) ? uri.Fragment[1..] : "",
+        };
         return builder.Uri;
     }
 
