@@ -7,6 +7,7 @@ let editor: Editor | null = null;
 afterEach(() => { editor?.destroy(); editor = null; vi.unstubAllGlobals(); });
 
 const make = (html: string) => {
+  editor?.destroy(); // one test makes several: each left open went on working after the page was gone
   editor = new Editor({ element: document.createElement("div"), extensions: [StarterKit, teamsFormatKeys(() => "Link")], content: html });
   editor.commands.selectAll();
   return editor;
