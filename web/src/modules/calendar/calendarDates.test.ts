@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, addMonths, civilDayOf, civilToday, monthGrid, startOfWeek, zonedInstant } from "./calendarDates";
+import { addDays, addMonths, civilDayOf, civilToday, clockValue, monthGrid, offeredStart, startOfWeek, zonedInstant } from "./calendarDates";
 
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -46,5 +46,15 @@ describe("civil calendar dates", () => {
     expect(december).toHaveLength(35);
     expect(monthGrid(new Date("2026-02-10T00:00:00Z"), 0)).toHaveLength(28); // February 2026 starts on a Sunday
     expect(monthGrid(new Date("2026-08-10T00:00:00Z"), 1)).toHaveLength(42); // six weeks
+  });
+
+  it("offers the usual start, or the next half hour once it has gone by today (BUG-323)", () => {
+    const day = new Date("2026-12-26T00:00:00Z");
+    const offered = (now: string, on = day) => clockValue(offeredStart(on, 9 * 60, "Asia/Ho_Chi_Minh", new Date(now)));
+    expect(offered("2026-12-26T01:00:00Z")).toBe("09:00"); // eight in the morning there
+    expect(offered("2026-12-26T07:10:00Z")).toBe("14:30");
+    expect(offered("2026-12-26T07:30:00Z")).toBe("15:00");
+    expect(offered("2026-12-26T16:45:00Z")).toBe("23:30"); // nothing later is left today
+    expect(offered("2026-12-26T07:10:00Z", new Date("2026-12-27T00:00:00Z"))).toBe("09:00");
   });
 });

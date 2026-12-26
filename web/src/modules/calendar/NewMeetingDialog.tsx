@@ -10,7 +10,7 @@ import { PersonFace } from "../../presence/PersonPhoto";
 import { useSession } from "../../store/session";
 import { ChannelType } from "../../api/types";
 import { MEETING_CATEGORIES, meetingsApi, type Meeting } from "../../api/meetings";
-import { civilDayOf, zonedInstant } from "./calendarDates";
+import { civilDayOf, clockValue, offeredStart, zonedInstant } from "./calendarDates";
 import { RepeatForm } from "./RepeatForm";
 import { cadenceRule, customFrom, describeRepeat, firstDayOf, REPEATS, withEnd, type Cadence, type RepeatEnd } from "./repeat";
 import { Scheduler } from "./Scheduler";
@@ -66,7 +66,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   // "selecting Category at the top of the scheduling form" (T-727): my own categories, set once the meeting exists.
   const [categories, setCategories] = useState<string[]>([]);
   const [date, setDate] = useState((source ? civilDayOf(new Date(source.startAt), timeZone) : day).toISOString().slice(0, 10));
-  const [time, setTime] = useState(source ? wallTime(new Date(source.startAt), timeZone) : `${String(Math.floor((startMinute ?? 540) / 60)).padStart(2, "0")}:${String((startMinute ?? 540) % 60).padStart(2, "0")}`);
+  const [time, setTime] = useState(source ? wallTime(new Date(source.startAt), timeZone) : clockValue(startMinute ?? offeredStart(day, 9 * 60, timeZone)));
   const [minutes, setMinutes] = useState(source ? Math.max(5, Math.round((new Date(source.endAt).getTime() - new Date(source.startAt).getTime()) / 60_000)) : 30);
   const one = edit?.recurrence ? edit.occurrenceStart ?? null : null;
   const series = !!edit?.recurrence && !one;

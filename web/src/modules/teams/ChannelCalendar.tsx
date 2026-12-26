@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { dateFormat, readerTime } from "../../format";
+import { dateFormat } from "../../format";
+import { civilDayOf, zonedInstant } from "../calendar/calendarDates";
 import { meetingsApi } from "../../api/meetings";
 import { NewMeetingDialog } from "../calendar/NewMeetingDialog";
 import { useSession } from "../../store/session";
@@ -21,7 +22,7 @@ export function ChannelCalendar({ teamId, channelId, timeZone, onJoin, canSchedu
 }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const [start, setStart] = useState(() => readerTime(new Date(), 0, 0));
+  const [start, setStart] = useState(() => zonedInstant(civilDayOf(new Date(), timeZone), 0, timeZone));
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<string[]>([]);
   const [addFailed, setAddFailed] = useState(false);
@@ -63,7 +64,7 @@ export function ChannelCalendar({ teamId, channelId, timeZone, onJoin, canSchedu
           </li>)}</ul>
         </div>;
       })}
-      {adding && <NewMeetingDialog day={start} timeZone={timeZone} initialChannel={`${teamId}/${channelId}`} onClose={() => setAdding(false)}
+      {adding && <NewMeetingDialog day={civilDayOf(start, timeZone)} timeZone={timeZone} initialChannel={`${teamId}/${channelId}`} onClose={() => setAdding(false)}
         onCreated={() => { setAdding(false); void queryClient.invalidateQueries({ queryKey: ["channel-meetings", teamId, channelId] }); }} />}
     </section>
   );
