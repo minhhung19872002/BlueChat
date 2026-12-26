@@ -690,6 +690,8 @@ function ReplyBox({ postId, drafts, onReply, startOpen = false, mentionItems, of
   onSchedule?: (post: PostToSchedule) => Promise<void> }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(startOpen);
+  // Opened by the person, not by a kept draft: the cursor goes into the box.
+  const [asked, setAsked] = useState(false);
   const later = useSendLater(onSchedule !== undefined);
   const [alsoToChannel, setAlsoToChannel] = useState(false);
   const { body, setBody, editor, reset, start, open: openWith } = useBody();
@@ -710,7 +712,7 @@ function ReplyBox({ postId, drafts, onReply, startOpen = false, mentionItems, of
   const sticker = useStickerButton((text, html) => onReply(postId, text, html));
   const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
   const commands = useChannelCommands(body.text, reset, editor, clip.open, later.open);
-  if (!open) return <button type="button" className="bc-post-reply-link" data-action="reply" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
+  if (!open) return <button type="button" className="bc-post-reply-link" data-action="reply" onClick={() => { setAsked(true); setOpen(true); }}>{t("posts.reply")}</button>;
   return <form ref={form} className={`bc-post-reply${fileDrop.over ? " bc-file-over" : ""}`} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }}
     onSubmit={(event) => { event.preventDefault(); if (commands.takeExact()) return;
       const sendAt = later.take();
@@ -722,7 +724,7 @@ function ReplyBox({ postId, drafts, onReply, startOpen = false, mentionItems, of
         <option value="both">{t("posts.threadAndChannel")}</option>
       </select></label>}
     {commands.list}
-    <RichEditor key={start.key} initialHtml={start.html} ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
+    <RichEditor key={start.key} autoFocus={asked} initialHtml={start.html} ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
       onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
       onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} {...shareContact.editorProps} />
     {shareContact.dialog}

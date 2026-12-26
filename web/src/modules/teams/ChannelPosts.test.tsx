@@ -30,6 +30,12 @@ const posts: ChannelPostView[] = [
 const base = { loading: false, nameOf: (id: string) => id.toUpperCase(), formatTime: () => "today", canPost: true, onShowAllReplies: vi.fn(), onOrderChange: vi.fn() };
 
 describe("channel posts", () => {
+  it("puts the cursor in the box when a reply is started, not when a kept draft opens it (BUG-346)", () => {
+    render(<ChannelPosts {...base} posts={posts.slice(0, 1)} newestFirst onPost={vi.fn()} onReply={vi.fn()} />);
+    fireEvent.click(document.querySelector("[data-action='reply']")!);
+    expect(document.activeElement).toBe(screen.getByLabelText("posts.replyLabel"));
+  });
+
   it("draws code, quotes and highlights in a post and a reply as in a chat (BUG-269)", () => {
     const style = document.head.appendChild(document.createElement("style"));
     style.textContent = readFileSync("src/modules/chat/RichEditor.css", "utf8");

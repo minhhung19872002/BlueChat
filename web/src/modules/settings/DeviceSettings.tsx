@@ -2,6 +2,7 @@ import { Button, Card, Form, Select, Switch } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { canChooseSpeaker, canRingElsewhere, micConstraints, readDevicePrefs, saveDevicePrefs, type DevicePrefs } from "../../media/devicePrefs";
+import { canTouch, useTouchedCamera } from "../../media/cameraTouch";
 import { useMirror } from "../../media/mirror";
 import { TestCall } from "./TestCall";
 import "./DeviceSettings.css";
@@ -23,6 +24,7 @@ export function DeviceSettings() {
   const [level, setLevel] = useState(0);
   const [mirrored, setMirrored] = useMirror();
   const video = useRef<HTMLVideoElement>(null);
+  const [camera, setCamera] = useState<MediaStreamTrack | null>(null);
   const change = (value: Partial<DevicePrefs>) => setPrefs(saveDevicePrefs(value));
 
   const list = async () => {
@@ -52,10 +54,7 @@ export function DeviceSettings() {
       if (!live) { stream.getTracks().forEach((track) => track.stop()); return; }
       setFailed(false);
       void list(); // names are known once access is granted
-      if (video.current) {
-        video.current.srcObject = stream;
-        try { void Promise.resolve(video.current.play()).catch(() => undefined); } catch { /* the preview stays still */ }
-      }
+      setCamera(stream.getVideoTracks()[0] ?? null);
       if (typeof AudioContext !== "undefined" && stream.getAudioTracks().length > 0) {
         audio = new AudioContext();
         const analyser = audio.createAnalyser();
@@ -76,10 +75,20 @@ export function DeviceSettings() {
       live = false;
       window.cancelAnimationFrame(frame);
       void audio?.close();
+      setCamera(null);
       stream?.getTracks().forEach((track) => track.stop());
       setLevel(0);
     };
   }, [checking, prefs.microphone, prefs.camera, prefs.noiseSuppression]);
+
+  // The preview shows the camera as the others will see it, touched up (T-989).
+  const seen = useTouchedCamera(camera, prefs);
+  useEffect(() => {
+    if (!video.current) return;
+    video.current.srcObject = seen ? new MediaStream([seen]) : null;
+    if (!seen) return;
+    try { void Promise.resolve(video.current.play()).catch(() => undefined); } catch { /* the preview stays still */ }
+  }, [seen]);
 
   const options = (items: MediaDeviceInfo[], numbered: string) => [
     { value: "", label: t("devices.systemDefault") },
@@ -121,6 +130,14 @@ export function DeviceSettings() {
     <Form.Item label={t("call.mirror")}>
       <Switch aria-label={t("call.mirror")} checked={mirrored} onChange={setMirrored} />
     </Form.Item>
+    {canTouch() && <>
+      <Form.Item label={t("call.brighten")} extra={t("call.brightenHint")}>
+        <Switch aria-label={t("call.brighten")} checked={prefs.brighten} onChange={(brighten) => change({ brighten })} />
+      </Form.Item>
+      <Form.Item label={t("call.soften")} extra={t("call.softenHint")}>
+        <Switch aria-label={t("call.soften")} checked={prefs.soften} onChange={(soften) => change({ soften })} />
+      </Form.Item>
+    </>}
     <Button onClick={() => setChecking((on) => !on)} aria-pressed={checking}>{t(checking ? "devices.stopCheck" : "devices.check")}</Button>
     {failed && <p role="alert">{t("devices.failed")}</p>}
     {checking && !failed && <div className="bc-devices-check">

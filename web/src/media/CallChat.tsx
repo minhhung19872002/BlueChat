@@ -21,6 +21,7 @@ import { EmojiPicker } from "../modules/chat/EmojiPicker";
 import { PollDrafts } from "../modules/chat/PollDrafts";
 import { SafeHtml } from "../modules/chat/SafeHtml";
 import { trustOf } from "../modules/chat/TrustBadge";
+import { dateFormat, localInput } from "../format";
 import { onEvent } from "../realtime/gateway";
 
 const PAGE = 30;
@@ -31,6 +32,14 @@ const LIKE = "👍";
 const TYPING_MS = 4000;
 /** Only words and line breaks: changed here as plain text without losing a mention, a link or formatting. */
 const isPlain = (html: string) => !/<(?!\/?p>|br\s*\/?>)/i.test(html);
+
+/** When a message was sent: the time today, with the day before that. */
+function sentTime(sentAt: string, language: string): string {
+  const sent = new Date(sentAt);
+  if (Number.isNaN(sent.getTime())) return "";
+  const today = localInput(sent).slice(0, 10) === localInput(new Date()).slice(0, 10);
+  return dateFormat(language, today ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" }).format(sent);
+}
 
 interface SideTab { id: string; title: string }
 /** The side chats open beside each meeting chat (T-048), kept when the chat panel closes, until the page is left. */
@@ -146,7 +155,7 @@ function ChatBody({ conversationId, meetingId = null, canPoll = false, runsMeeti
   }, [meetingId, conversationId]);
   const [polling, setPolling] = useState(false);
   const pollsAllowed = useAppAllowed("polls");
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [names, setNames] = useState<Map<string, string>>(new Map());
   const [text, setText] = useState("");
@@ -337,7 +346,7 @@ function ChatBody({ conversationId, meetingId = null, canPoll = false, runsMeeti
       <ol ref={list} onScroll={scrolled}>
         {shown.map((m) => (
           <li key={m.id}>
-            <strong>{names.get(m.senderId) ?? ""}</strong>
+            <div className="bc-call-chat-who"><strong>{names.get(m.senderId) ?? ""}</strong> <time dateTime={m.sentAt}>{sentTime(m.sentAt, i18n.language)}</time></div>
             {m.replyTo && <blockquote className="bc-chat-quote"><span>{names.get(m.replyTo.senderId) ?? ""}</span>{m.replyTo.isDeleted ? t("chat.deleted") : m.replyTo.preview}</blockquote>}
             {editing?.id === m.id ? <form className="bc-call-chat-edit" onSubmit={(event) => { event.preventDefault(); void saveEdit(m); }}>
               <input autoFocus aria-label={t("chat.edit")} value={editing.text} maxLength={4000} onChange={(event) => setEditing({ id: m.id, text: event.target.value })}

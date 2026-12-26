@@ -59,6 +59,16 @@ const message = (sequence: number, senderId: string, bodyText: string, event: ob
 });
 
 describe("chat in a call", () => {
+  it("says when each message was sent, with the day when it was not today", async () => {
+    const now = new Date();
+    messages.mockResolvedValue({ messages: [{ ...message(1, "an", "Before"), sentAt: "2026-01-05T08:30:00Z" }, { ...message(2, "an", "Now"), sentAt: now.toISOString() }], hasMore: false });
+    render(<CallChat conversationId="chat1" onClose={() => undefined} />);
+    await screen.findByText("Now");
+    const [before, today] = [...document.querySelectorAll(".bc-call-chat-who time")].map((time) => time.textContent);
+    expect(before).toMatch(/26/); // the day, then the time
+    expect(today).toMatch(/^\d{1,2}:\d{2}/);
+  });
+
   it("shows who is typing and tells the others when I do; changes my own message (T-930)", async () => {
     useSession.setState({ me: { userId: "me" } as never });
     messages.mockResolvedValue({ messages: [message(1, "an", "Hello"), { ...message(2, "me", "Tehre"), bodyHtml: "<p>Tehre</p>" },

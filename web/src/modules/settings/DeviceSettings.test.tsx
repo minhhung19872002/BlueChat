@@ -25,9 +25,20 @@ describe("Settings > Devices (T-468)", () => {
     expect(readDevicePrefs().echoCancellation).toBe(false);
   });
 
+  it("offers the camera touch-ups where the browser can do them, and keeps the choice (T-989)", () => {
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn(), enumerateDevices: () => Promise.resolve([]) } });
+    render(<DeviceSettings />);
+    expect(screen.queryByRole("switch", { name: "Brighten my video" })).toBeNull();
+    cleanup();
+    for (const name of ["MediaStreamTrackProcessor", "MediaStreamTrackGenerator", "Worker"]) vi.stubGlobal(name, class {});
+    render(<DeviceSettings />);
+    fireEvent.click(screen.getByRole("switch", { name: "Brighten my video" }));
+    expect(readDevicePrefs()).toMatchObject({ brighten: true, soften: false });
+  });
+
   it("keeps the chosen microphone and noise suppression, and opens the devices only to check them", async () => {
     const stop = vi.fn();
-    const getUserMedia = vi.fn((_c: MediaStreamConstraints) => Promise.resolve({ getTracks: () => [{ stop }], getAudioTracks: () => [] } as unknown as MediaStream));
+    const getUserMedia = vi.fn((_c: MediaStreamConstraints) => Promise.resolve({ getTracks: () => [{ stop }], getAudioTracks: () => [], getVideoTracks: () => [] } as unknown as MediaStream));
     const enumerateDevices = vi.fn(() => Promise.resolve([
       { kind: "audioinput", deviceId: "mic-2", label: "Headset" }, { kind: "videoinput", deviceId: "cam-1", label: "Webcam" },
     ] as MediaDeviceInfo[]));
