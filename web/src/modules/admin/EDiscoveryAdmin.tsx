@@ -47,7 +47,9 @@ export function EDiscoveryAdmin() {
           <tbody>{search.data.first.map((h) => <tr key={h.messageId}>
             <td>{when.format(new Date(h.sentAt))}</td><td>{h.senderName}</td><td>{t(h.where === "channel" ? "admin.compliance.channels" : "admin.compliance.chats")}</td>
             <td>{h.text}{h.deleted && <> <span className="bc-admin-badge">{t("admin.ediscovery.deleted")}</span></>}
-              {h.versions > 0 && <> <span className="bc-admin-badge">{t("admin.ediscovery.versions", { count: h.versions })}</span></>}</td>
+              {h.versions > 0 && <> <span className="bc-admin-badge">{t("admin.ediscovery.versions", { count: h.versions })}</span></>}
+              {h.parts?.map((part, index) => <div key={index}><small>{part.kind === "forwarded" && part.writerName
+                ? t("admin.ediscovery.forwardedFrom", { name: part.writerName }) : t(`admin.ediscovery.part.${part.kind}`)}:</small> {[part.subject, part.text].filter(Boolean).join(" · ")}</div>)}</td>
           </tr>)}</tbody>
         </table>
       </>}

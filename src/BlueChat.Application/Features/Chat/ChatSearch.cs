@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BlueChat.Application.Features.Chat;
 
 /// <summary>Find messages in one chat (T-044), newest first, ignoring case and accents ("dang" finds "Đặng"). The text
-/// and the names of attached files are searched. <paramref name="HasAttachment"/> keeps only messages with files, and
+/// (also of forwarded copies, cards and poll answers, BUG-302) and the names of attached files are searched. <paramref name="HasAttachment"/> keeps only messages with files, and
 /// then the query may be empty (list every message with files). Only what the caller may read is searched; deleted
 /// messages and system notices are not. T-312 (Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: search in
 /// chats "with filters for file type, sender and date"): <paramref name="SenderId"/>, a day range (<paramref name="From"/> inclusive,
@@ -112,8 +112,10 @@ public sealed class SearchMessagesHandler(BlueChatDbContext db, ICurrentUser cur
             var namedFiles = attachments.Join(db.Files, attachment => attachment.FileId, file => file.Id, (attachment, file) => new { attachment.MessageId, file.Name })
                 .Where(named => EF.Functions.Like(BlueChatDbContext.Fold(named.Name), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter))
                 .Select(named => named.MessageId);
+            var carrying = Search.CarriedContent.InCopiesAndCards(db, query).Where(message => message.ConversationId == request.ConversationId).Select(message => message.Id);
+            var polls = Search.CarriedContent.Polls(db, query).Where(poll => poll.ConversationId == request.ConversationId).Select(poll => poll.MessageId);
             messages = messages.Where(message => EF.Functions.Like(BlueChatDbContext.Fold(message.BodyText), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
-                || namedFiles.Contains(message.Id));
+                || namedFiles.Contains(message.Id) || carrying.Contains(message.Id) || polls.Contains(message.Id));
         }
 
         var rows = await messages.OrderByDescending(message => message.Sequence).Take(request.Limit).ToListAsync(ct);

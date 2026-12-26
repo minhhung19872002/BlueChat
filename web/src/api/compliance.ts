@@ -36,7 +36,10 @@ export const complianceApi = {
 
 export interface EDiscoveryQuery { text?: string; senderIds?: string[]; from?: string; to?: string; locations: number }
 export interface EDiscoveryHit { messageId: string; conversationId: string; where: string; senderId: string; senderName: string; sentAt: string; text: string;
-  deleted: boolean; versions: number }
+  deleted: boolean; versions: number;
+  /** What the message carries beside its own text (BUG-301): a post's subject, forwarded copies, poll answers, card words, file names. */
+  parts?: EDiscoveryPart[] }
+export interface EDiscoveryPart { kind: "subject" | "forwarded" | "poll" | "card" | "file"; text: string; subject?: string | null; writerName?: string | null; sentAt?: string | null }
 
 export const ediscoveryApi = {
   search: (q: EDiscoveryQuery) => request<{ total: number; first: EDiscoveryHit[] }>("POST", "/api/v1/admin/compliance/ediscovery/search", q),

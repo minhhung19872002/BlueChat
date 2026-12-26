@@ -950,6 +950,11 @@ Chủ sản phẩm cho bắt đầu Phase 4 trước BlueID (2026-11-30); như P
   - Tin kênh: qua `ChannelReaders`.
   - Tệp: phải gắn vào một tin mình đọc được.
   - Nhóm: chỉ nhóm mình là thành viên; kênh: chỉ kênh mình đọc được; người: người đang hoạt động trong cùng tổ chức.
+- Chữ mà tin mang theo cũng được tìm (BUG-302): bản chuyển tiếp (chữ, tên người viết, tiêu đề), chữ trên thẻ, câu hỏi và lựa chọn thăm
+  dò, tiêu đề bài đăng. Quyền xem không đổi. Truy vấn là hợp (UNION) các mã tin, không phải OR, để chỉ mục trigram của chữ trong tin vẫn được
+  dùng; phần mang theo không có chỉ mục riêng, chỉ đọc trong các cuộc trò chuyện của người tìm. eDiscovery thì đọc cả tổ chức.
+  Đo 2026-12-26 với 600.000 tin (12.000 tin chuyển tiếp), người tìm có 61 cuộc: ô tìm chung 0,1–0,4 giây, từ gặp nhiều 0,8–1,2 giây, tìm
+  trong chat 0,04 giây, eDiscovery khoảng 1 giây (máy đang chạy việc khác). Tổ chức lớn hơn nhiều thì nên thêm chỉ mục một phần cho tin chuyển tiếp và thẻ.
 - Bộ lọc "nhắc tới tôi" là nhắc trực tiếp, dùng `jsonb @>` trên cột `mentions`.
 - Web: ô tìm ở thanh trên cùng, `Ctrl+E` để vào ô. Gợi ý chia theo nhóm và có lọc nhanh "Có tệp", "Nhắc tới tôi". Bấm vào
   kết quả thì mở đúng tin trong chat, bài kênh, nhóm hoặc kênh; bấm vào một người thì mở chat 1-1 với người đó.
@@ -1638,9 +1643,10 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   có quyền đọc tin của mọi người (tách nhiệm vụ như vai trò eDiscovery Manager của Microsoft Purview).
 - Tìm (`POST admin/compliance/ediscovery/search`): từ khoá (bỏ dấu, không phân biệt hoa thường như mọi tìm kiếm của BlueChat;
   `%`, `_` khớp đúng ký tự), người gửi, khoảng thời gian, vị trí (chat, tin kênh). Gồm tin người dùng đã xoá và các phiên bản
-  trước (sửa tin không giấu được từ); không gồm tin đã bị lưu giữ xoá vĩnh viễn (D57). Trả tổng và 100 tin mới nhất.
+  trước (sửa tin không giấu được từ), và những gì tin mang theo (BUG-301): bản chuyển tiếp (chữ, tên người viết, tiêu đề), lựa chọn
+  thăm dò, chữ trên thẻ, tiêu đề bài đăng, tên tệp; mỗi kết quả hiện các phần đó. Không gồm chữ bên trong tệp; không gồm tin đã bị lưu giữ xoá vĩnh viễn (D57). Trả tổng và 100 tin mới nhất.
 - Xuất (`…/export`): ZIP gồm `messages.jsonl` (mỗi dòng một tin: chỗ, người gửi, thời điểm, sửa/xoá, văn bản, HTML, thẻ, mọi
-  phiên bản trước) và `manifest.json` (thời điểm, người xuất, truy vấn, số tin, có bị cắt ở 50 000 không, SHA-256 và cỡ của
+  phiên bản trước, tin chuyển tiếp, thăm dò) và `manifest.json` (thời điểm, người xuất, truy vấn, số tin, có bị cắt ở 50 000 không, SHA-256 và cỡ của
   `messages.jsonl`). Mỗi lần tìm và xuất ghi nhật ký kiểm toán (kèm SHA-256).
 
 ## D59. Rào thông tin và ngăn rò rỉ dữ liệu, mức cơ bản (T-253, T-254, 2026-12-06)
@@ -3304,7 +3310,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 
 - **Lấy từ đâu.** Múi giờ người đó chọn trong Cài đặt, không có thì múi giờ của giờ làm việc họ đặt (T-482). Cả hai đã hiện trên thẻ hồ sơ cho đúng những người
   gọi được `POST /api/v1/meetings/availability`: cùng tổ chức, không phải khách, không bị rào cản thông tin. Không thêm cột nào.
-- **Không dùng múi giờ mặc định của tổ chức**, khác với thẻ hồ sơ (T-480): chưa có chỗ nào đặt `DefaultTimeZone`, nên nó luôn là UTC và người để "tự động" sẽ
+- **Không dùng múi giờ mặc định của tổ chức**, thẻ hồ sơ (T-480) cũng vậy từ BUG-303: chưa có chỗ nào đặt `DefaultTimeZone`, nên nó luôn là UTC và người để "tự động" sẽ
   hiện sai giờ. Ở đây sai giờ là mời nhầm lúc nửa đêm, nên ghi "Chưa biết múi giờ".
 - **Không dùng múi giờ của riêng kế hoạch nơi làm việc** (T-479): thẻ hồ sơ không cho ai thấy múi giờ đó.
 - **Tính ở trình duyệt** bằng `Intl` tại đúng thời điểm họp, nên đúng cả khi hai nơi đổi giờ khác ngày. Ban đêm là 22:00–07:00.
