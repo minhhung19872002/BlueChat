@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { api } from "../../api/client";
 import { fileObjectUrl } from "../../api/tus";
 import type { ConversationMember } from "../../api/types";
@@ -60,7 +61,7 @@ export function ChatDetailsPane({ conversationId, members, onClose, onSeeAllPeop
       <ul>{shared.slice(0, SHARED).map((item) => <li key={item.key}>
         <button type="button" className="bc-chat-details-item" disabled={item.sequence === null || item.messageId === null}
           onClick={() => { if (item.sequence !== null && item.messageId) onJump(item.sequence, item.messageId); }}>
-          <span>{item.label}</span> <small>{new Date(item.sentAt).toLocaleDateString(i18n?.language)}</small></button>
+          <span>{item.label}</span> <small>{dateFormat(i18n?.language, { dateStyle: "short" }).format(new Date(item.sentAt))}</small></button>
         <span className="bc-chat-details-more">
           <button type="button" className="bc-chat-more" aria-haspopup="menu" aria-expanded={menu === item.key}
             aria-label={t("chat.details.moreOptions", { name: item.label })} onClick={() => setMenu(menu === item.key ? null : item.key)}>⋯</button>

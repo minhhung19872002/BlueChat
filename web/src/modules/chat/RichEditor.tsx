@@ -508,6 +508,8 @@ function suggestionList<T>(labelOf: (item: T) => string, pick: (props: Suggestio
       list.style.top = `${rect.bottom + window.scrollY + 4}px`;
     }
     list.hidden = current.items.length === 0;
+    // With nothing to choose the keys belong to the message again: Enter after ":)" or an unknown name made a new line instead of sending (BUG-312).
+    open.current = !list.hidden;
     if (!rect || list.hidden) return;
     const at = placeList(rect, list.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight });
     list.style.left = `${at.left + window.scrollX}px`;
@@ -515,7 +517,6 @@ function suggestionList<T>(labelOf: (item: T) => string, pick: (props: Suggestio
   };
   return {
     onStart: (props: SuggestionProps<T>) => {
-      open.current = true;
       current = props;
       selected = 0;
       list = document.createElement("ul");
@@ -526,7 +527,7 @@ function suggestionList<T>(labelOf: (item: T) => string, pick: (props: Suggestio
     },
     onUpdate: (props: SuggestionProps<T>) => { current = props; selected = Math.min(selected, Math.max(0, props.items.length - 1)); draw(); },
     onKeyDown: ({ event }: SuggestionKeyDownProps) => {
-      if (!current || current.items.length === 0) return false;
+      if (!list || !current || current.items.length === 0) return false;
       if (event.key === "ArrowDown") { selected = (selected + 1) % current.items.length; draw(); return true; }
       if (event.key === "ArrowUp") { selected = (selected + current.items.length - 1) % current.items.length; draw(); return true; }
       if (event.key === "Enter" || event.key === "Tab") {
@@ -534,7 +535,7 @@ function suggestionList<T>(labelOf: (item: T) => string, pick: (props: Suggestio
         if (item) pick(current, item);
         return true;
       }
-      if (event.key === "Escape") { list?.remove(); list = null; return true; }
+      if (event.key === "Escape") { open.current = false; list?.remove(); list = null; return true; }
       return false;
     },
     onExit: () => { open.current = false; list?.remove(); list = null; current = null; },

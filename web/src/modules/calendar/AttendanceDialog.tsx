@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { PersonFace } from "../../presence/PersonPhoto";
 import { ApiError } from "../../api/errors";
 import { meetingsApi, type Meeting } from "../../api/meetings";
@@ -20,8 +21,8 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
   const callId = chosen ?? rooms.data?.[0]?.callId ?? null;
   const report = useQuery({ queryKey: ["attendance", callId], queryFn: () => meetingsApi.attendance(callId!), enabled: callId !== null });
   const [error, setError] = useState<string | null>(null);
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
-  const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const time = dateFormat(i18n.language, { timeStyle: "short" });
   // A column for breakout rooms when anyone went into one (T-716).
   const breakouts = !!report.data?.people.some((p) => (p.rooms ?? []).length > 0);
   const consented = (report.data?.people ?? []).some((p) => p.recordingConsent !== null && p.recordingConsent !== undefined);

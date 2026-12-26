@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { api, ApiError } from "../../api/client";
 import { adminTeamsApi, TagManagers, type AdminChannel, type AdminTeam, type TagManagement } from "../../api/adminTeams";
 import { NO_LABEL, teamLabelsApi } from "../../api/teamLabels";
@@ -50,7 +51,7 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
       case "privacy": return t(`teams.${team.visibility === TeamVisibility.Public ? "public" : team.visibility === TeamVisibility.Private ? "private" : "orgWide"}`);
       case "status": return team.deletedAt ? t("admin.teams.isDeleted") : team.archived ? <span className="bc-admin-badge">{t("admin.teams.archived")}</span> : t("admin.teams.active");
       case "label": return team.label ?? "";
-      case "expires": return team.expiresAt ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(team.expiresAt)) : "";
+      case "expires": return team.expiresAt ? dateFormat(i18n.language, { dateStyle: "medium" }).format(new Date(team.expiresAt)) : "";
       case "description": return team.description ?? "";
       case "id": return <code>{team.id}</code>;
     }

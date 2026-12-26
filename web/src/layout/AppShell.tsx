@@ -41,6 +41,7 @@ import { useKeptOnTop } from "../desktop/keptOnTop";
 import { focusToast, moveSection } from "./sections";
 import { HistoryMenu } from "./HistoryMenu";
 import { downloadDiagnostics } from "../diagnostics";
+import { useFreshScroll } from "./useFreshScroll";
 import { useNarrow } from "./useNarrow";
 import { clearAppIcon, install, useAppIconBadge, useInstallable } from "./appIcon";
 import { dropAllShared } from "../modules/share/shared";
@@ -111,8 +112,12 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const shown = (a: RailApp) => !(combined && a.key === "teams");
   // On a phone the bar sits at the bottom with room for four apps and "More" (D137); the rest go under "More".
   const narrow = useNarrow();
+  // The tip names an icon without its label; beside a label it only covered the top of the screen just opened.
+  const labelled = narrow || (appBarLabels && !rail.collapsed);
   const { onBar, more } = barFor(bar.pinned.filter(shown), bar.more.filter(shown), narrow);
   const navigate = useNavigate();
+  const main = useRef<HTMLElement>(null);
+  useFreshScroll(main);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -275,7 +280,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         <ul className="bc-rail-apps">
           {onBar.map((a) => (
             <li key={a.key}>
-              <Tooltip title={narrow ? undefined : t(`nav.${a.key}`)} placement="right">
+              <Tooltip title={labelled ? undefined : t(`nav.${a.key}`)} placement="right">
                 <NavLink to={a.path} className={({ isActive }) => (isActive ? "bc-rail-link active" : "bc-rail-link")}>
                   <span className="bc-rail-icon" aria-hidden="true">
                     {a.icon}
@@ -300,7 +305,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         </ul>
         {!preview && <div className="bc-rail-user">{userButton}</div>}
       </nav>
-      <main id="bc-main" className="bc-main" tabIndex={-1}>
+      <main id="bc-main" className="bc-main" tabIndex={-1} ref={main}>
         {preview ? children : <CallProvider me={me?.userId}>{children}</CallProvider>}
       </main>
       {shortcutsOpen && <Suspense fallback={null}><ShortcutsDialog open onClose={() => setShortcutsOpen(false)} /></Suspense>}

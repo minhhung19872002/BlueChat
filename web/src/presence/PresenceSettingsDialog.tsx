@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import { presenceApi, type MyPresence } from "../api/presence";
 import type { Person } from "../api/types";
-import { formatShortDateTime } from "../format";
+import { formatShortDateTime, fromLocalInput, localInput, readerTime, readerWeekday } from "../format";
 import { useSession } from "../store/session";
 import { rememberPresence } from "./presenceStore";
 import { SETTABLE, WORK_LOCATIONS, statusLabelKey, workLocationLabelKey } from "./StatusMenu";
@@ -15,20 +15,13 @@ const DURATIONS = ["30m", "1h", "2h", "today", "week"] as const;
 export function durationEnd(choice: (typeof DURATIONS)[number], now = new Date()): string {
   const minutes = choice === "30m" ? 30 : choice === "1h" ? 60 : choice === "2h" ? 120 : 0;
   if (minutes) return new Date(now.getTime() + minutes * 60_000).toISOString();
-  const end = new Date(now);
-  if (choice === "week") end.setDate(end.getDate() + ((7 - end.getDay()) % 7)); // to the end of Sunday
-  end.setHours(23, 59, 59, 0);
-  return end.toISOString();
+  const days = choice === "week" ? (7 - readerWeekday(now)) % 7 : 0; // to the end of Sunday
+  return new Date(readerTime(now, days + 1, 0).getTime() - 1000).toISOString();
 }
 
 /** A local date-time input value ("2026-12-06T09:30") from an ISO instant, and back. */
-const toLocalInput = (iso: string | null) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-const fromLocalInput = (value: string) => (value ? new Date(value).toISOString() : null);
+const toInput = (iso: string | null) => (iso ? localInput(new Date(iso)) : "");
+const fromInput = (value: string) => (value ? fromLocalInput(value).toISOString() : null);
 
 /**
  * Status settings (T-102, T-104, T-105): a status for a while ("Duration"), out of office with dates and a message, and the
@@ -78,13 +71,13 @@ function DurationTab({ mine, apply }: Tab) {
 function OutOfOfficeTab({ mine, apply }: Tab) {
   const { t } = useTranslation();
   const [on, setOn] = useState(mine.outOfOfficeStart !== null);
-  const [start, setStart] = useState(toLocalInput(mine.outOfOfficeStart ?? new Date().toISOString()));
-  const [end, setEnd] = useState(toLocalInput(mine.outOfOfficeEnd));
+  const [start, setStart] = useState(toInput(mine.outOfOfficeStart ?? new Date().toISOString()));
+  const [end, setEnd] = useState(toInput(mine.outOfOfficeEnd));
   const [message, setMessage] = useState(mine.presence.outOfOfficeMessage ?? "");
   const invalid = on && (!start || (end !== "" && new Date(end) <= new Date(start)));
   return <form className="bc-presence-form" onSubmit={(e) => {
     e.preventDefault();
-    void apply(on ? presenceApi.setOutOfOffice(fromLocalInput(start), fromLocalInput(end), message.trim() || null) : presenceApi.setOutOfOffice(null, null, null));
+    void apply(on ? presenceApi.setOutOfOffice(fromInput(start), fromInput(end), message.trim() || null) : presenceApi.setOutOfOffice(null, null, null));
   }}>
     <label className="bc-presence-check"><input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />{t("presence.oooOn")}</label>
     {on && <>

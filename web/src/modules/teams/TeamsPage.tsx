@@ -1,4 +1,5 @@
 import { ApiError } from "../../api/errors";
+import { dateFormat, readerTimeZone } from "../../format";
 import { withMessageId } from "../../api/messageId";
 import { BarChartOutlined, PlusOutlined, TeamOutlined, UsergroupAddOutlined, CheckOutlined } from "@ant-design/icons";
 import { App as AntApp } from "antd";
@@ -580,7 +581,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     }
   }
 
-  const formatTime = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  const formatTime = (iso: string) => dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   const nameOf = (userId: string) => people.data?.find((person) => person.userId === userId)?.displayName
     ?? (selectedShared ? sharedPeople.data?.find((person) => person.userId === userId)?.displayName : undefined) ?? t("posts.someone");
   // Trust badges by names in posts (T-329): team guests by the team's role, people of another organisation in a shared channel.
@@ -696,7 +697,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     onRenameTab={mayManageTabs ? async (id, name) => { await api.renameChannelTab(selected.teamId, selected.channelId, id, name); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     onRemoveTab={mayManageTabs ? async (id) => { await api.removeChannelTab(selected.teamId, selected.channelId, id); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     calendar={locate(selected.teamId, selected.channelId)?.channel.type === ChannelType.Private ? undefined
-      : <ChannelCalendar teamId={selected.teamId} channelId={selected.channelId} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
+      : <ChannelCalendar teamId={selected.teamId} channelId={selected.channelId} timeZone={readerTimeZone()}
         canSchedule={!frozen}
         onJoin={(postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
           .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)} />}

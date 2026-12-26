@@ -1,3 +1,4 @@
+import { dateFormat, fromLocalInput, localInput } from "../../format";
 import { useFileDrop } from "./useFileDrop";
 import { usePresence } from "../../presence/presenceStore";
 import { ClockCircleOutlined, CloudOutlined, CodeOutlined, FontSizeOutlined, PlusOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, TrophyOutlined, PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
@@ -221,7 +222,7 @@ export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnable
     inFlight.current = true;
     setSending(true);
     try {
-      const when = new Date(sendAt);
+      const when = fromLocalInput(sendAt);
       if (!sendAt || Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) throw new Error("send_at_invalid");
       await onSchedule(message, when);
       setScheduling(false);
@@ -380,15 +381,15 @@ export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnable
       {attachmentsEnabled && cloud.length > 0 && <ul className="bc-composer-attachments">{cloud.map((file) => <li key={file.fileId}><CloudOutlined aria-hidden="true" /> {file.name}<button type="button" disabled={sending} onClick={() => setCloud((current) => current.filter((x) => x.fileId !== file.fileId))} aria-label={t("composer.removeFile", { name: file.name })}>×</button></li>)}</ul>}
       {showCloud && loadCloudFiles && <CloudFilePicker load={loadCloudFiles} max={Math.max(0, MAX_FILES - files.length - cloud.length)} onClose={() => setShowCloud(false)}
         onPick={(picked) => { setCloud((current) => [...current, ...picked.filter((file) => !current.some((x) => x.fileId === file.fileId))]); setShowCloud(false); }} />}
-      {showEmoji && <div className="bc-composer-emoji" role="group" aria-label={t("composer.chooseEmoji")}>{emojis.map((emoji) => <button key={emoji} type="button" disabled={sending} onClick={() => insertEmoji(emoji)} aria-label={t("composer.insertEmoji", { emoji })}>{emoji}</button>)}
+      {showEmoji && !allEmoji && <div className="bc-composer-emoji" role="group" aria-label={t("composer.chooseEmoji")}>{emojis.map((emoji) => <button key={emoji} type="button" disabled={sending} onClick={() => insertEmoji(emoji)} aria-label={t("composer.insertEmoji", { emoji })}>{emoji}</button>)}
         <button type="button" disabled={sending} aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("composer.moreEmoji")}</button></div>}
       {showEmoji && allEmoji && <EmojiPicker label={t("composer.chooseEmoji")} custom onClose={() => setAllEmoji(false)} onPick={(emoji) => insertEmoji(emoji)} />}
       {recordingClip && clips && <ClipRecorder video={clipKinds.video} audio={clipKinds.audio} onDone={(file) => addFiles([file])} onClose={() => { setRecordingClip(false); editor.current?.focus(); }} />}
       {showStickers && <StickerPicker disabled={sending} onClose={() => setShowStickers(false)} onPick={(sticker) => void sendSticker(sticker)} />}
       {suggestion && suggestScheduleFor && <div className="bc-composer-suggest" role="note">
         <span>{t("composer.suggestSchedule", { name: suggestScheduleFor.name,
-          time: suggestion.toLocaleString(i18n?.language, { weekday: "short", hour: "numeric", minute: "2-digit" }) })}</span>
-        <button type="button" onClick={() => { setSendAt(localInputValue(suggestion)); setScheduling(true); }}>{t("composer.suggestScheduleYes")}</button>
+          time: dateFormat(i18n?.language, { weekday: "short", hour: "numeric", minute: "2-digit" }).format(suggestion) })}</span>
+        <button type="button" onClick={() => { setSendAt(localInput(suggestion)); setScheduling(true); }}>{t("composer.suggestScheduleYes")}</button>
         <button type="button" aria-label={t("composer.suggestScheduleNo")} onClick={() => setSuggestionDismissed(true)}>×</button>
       </div>}
       {onTheWay > 0 && <p className="bc-composer-sending" role="status">{t("composer.sending")}</p>}
@@ -399,7 +400,7 @@ export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnable
           <button className="bc-composer-icon bc-composer-mode bc-narrow-extra" type="button" disabled={sending} onClick={() => setMode(mode === "markdown" ? "rich" : "markdown")}
             {...named(t(mode === "markdown" ? "composer.markdown.toRich" : "composer.markdown.toMarkdown"))}
             aria-pressed={mode === "markdown"}><CodeOutlined aria-hidden="true" /></button>
-          <button className="bc-composer-icon" type="button" disabled={sending} {...named(t("composer.chooseEmoji"))} aria-expanded={showEmoji} onClick={() => setShowEmoji((value) => !value)}><SmileOutlined aria-hidden="true" /></button>
+          <button className="bc-composer-icon" type="button" disabled={sending} {...named(t("composer.chooseEmoji"))} aria-expanded={showEmoji} onClick={() => { setShowEmoji((value) => !value); setAllEmoji(false); }}><SmileOutlined aria-hidden="true" /></button>
           {!onSchedule || !scheduling ? <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} {...named(t("sticker.title"))} aria-expanded={showStickers} onClick={() => setShowStickers((value) => !value)}><PictureOutlined aria-hidden="true" /></button> : null}
           {attachmentsEnabled && <><button className="bc-composer-icon" type="button" disabled={sending} {...named(t("composer.chooseFile"), "Alt+Shift+O")} onClick={() => fileInput.current?.click()}><PaperClipOutlined aria-hidden="true" /></button>
           {clips && <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} {...named(t("clip.title"), "Alt+Shift+E")} aria-expanded={recordingClip}
@@ -431,12 +432,6 @@ function textOf(html: string): string {
   const template = document.createElement("template");
   template.innerHTML = html;
   return template.content.textContent ?? "";
-}
-
-/** A time as a datetime-local field's value, in this computer's time zone. */
-export function localInputValue(when: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(when.getHours())}:${pad(when.getMinutes())}`;
 }
 
 /** The server's reason for refusing a message (a 4xx with a title), or true when it simply failed. */

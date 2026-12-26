@@ -151,6 +151,28 @@ describe("chat page", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByText("Forum").closest("button")));
   });
 
+  it("a chat left open in a hidden page is not read until the page is looked at (BUG-317)", async () => {
+    window.history.replaceState(null, "", "/chat");
+    session.settings = {};
+    let state = "hidden";
+    const look = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => state as DocumentVisibilityState);
+    onTestFinished(() => { look.mockRestore(); });
+    api.markConversationRead.mockClear();
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { unreadCount: 1, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "forum", type: 1, title: "Forum" }, { ...row, id: "self", type: 2, title: null }]);
+    api.messages.mockResolvedValue({ messages: [{ id: "m7", conversationId: "forum", sequence: 7, changeSequence: 7, senderId: "other", clientMessageId: "c", kind: 0,
+      bodyHtml: "", bodyText: "are you there?", importance: 0, event: null, reactions: [], sentAt: "2026-12-26T00:00:00Z", editedAt: null, isDeleted: false,
+      replyTo: null, forwarded: null, mentions: [], attachments: [] }], hasMore: false, lastSequence: 7, changeCursor: 7, newestSequence: 7 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 7 });
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    expect(await screen.findByText("are you there?")).toBeTruthy();
+    expect(api.markConversationRead).not.toHaveBeenCalled();
+    state = "visible";
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await waitFor(() => expect(api.markConversationRead).toHaveBeenCalledWith("forum", 7));
+  });
+
   it("opens the chat just made on a phone (BUG-214)", async () => {
     window.history.replaceState(null, "", "/chat");
     session.settings = {};

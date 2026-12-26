@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import type { Meeting } from "../../api/meetings";
 import { townHallsApi } from "../../api/townhalls";
 import { useSession } from "../../store/session";
-import { zonedInstant } from "../calendar/calendarDates";
+import { clockValue, offeredStart, zonedInstant } from "../calendar/calendarDates";
 import { bookChosenRoom, formSpan, useRoomChoice } from "../calendar/RoomChoice";
 import { useSendShortcuts } from "../calendar/useSendShortcuts";
 import { SavedTemplates, templateDetails } from "./SavedTemplates";
@@ -23,7 +23,7 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(day.toISOString().slice(0, 10));
-  const [time, setTime] = useState("10:00");
+  const [time, setTime] = useState(() => clockValue(offeredStart(day, 10 * 60, timeZone)));
   const [minutes, setMinutes] = useState(60);
   const [details, setDetails] = useState("");
   const [presenters, setPresenters] = useState<{ userId: string; displayName: string }[]>([]);

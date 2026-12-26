@@ -1,3 +1,4 @@
+import { dateFormat } from "../format";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CallResponse, CallRole, type CallInfo } from "../api/calls";
@@ -58,7 +59,7 @@ export function BreakoutPanel({ meetingId, call, invitees = [], inConversation =
     ? participants.filter((p) => p.role === CallRole.Presenter && p.response === CallResponse.Joined) : state?.presenters ?? [];
   // "Only one breakout manager can take control of breakout rooms at a time" (T-714): the others see who has it and may take it.
   const waiting = state?.manages === true && state.inControl === false;
-  const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" });
+  const time = dateFormat(i18n.language, { timeStyle: "short" });
 
   return (
     <aside className={`${frame} bc-call-breakouts`} aria-label={t("breakout.title")}>

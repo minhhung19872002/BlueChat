@@ -1,6 +1,7 @@
 import { CheckCircleOutlined, CloseOutlined, DownloadOutlined, ExclamationCircleOutlined, LoadingOutlined } from "@ant-design/icons";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../format";
 import { downloadFile, keepDownloadsFor, useDownloads } from "../store/downloads";
 import { useSession } from "../store/session";
 
@@ -31,7 +32,7 @@ export function DownloadsButton() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [setOpen]);
-  const time = (at: number) => new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" }).format(new Date(at));
+  const time = (at: number) => dateFormat(i18n.language, { timeStyle: "short" }).format(new Date(at));
   return <div className="bc-downloads">
     <button ref={button} type="button" className="bc-downloads-button" aria-label={t("downloads.title")} title={`${t("downloads.title")} (${DOWNLOADS_SHORTCUT})`}
       aria-keyshortcuts="Control+Alt+D" aria-expanded={open} onClick={() => setOpen(!open)}>

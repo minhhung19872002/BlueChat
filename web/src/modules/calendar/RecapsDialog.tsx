@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import "./CalendarWorkspace.css";
 
@@ -20,7 +21,7 @@ export function RecapsDialog({ onOpen, onClose }: { onOpen: (meeting: Meeting) =
   const q = query.trim();
   const recaps = useQuery({ queryKey: ["meeting-recaps", q, attended, recorded, missed, followed],
     queryFn: () => meetingsApi.recaps({ q, attended, recorded, missed, followed }) });
-  const when = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  const when = (iso: string) => dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   const open = (meetingId: string) => {
     setOpening(meetingId);
     void meetingsApi.get(meetingId).then(onOpen).catch(() => undefined).finally(() => setOpening(null));

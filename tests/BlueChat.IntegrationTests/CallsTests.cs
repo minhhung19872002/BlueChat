@@ -324,6 +324,36 @@ public sealed class CallsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_line_of_a_finished_call_is_unread_only_for_those_who_were_not_in_it_or_had_more_to_read()
+    {
+        // BUG-325: hanging up left the chat bold with a dot for the other one, who had just been in the call.
+        var (alice, bob, chat) = await DirectChatAsync();
+        await using var liveNode = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-unread");
+        async Task CallAndHangUpAsync(bool answered)
+        {
+            var call = (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+            await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{call}/ticket", null));
+            if (answered)
+            {
+                await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{call}/ticket", null));
+                await NodeUpAsync("node-unread", (call, 2));
+            }
+
+            await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{call}/hang-up", null));
+        }
+
+        async Task<int> UnreadAsync(Person person) => (await DataAsync(await person.Client.GetAsync("/api/v1/chats"))).EnumerateArray()
+            .Single(c => c.GetProperty("id").GetGuid() == chat).GetProperty("unreadCount").GetInt32();
+
+        await CallAndHangUpAsync(answered: true);
+        (await UnreadAsync(bob)).Should().Be(0, "Bob was in the call");
+        await CallAndHangUpAsync(answered: false);
+        (await UnreadAsync(bob)).Should().Be(1, "a missed call is news to Bob");
+        await CallAndHangUpAsync(answered: true);
+        (await UnreadAsync(bob)).Should().Be(2, "what he had not read before the call stays unread");
+    }
+
+    [Fact]
     public async Task Hanging_up_stops_the_ringing_and_ends_a_one_to_one_call_for_both_but_not_a_group_call()
     {
         var (alice, bob, chat) = await DirectChatAsync();

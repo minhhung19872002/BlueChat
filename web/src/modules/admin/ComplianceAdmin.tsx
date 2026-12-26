@@ -1,3 +1,4 @@
+import { dateFormat } from "../../format";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -45,7 +46,7 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
       : (count ?? 0) > 0 ? t("admin.compliance.scopedOnly", { count }) : t("admin.compliance.never");
   const actionName = (a: number) => t(a === RetentionAction.Retain ? "admin.compliance.retain" : a === RetentionAction.Delete ? "admin.compliance.delete"
     : "admin.compliance.retainThenDelete");
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
+  const when = dateFormat(i18n.language, { dateStyle: "medium" });
   const p = preview.data;
   return (
     <section className="bc-admin-section" aria-label={t("admin.compliance.title")}>

@@ -1,3 +1,4 @@
+import { dateFormat } from "../../format";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
@@ -40,7 +41,7 @@ export function FileVersions({ fileId, name, target, canEdit, onChanged }: { fil
   const download = async (version: FileVersion) => {
     await downloadFile(version.id, name);
   };
-  const when = (at: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
+  const when = (at: string) => dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
   return <div className="bc-file-versions">
     {canEdit && <label className="bc-chat-action">{t(busy ? "files.uploadBusy" : "files.newVersion")}
       <input type="file" className="bc-visually-hidden" disabled={busy} aria-label={t("files.newVersionOf", { name })} onChange={(event) => {

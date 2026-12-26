@@ -1,3 +1,4 @@
+import { dateFormat } from "../format";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CallInfo } from "../api/calls";
@@ -49,7 +50,7 @@ export function MeetingNotesEditor({ meetingId, nameOf }: { meetingId: string; n
     window.addEventListener("bc:connected", load);
     return () => { off(); window.removeEventListener("bc:connected", load); };
   }, [meetingId, load]);
-  const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  const time = dateFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   // A meeting policy without shared notes (T-616): read them only.
   const canEdit = useSession((s) => s.me?.sharedNotes) !== false;
   return <ChannelNotePanel note={note} loading={note === undefined} canEdit={canEdit} editorLabel={t("meetingNotes.title")}

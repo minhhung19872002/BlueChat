@@ -1,6 +1,7 @@
 import { Modal } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { fromLocalInput } from "../../format";
 import { ApiError } from "../../api/errors";
 import type { NewPoll } from "../../api/polls";
 
@@ -18,7 +19,7 @@ export function PollDialog({ open, onCreate, onClose }: { open: boolean; onCreat
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const filled = options.map((option) => option.trim()).filter(Boolean);
-  const deadlinePast = deadline !== "" && new Date(deadline).getTime() <= Date.now();
+  const deadlinePast = deadline !== "" && fromLocalInput(deadline).getTime() <= Date.now();
   const valid = question.trim().length > 0 && filled.length >= 2 && !deadlinePast;
   const reset = () => { setQuestion(""); setOptions(["", ""]); setMultiple(false); setRecordNames(false); setShareResults(true); setDeadline(""); setError(null); };
   const send = async () => {
@@ -26,7 +27,7 @@ export function PollDialog({ open, onCreate, onClose }: { open: boolean; onCreat
     setError(null);
     try {
       await onCreate({ question: question.trim(), options: filled, multipleSelections, recordNames, shareResults,
-        closesAt: deadline ? new Date(deadline).toISOString() : null });
+        closesAt: deadline ? fromLocalInput(deadline).toISOString() : null });
       reset(); onClose();
     }
     catch (failure) { setError(failure instanceof ApiError ? failure.title : t("people.failed")); }

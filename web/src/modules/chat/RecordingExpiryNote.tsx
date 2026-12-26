@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { request } from "../../api/client";
 
 interface RecordingState { status: number; expiresAt?: string | null }
@@ -17,6 +18,6 @@ export function RecordingExpiryNote({ recordingId }: { recordingId: string }) {
   if (!r) return null;
   if (r.status === 4) return <span className="bc-chat-recording-expiry"> · {t("recording.expiredShort")}</span>;
   if (r.status !== 2 || !r.expiresAt) return null;
-  return <span className="bc-chat-recording-expiry"> · {t("recording.expiresOn", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" })
+  return <span className="bc-chat-recording-expiry"> · {t("recording.expiresOn", { date: dateFormat(i18n.language, { dateStyle: "medium" })
     .format(new Date(r.expiresAt)) })}</span>;
 }

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/errors";
 import type { ScheduledPost } from "../../api/scheduledPosts";
 import { PostMarks } from "./PostOptions";
-import { toLocalInput } from "../chat/ScheduledList";
+import { fromLocalInput, localInput } from "../../format";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "../chat/RichEditor";
 import "./ScheduledPosts.css";
 
@@ -12,10 +12,10 @@ const FAILED = 2;
 /** A time offered when a post is first scheduled, and again when its own has passed. */
 const AHEAD_MS = 60 * 60_000;
 
-/** The time a date-and-time field holds, or null when it is empty or not in the future. */
-function futureTime(value: string): Date | null {
-  const when = new Date(value);
-  return value && !Number.isNaN(when.getTime()) && when.getTime() > Date.now() ? when : null;
+/** The time a date-and-time field holds on my clock (or an instant given), or null when it is empty or not in the future. */
+function futureTime(value: string | Date): Date | null {
+  const when = typeof value === "string" ? fromLocalInput(value) : value;
+  return !Number.isNaN(when.getTime()) && when.getTime() > Date.now() ? when : null;
 }
 
 const escaped = (text: string) => text.split("\n").map((line) => `<p>${line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p>`).join("");
@@ -30,7 +30,7 @@ export function useSendLater(offered: boolean) {
   const [at, setAt] = useState("");
   const [invalid, setInvalid] = useState(false);
   const active = offered && on;
-  const open = () => { setAt((current) => futureTime(current) ? current : toLocalInput(new Date(Date.now() + AHEAD_MS).toISOString())); setInvalid(false); setOn(true); };
+  const open = () => { setAt((current) => futureTime(current) ? current : localInput(new Date(Date.now() + AHEAD_MS))); setInvalid(false); setOn(true); };
   const close = () => { setOn(false); setInvalid(false); };
   return {
     active,
@@ -92,7 +92,7 @@ function ScheduledRow({ item, formatTime, mentionItems, onUpdate, onSendNow, onD
   };
   const start = () => {
     const iso = failed || Date.parse(item.sendAt) <= Date.now() ? new Date(Date.now() + AHEAD_MS).toISOString() : item.sendAt;
-    original.current = { local: toLocalInput(iso), iso };
+    original.current = { local: localInput(new Date(iso)), iso };
     setAt(original.current.local);
     setSubject(item.subject ?? "");
     setBody({ html: item.html ?? escaped(item.text), text: item.text });
@@ -100,7 +100,7 @@ function ScheduledRow({ item, formatTime, mentionItems, onUpdate, onSendNow, onD
     setEditing(true);
   };
   const save = () => run(async () => {
-    const when = futureTime(at === original.current.local ? original.current.iso : at);
+    const when = futureTime(at === original.current.local ? new Date(original.current.iso) : at);
     if (!when) { setError(t("posts.scheduleTimeInvalid")); return; }
     await onUpdate!(item.id, item.postId ? null : subject.trim() || null, body.text.trim(), body.text.trim() ? body.html : null, when.toISOString());
     setEditing(false);

@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
+import { civilDayOf, zonedInstant } from "../calendar/calendarDates";
 import { meetingsApi } from "../../api/meetings";
 import { NewMeetingDialog } from "../calendar/NewMeetingDialog";
 import { useSession } from "../../store/session";
@@ -20,7 +22,7 @@ export function ChannelCalendar({ teamId, channelId, timeZone, onJoin, canSchedu
 }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const [start, setStart] = useState(() => { const day = new Date(); day.setHours(0, 0, 0, 0); return day; });
+  const [start, setStart] = useState(() => zonedInstant(civilDayOf(new Date(), timeZone), 0, timeZone));
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<string[]>([]);
   const [addFailed, setAddFailed] = useState(false);
@@ -28,8 +30,8 @@ export function ChannelCalendar({ teamId, channelId, timeZone, onJoin, canSchedu
   const end = new Date(start.getTime() + 7 * DAY_MS);
   const key = ["channel-meetings", teamId, channelId, start.toISOString()];
   const meetings = useQuery({ queryKey: key, queryFn: () => meetingsApi.channel(teamId, channelId, start, end) });
-  const dayFormat = new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" });
-  const time = new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit" });
+  const dayFormat = dateFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" });
+  const time = dateFormat(i18n.language, { hour: "2-digit", minute: "2-digit" });
   const days = Array.from({ length: 7 }, (_, index) => new Date(start.getTime() + index * DAY_MS));
   const now = Date.now();
   return (
@@ -62,7 +64,7 @@ export function ChannelCalendar({ teamId, channelId, timeZone, onJoin, canSchedu
           </li>)}</ul>
         </div>;
       })}
-      {adding && <NewMeetingDialog day={start} timeZone={timeZone} initialChannel={`${teamId}/${channelId}`} onClose={() => setAdding(false)}
+      {adding && <NewMeetingDialog day={civilDayOf(start, timeZone)} timeZone={timeZone} initialChannel={`${teamId}/${channelId}`} onClose={() => setAdding(false)}
         onCreated={() => { setAdding(false); void queryClient.invalidateQueries({ queryKey: ["channel-meetings", teamId, channelId] }); }} />}
     </section>
   );

@@ -1,6 +1,7 @@
 import { CloseOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { dateFormat } from "../../format";
 import { PersonFace } from "../../presence/PersonPhoto";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
@@ -23,7 +24,7 @@ export function ChannelDetailsPanel({ teamId, channelId, channelName, onOpenPost
   const details = useQuery({ queryKey: ["teams", teamId, "channel", channelId, "details"], queryFn: () => api.channelDetails(teamId, channelId) });
   const [allPins, setAllPins] = useState(false);
   const pins = useQuery({ queryKey: ["teams", teamId, "channel", channelId, "pins"], queryFn: () => api.channelPins(teamId, channelId), enabled: allPins });
-  const day = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
+  const day = dateFormat(i18n.language, { dateStyle: "medium" });
   const pinItem = (post: PinnedPost) => <li key={post.postId}><button type="button" className="bc-channel-details-pin" onClick={() => onOpenPost(post.postId)}>
     <strong>{post.subject || post.authorName || ""}</strong><span>{post.text}</span></button></li>;
   const data = details.data;

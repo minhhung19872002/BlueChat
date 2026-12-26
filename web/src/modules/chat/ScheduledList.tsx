@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { fromLocalInput, localInput } from "../../format";
 
 export interface ScheduledView {
   id: string;
@@ -14,13 +15,6 @@ export interface ScheduledView {
 
 /** Same limit as the server's message text. */
 const MAX_TEXT = 20_000;
-
-/** Value for a datetime-local input in the browser's own time zone. */
-export function toLocalInput(iso: string): string {
-  const date = new Date(iso);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 /** A new time offered for a message that was not sent: its own time has passed. */
 const AGAIN_MS = 10 * 60_000;
@@ -42,12 +36,12 @@ export function ScheduledList({ items, onCancel, onUpdate }: {
     setEditing(item.id);
     setText(item.text);
     const at = item.failed ? new Date(Date.now() + AGAIN_MS).toISOString() : item.sendAt;
-    setSendAt(toLocalInput(at));
-    setOriginal({ local: toLocalInput(at), iso: at });
+    setSendAt(localInput(new Date(at)));
+    setOriginal({ local: localInput(new Date(at)), iso: at });
     setError(false);
   };
   const save = async (id: string) => {
-    const when = new Date(sendAt === original.local ? original.iso : sendAt);
+    const when = sendAt === original.local ? new Date(original.iso) : fromLocalInput(sendAt);
     if (!text.trim() || Number.isNaN(when.getTime()) || when.getTime() <= Date.now() || !onUpdate) {
       setError(true);
       return;

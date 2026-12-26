@@ -9,6 +9,8 @@ const MAX_IDS = 200;
 
 const known = new Map<string, Presence>();
 const watched = new Map<string, number>();
+/** People just come into view: what was known of them may be from long ago, when nobody here was watching them. */
+const fresh = new Set<string>();
 const listeners = new Set<() => void>();
 let timer: number | null = null;
 let queued: number | null = null;
@@ -47,10 +49,15 @@ function start() {
 /** Watches people while a component shows them; new ones are fetched together a moment later. */
 export function watchPresence(ids: string[]): () => void {
   start();
-  ids.forEach((id) => watched.set(id, (watched.get(id) ?? 0) + 1));
+  ids.forEach((id) => {
+    if (!watched.has(id)) fresh.add(id);
+    watched.set(id, (watched.get(id) ?? 0) + 1);
+  });
   queued ??= window.setTimeout(() => {
     queued = null;
-    void refresh([...watched.keys()].filter((id) => !known.has(id)));
+    const ask = [...fresh].filter((id) => watched.has(id));
+    fresh.clear();
+    void refresh(ask);
   }, 50);
   return () => ids.forEach((id) => {
     const count = (watched.get(id) ?? 1) - 1;

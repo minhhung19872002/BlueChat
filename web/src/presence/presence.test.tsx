@@ -31,4 +31,15 @@ describe("presence dots", () => {
     const presenting = await screen.findByRole("img", { name: "presence.presenting" });
     expect(presenting.className).toContain("bc-presence-dnd");
   });
+
+  it("someone who comes back into view is asked for again, not shown as they were long ago (BUG-319)", async () => {
+    presenceApi.get.mockResolvedValue([{ userId: "u2", availability: 0, message: null, showMessageWhenMessaging: false, outOfOffice: false, outOfOfficeMessage: null }]);
+    const { PresenceDot } = await import("./PresenceDot");
+    const list = render(<PresenceDot userId="u2" />);
+    expect(await screen.findByRole("img", { name: "presence.available" })).toBeTruthy();
+    list.unmount(); // another screen: nobody watches, so no change is heard
+    presenceApi.get.mockResolvedValue([{ userId: "u2", availability: 2, message: null, showMessageWhenMessaging: false, outOfOffice: false, outOfOfficeMessage: null }]);
+    render(<PresenceDot userId="u2" />);
+    expect(await screen.findByRole("img", { name: "presence.dnd" })).toBeTruthy();
+  });
 });

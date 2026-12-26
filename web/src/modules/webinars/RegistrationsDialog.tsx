@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat, fromLocalInput, localInput } from "../../format";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { RegistrationStatus, webinarLink, webinarsApi } from "../../api/webinars";
 import { callDuration } from "../../media/duration";
@@ -38,7 +39,7 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
   const [statusFilter, setStatusFilter] = useState<number | "all">("all");
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [answering, setAnswering] = useState(false);
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const questions = settings.data?.questions ?? [];
   const seated = (list.data ?? []).filter((r) => r.status === RegistrationStatus.Registered).length;
   const fail = (e: unknown) => setError(e instanceof Error && e.message ? e.message : t("error.generic"));
@@ -76,7 +77,7 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
   const saveTime = (field: "registrationStartsAt" | "registrationEndsAt", value: string | null) => {
     if (!settings.data) return Promise.resolve();
     setError(null);
-    return webinarsApi.saveSettings(meeting.id, { ...settings.data, [field]: value ? new Date(value).toISOString() : null })
+    return webinarsApi.saveSettings(meeting.id, { ...settings.data, [field]: value ? fromLocalInput(value).toISOString() : null })
       .then((saved) => { queryClient.setQueryData(["webinar-settings", meeting.id], saved); }).catch(fail);
   };
   const toggleOpen = () => {
@@ -244,12 +245,6 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
       </div>
     </div>
   );
-}
-
-/** A time as a datetime-local input shows it, in local time. */
-function localInput(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /** A registration start or end time: a switch, then a local time to save; turning it off takes the saved one away. */

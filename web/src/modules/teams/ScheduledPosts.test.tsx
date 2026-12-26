@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ScheduledPost } from "../../api/scheduledPosts";
-import { toLocalInput } from "../chat/ScheduledList";
+import { localInput, setReaderClock } from "../../format";
 import { ChannelPosts } from "./ChannelPosts";
 import { ScheduledPosts } from "./ScheduledPosts";
 
@@ -11,7 +11,7 @@ vi.mock("../chat/RichEditor", () => import("../chat/richEditorStub"));
 afterEach(cleanup);
 
 const HOUR = 3_600_000;
-const later = () => toLocalInput(new Date(Date.now() + 5 * HOUR).toISOString());
+const later = () => localInput(new Date(Date.now() + 5 * HOUR));
 const message = { id: "m1", conversationId: "p1", sequence: 1, changeSequence: 1, senderId: "ann", clientMessageId: "m1", kind: 0, bodyHtml: "", bodyText: "who is on duty?", importance: 0, event: null,
   reactions: [], sentAt: "2026-12-14T09:00:00Z", editedAt: null, isDeleted: false, replyTo: null, forwarded: null, mentions: [], attachments: [] };
 const base = { loading: false, nameOf: (id: string) => id, formatTime: () => "today", canPost: true, canReply: true, onShowAllReplies: vi.fn(), onOrderChange: vi.fn(), newestFirst: false,
@@ -39,6 +39,20 @@ describe("scheduling in a channel (T-986)", () => {
     await waitFor(() => expect(onSchedule).toHaveBeenCalledTimes(1));
     expect(onSchedule).toHaveBeenCalledWith(expect.objectContaining({ postId: null, subject: "Plan", text: "hello", sendAt: new Date(at).toISOString() }));
     expect(onPost).not.toHaveBeenCalled();
+  });
+
+  it("takes the time typed as one on the clock chosen in Settings, not the browser's (BUG-344)", async () => {
+    setReaderClock({ timeZone: "Pacific/Kiritimati", hourCycle: null }); // UTC+14, no machine that runs the tests is there
+    try {
+      const onSchedule = vi.fn(async () => undefined);
+      render(<ChannelPosts {...base} canReply={false} onPost={vi.fn()} onReply={vi.fn()} scheduled={{ items: [], onSchedule, onDelete: row.onDelete }} />);
+      fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+      fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "hello" } });
+      fireEvent.click(screen.getByRole("button", { name: "composer.sendLater" }));
+      fireEvent.change(screen.getByLabelText("composer.sendAt"), { target: { value: "2090-05-02T09:00" } });
+      fireEvent.click(screen.getByRole("button", { name: "composer.schedule" }));
+      await waitFor(() => expect(onSchedule).toHaveBeenCalledWith(expect.objectContaining({ sendAt: "2090-05-01T19:00:00.000Z" })));
+    } finally { setReaderClock(null); }
   });
 
   it("schedules a reply, and one that was refused comes back still to be scheduled", async () => {

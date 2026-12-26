@@ -10,7 +10,7 @@ import { PersonFace } from "../../presence/PersonPhoto";
 import { useSession } from "../../store/session";
 import { ChannelType } from "../../api/types";
 import { MEETING_CATEGORIES, meetingsApi, type Meeting } from "../../api/meetings";
-import { civilDayOf } from "./calendarDates";
+import { civilDayOf, clockValue, offeredStart } from "./calendarDates";
 import { RepeatForm } from "./RepeatForm";
 import { cadenceRule, customFrom, describeRepeat, firstDayOf, REPEATS, withEnd, type Cadence, type RepeatEnd } from "./repeat";
 import { Scheduler } from "./Scheduler";
@@ -61,7 +61,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   const [categories, setCategories] = useState<string[]>([]);
   const when = useWhen({
     date: (source ? civilDayOf(new Date(source.startAt), timeZone) : day).toISOString().slice(0, 10),
-    time: source ? wallTime(new Date(source.startAt), timeZone) : `${String(Math.floor((startMinute ?? 540) / 60)).padStart(2, "0")}:${String((startMinute ?? 540) % 60).padStart(2, "0")}`,
+    time: source ? wallTime(new Date(source.startAt), timeZone) : clockValue(startMinute ?? offeredStart(day, 9 * 60, timeZone)),
     minutes: source ? Math.max(1, Math.round((new Date(source.endAt).getTime() - new Date(source.startAt).getTime()) / 60_000)) : 30,
     start: edit?.startAt,
   }, timeZone);

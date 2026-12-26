@@ -1,6 +1,6 @@
 // TEST ONLY. Stand-in BlueID for the E2E stack:
 //   dotnet run --project tools/TestBlueIdRunner -- [--port 5190] [--access-seconds 900] [--client-key-out path] [--seed-api url] [--photos folder]
-// Users (login → tenant): alice, bob (tenant "acme"), carol (tenant "globex"). Pick one with the cookie test_login on the
+// Users (login → tenant): alice, bob (tenant "acme"), carol (tenant "globex"), the acceptance groups' people of acme.test. Pick one with the cookie test_login on the
 // issuer's origin, or login_hint. --client-key-out writes BlueChat's client key (BC_BLUEID_KEY_FILE of the API).
 using System.Globalization;
 using BlueChat.TestSupport;
@@ -17,6 +17,12 @@ server.AccessTokenLifetime = TimeSpan.FromSeconds(seconds);
 server.AddUser("alice", new TestUser("e2e-alice", "acme", "Alice Nguyễn", "alice@acme.test"));
 server.AddUser("bob", new TestUser("e2e-bob", "acme", "Bob Trần", "bob@acme.test"));
 server.AddUser("carol", new TestUser("e2e-carol", "globex", "Carol Smith", "carol@globex.test"));
+// The people the acceptance groups play (tests/phase0/accept, TEST_ISSUER): each signs in with the address as login.
+foreach (var name in new[] { "Acme Admin", "Ana Nguyen", "Ana Wang", "Chloe Le", "Aroha Nguyen", "Agnieszka Tupou", "Ana Ivanova", "Ana Sharma" })
+{
+    var login = name == "Acme Admin" ? "admin" : name.ToLowerInvariant().Replace(' ', '.');
+    server.AddUser($"{login}@acme.test", new TestUser($"e2e-{login}", "acme", name, $"{login}@acme.test"));
+}
 server.SetTenantName("acme", "Acme");
 server.SetTenantName("globex", "Globex");
 // Photos of people in the directory (T-968): "<tenant>/<subject>.png" under the folder.

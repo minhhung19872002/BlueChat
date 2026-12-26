@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
+import { dateFormat } from "../../format";
 import { ApiError, request } from "../../api/client";
 import { config } from "../../config";
 import { callDuration } from "../../media/duration";
@@ -137,13 +138,13 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
   if (r.status === Deleted) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.deleted")}</p></section>;
   // In the recycle bin (T-884): only those who manage it get it so; they restore it.
   if (r.status === Trashed) return <section className="bc-recording"><h1>{t("recording.title")}</h1>
-    <p>{t("recording.inBin", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" })
+    <p>{t("recording.inBin", { date: dateFormat(i18n.language, { dateStyle: "long" })
       .format(new Date(new Date(r.trashedAt ?? Date.now()).getTime() + TRASH_DAYS * 86_400_000)) })}</p>
     <RecordingBinButton id={r.id} restore queryKey={["recording", source?.key ?? id]} /></section>;
   // Expired, its files kept 90 days (T-886; Microsoft Support "Start, stop, and find meeting recordings in Microsoft Teams", read 2026-12-21:
   // "they'll have up to 90 days to recover it from the recycle bin"): those who manage it recover it.
   if (r.status === Expired && r.trashedAt && r.managesExpiry) return <section className="bc-recording"><h1>{t("recording.title")}</h1>
-    <p>{t("recording.expiredRecoverable", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" })
+    <p>{t("recording.expiredRecoverable", { date: dateFormat(i18n.language, { dateStyle: "long" })
       .format(new Date(new Date(r.trashedAt).getTime() + EXPIRED_RECOVERY_DAYS * 86_400_000)) })}</p>
     <RecordingBinButton id={r.id} restore queryKey={["recording", source?.key ?? id]} /></section>;
   if (r.status === Expired) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.expired")}</p></section>;
@@ -155,7 +156,7 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
   const screen = visible.find((s) => s.kind === "screen" && shown(s));
   const speaker = speakerAt(events, time);
   const large = screen ?? (layout === "speaker" ? visible.find((s) => s.kind === "camera" && s.participant === speaker) : undefined);
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "full", timeStyle: "short" }).format(new Date(r.startedAt));
+  const when = dateFormat(i18n.language, { dateStyle: "full", timeStyle: "short" }).format(new Date(r.startedAt));
   const seek = (ms: number) => { setTime(ms); clock.current = { at: performance.now(), from: ms }; };
 
   return (
@@ -163,7 +164,7 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
       <header>
         <h1>{t("recording.title")}</h1>
         <p>{when} · {callDuration(Math.round(total / 1000))}
-          {r.expiresAt && <> · {t("recording.expiresOn", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" }).format(new Date(r.expiresAt)) })}</>}
+          {r.expiresAt && <> · {t("recording.expiresOn", { date: dateFormat(i18n.language, { dateStyle: "long" }).format(new Date(r.expiresAt)) })}</>}
           {!r.expiresAt && r.managesExpiry && <> · {t("recording.noExpiry")}</>}
           {r.audioOnly && <> · {t("recording.audioOnlyNote")}</>}
           {r.label && <> · <span className="bc-recording-label">{t("call.sensitivity", { name: r.label })}</span></>}</p>

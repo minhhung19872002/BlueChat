@@ -2,6 +2,7 @@ import { ClockCircleOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { named } from "../../layout/iconTips";
+import { dateFormat, fromLocalInput, localInput, readerTime, readerWeekday } from "../../format";
 import { intoView } from "./intoView";
 
 /** Told in this tab when a reminder was set here, so the Reminders view refreshes at once (other devices hear it from the server). */
@@ -9,26 +10,20 @@ export const REMINDERS_CHANGED_EVENT = "bc:reminders-changed";
 
 /** When each preset falls, from <paramref name="now"/> in the person's own clock: later today is two hours on, tomorrow and next week at 09:00. */
 export function reminderPresets(now: Date): { key: "now" | "laterToday" | "tomorrow" | "nextWeek"; at: Date }[] {
-  const at9 = (days: number) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(9, 0, 0, 0); return d; };
   const later = new Date(now.getTime() + 2 * 60 * 60 * 1000);
   // Next week: the coming Monday (a week on when today is Monday).
-  const toMonday = ((8 - now.getDay()) % 7) || 7;
+  const toMonday = ((8 - readerWeekday(now)) % 7) || 7;
   return [
     { key: "now", at: now },
-    ...(later.getDate() === now.getDate() ? [{ key: "laterToday" as const, at: later }] : []),
-    { key: "tomorrow", at: at9(1) },
-    { key: "nextWeek", at: at9(toMonday) },
+    ...(later < readerTime(now, 1, 0) ? [{ key: "laterToday" as const, at: later }] : []),
+    { key: "tomorrow", at: readerTime(now, 1, 9 * 60) },
+    { key: "nextWeek", at: readerTime(now, toMonday, 9 * 60) },
   ];
-}
-
-function localInput(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 export function useWhen() {
   const { i18n } = useTranslation();
-  return (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  return (iso: string) => dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
 }
 
 /** "Remind me": a button on a message that opens the preset times and a custom date and time. */
@@ -67,7 +62,7 @@ export function RemindMe({ onSet, label, editing = false, startOpen = false, onD
         : <span className="bc-remind-custom">
           <label><span className="bc-chat-sr">{t("reminders.customLabel")}</span>
             <input type="datetime-local" value={custom} min={localInput(new Date())} onChange={(event) => setCustom(event.target.value)} /></label>
-          <button type="button" className="bc-chat-action" disabled={!custom} onClick={() => void set(new Date(custom))}>{t("reminders.setCustom")}</button>
+          <button type="button" className="bc-chat-action" disabled={!custom} onClick={() => void set(fromLocalInput(custom))}>{t("reminders.setCustom")}</button>
         </span>}
     </span>}
     {status && !open && <span className="bc-remind-status" role="status">{status}</span>}

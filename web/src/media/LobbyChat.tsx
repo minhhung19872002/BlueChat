@@ -1,3 +1,4 @@
+import { dateFormat } from "../format";
 import { backInBox } from "../api/backInBox";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -49,7 +50,7 @@ export function LobbyChat({ callId, canSend, onArrive }: { callId: string; canSe
       {messages.length === 0 ? <p className="bc-lobby-chat-empty">{t(canSend ? "call.lobbyChatHint" : "call.lobbyChatNone")}</p>
         : <ol aria-live="polite">{messages.map((message) => <li key={message.id}>
           <strong>{message.senderName}</strong>{" "}
-          <time dateTime={message.sentAt}>{new Date(message.sentAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+          <time dateTime={message.sentAt}>{dateFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(message.sentAt))}</time>
           <p>{message.text}</p>
         </li>)}</ol>}
       {canSend && <form onSubmit={send}>

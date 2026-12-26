@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { reportsApi } from "../../api/reports";
 import { TrendChart } from "./TrendChart";
 
@@ -22,7 +23,7 @@ export function TeamUsageAdmin() {
   // One team is either active or not: its people say more (T-933).
   const measures = team ? TRENDS.filter((x) => x !== "activeTeams") : TRENDS;
   const shown = team && trend === "activeTeams" ? "activePeople" : trend;
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   const wanted = find.trim().toLocaleLowerCase();
   const r = report.data;
   return (

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { SearchFilters, SearchResults } from "../../api/search";
 import { useSession } from "../../store/session";
 import { SEARCH_FILE_TYPES } from "../chat/ChatWorkspace";
+import { fromLocalInput, readerTime } from "../../format";
 
 type Search = (query: string, filters: SearchFilters) => Promise<SearchResults>;
 
@@ -44,8 +45,8 @@ export function ChannelSearchPanel({ teamId, channelId, channelName, people = []
     try {
       const results = await search(words, {
         scope: "messages", teamId, channelId, hasFile, mentionsMe, limit: 50, from: sender || undefined, fileType: fileType || undefined,
-        after: fromDay ? new Date(`${fromDay}T00:00:00`).toISOString() : undefined,
-        before: toDay ? new Date(new Date(`${toDay}T00:00:00`).getTime() + 86_400_000).toISOString() : undefined,
+        after: fromDay ? fromLocalInput(`${fromDay}T00:00`).toISOString() : undefined,
+        before: toDay ? readerTime(fromLocalInput(`${toDay}T12:00`), 1, 0).toISOString() : undefined,
       });
       setHits(results.messages.filter((hit) => hit.channelId === channelId && hit.postId));
     } catch {

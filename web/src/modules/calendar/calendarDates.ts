@@ -60,3 +60,14 @@ export function zonedInstant(civilDay: Date, minutes: number, timeZone: string):
 export function civilDayOf(instant: Date, timeZone: string): Date {
   return civilToday(instant, timeZone);
 }
+
+/** The start a new event is offered, in minutes after midnight: the usual one, or on a day where it has gone by, the next half hour. */
+export function offeredStart(day: Date, usual: number, timeZone: string, now = new Date()): number {
+  if (!sameDay(day, civilDayOf(now, timeZone)) || zonedInstant(day, usual, timeZone) > now) return usual;
+  for (let minutes = 0; minutes < 24 * 60; minutes += 30) if (zonedInstant(day, minutes, timeZone) > now) return minutes;
+  return 24 * 60 - 30;
+}
+
+export function clockValue(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}

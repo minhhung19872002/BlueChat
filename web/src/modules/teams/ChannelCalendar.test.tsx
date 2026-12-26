@@ -8,7 +8,7 @@ const addToCalendar = vi.fn((id: string) => Promise.resolve({ id }));
 vi.mock("../../api/meetings", () => ({ meetingsApi: { channel: (...args: unknown[]) => channel(...args), addToCalendar: (id: string) => addToCalendar(id) } }));
 vi.mock("../../store/session", () => ({ useSession: (pick: (s: { me: { userId: string } }) => unknown) => pick({ me: { userId: "me" } }) }));
 vi.mock("../calendar/NewMeetingDialog", () => ({
-  NewMeetingDialog: (props: { initialChannel: string }) => <p>new meeting in {props.initialChannel}</p>,
+  NewMeetingDialog: (props: { initialChannel: string; day: Date }) => <p data-day={props.day.toISOString()}>new meeting in {props.initialChannel}</p>,
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -47,6 +47,17 @@ describe("channel calendar (T-547)", () => {
     show(vi.fn(), false);
     await waitFor(() => expect(channel).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Add new event" })).toBeNull();
+  });
+
+  it("a new event starts from today's date east of Greenwich too, not from yesterday's (BUG-324)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T03:00:00Z") });
+    try {
+      channel.mockResolvedValue([]);
+      render(<QueryClientProvider client={new QueryClient()}><ChannelCalendar teamId="t1" channelId="c1" timeZone="Asia/Ho_Chi_Minh" /></QueryClientProvider>);
+      expect((channel.mock.calls[0]![2] as Date).toISOString()).toBe("2026-12-25T17:00:00.000Z"); // the week starts at midnight there
+      fireEvent.click(await screen.findByRole("button", { name: "Add new event" }));
+      expect(screen.getByText("new meeting in t1/c1").dataset.day).toBe("2026-12-26T00:00:00.000Z");
+    } finally { vi.useRealTimers(); }
   });
 
   it("puts a channel meeting in my own calendar, unless it is already there or mine (T-548)", async () => {

@@ -112,7 +112,8 @@ const rows = [
     const gaps = all.map((m) => new Date(m.startAt).getTime()).sort().map((t, i, arr) => (i ? (t - arr[i - 1]) / 86400000 : 7)).slice(1);
     if (!gaps.every((g) => Math.abs(g - 7) < 0.1)) throw new Error(`not weekly: ${gaps}`);
     await agenda(a);
-    await item(a, titles.weekly).getByText('Lặp lại').waitFor();
+    // Its rule in words (T-979), as "Chủ Nhật hằng tuần, 3 lần".
+    await item(a, titles.weekly).locator('.bc-calendar-repeat').filter({ hasText: /, 3 lần/ }).waitFor();
     // One occurrence can be cancelled alone.
     a.once('dialog', (d) => d.accept());
     await item(a, titles.weekly).getByRole('button', { name: 'Tuỳ chọn khác', expanded: false }).click(); // T-947

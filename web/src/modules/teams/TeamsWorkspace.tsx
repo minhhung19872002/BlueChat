@@ -1,4 +1,5 @@
 import { useNarrow } from "../../layout/useNarrow";
+import { dateFormat } from "../../format";
 import { PaneDivider, usePaneWidth } from "../../layout/PaneDivider";
 import { SafetyCertificateOutlined, ArrowDownOutlined, BellOutlined, MailOutlined, ClockCircleOutlined, InboxOutlined, InfoCircleOutlined, LinkOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -294,7 +295,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
                     refocus(`[data-team="${team.id}"]`);
                   } : undefined}>
                   {expanded ? <DownOutlined aria-hidden="true" /> : <RightOutlined aria-hidden="true" />}<TeamAvatar teamId={team.id} imageKey={team.imageKey} name={team.name} /><strong title={team.name}>{team.name}</strong>{!expanded && <ChannelMark mark={teamMark(team, selected)} />}{team.archived && <span className="bc-team-badge">{t("teams.archivedBadge")}</span>}{team.isOwner && expiringSoon(team.expiresAt) && <span className="bc-team-expiring" role="img"
-                    aria-label={t("teams.expiresOn", { date: new Date(team.expiresAt!).toLocaleDateString(i18n.language) })}><ClockCircleOutlined aria-hidden="true" /></span>}{team.sharedOnly && <span className="bc-team-badge">{t("teams.sharedOnlyBadge")}</span>}
+                    aria-label={t("teams.expiresOn", { date: dateFormat(i18n.language, { dateStyle: "short" }).format(new Date(team.expiresAt!)) })}><ClockCircleOutlined aria-hidden="true" /></span>}{team.sharedOnly && <span className="bc-team-badge">{t("teams.sharedOnlyBadge")}</span>}
                 </button>
                 {onTeamAction && !team.sharedOnly && (team.canEditChannels || team.canCreatePrivate) && <button type="button" className="bc-team-tool" aria-label={t("teams.addChannelTo", { name: team.name })} onClick={() => onTeamAction(team.id, "addChannel")}><PlusOutlined aria-hidden="true" /></button>}
                 {onTeamAction && !team.sharedOnly && !query && !team.archived && !hiddenTeam && index > 0 && <button type="button" className="bc-team-tool" aria-label={t("teams.moveUp", { name: team.name })} onClick={() => onTeamAction(team.id, "moveUp")}><ArrowUpOutlined aria-hidden="true" /></button>}

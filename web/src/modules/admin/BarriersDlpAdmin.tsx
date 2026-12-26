@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { api, ApiError } from "../../api/client";
 import { auditApi, type AuditRow } from "../../api/audit";
 import { barriersApi, RetentionLocation, SensitiveInfo } from "../../api/compliance";
@@ -112,7 +113,7 @@ function DlpMatch({ row, locale }: { row: AuditRow; locale: string }) {
   const policies = (detail.policies ?? []).map((p) => p.Name ?? p.name ?? "").filter(Boolean).join(", ");
   return <li>
     <strong>{t(row.action === "dlp.blocked" ? "admin.barriers.matchBlocked" : "admin.barriers.matchOverridden")}</strong>
-    <span>{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(row.occurredAt))} · {row.actor ?? row.userId ?? ""}
+    <span>{dateFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(row.occurredAt))} · {row.actor ?? row.userId ?? ""}
       {policies && ` · ${policies}`}{detail.reason && ` · ${t("admin.barriers.matchReason", { reason: detail.reason })}`}</span>
   </li>;
 }

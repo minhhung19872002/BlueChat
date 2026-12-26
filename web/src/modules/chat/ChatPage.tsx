@@ -1,3 +1,4 @@
+import { dateFormat } from "../../format";
 import { withMessageId } from "../../api/messageId";
 import { useAskBeforeLeaving } from "./useAskBeforeLeaving";
 import { RemindersPanel, useReminders } from "./Reminders";
@@ -44,6 +45,7 @@ import { toggleListPreviews, useListPreviews } from "./listPreviews";
 import { LinksPanel } from "./LinksPanel";
 import { shortName } from "../../lib/shortName";
 import { FirstUse } from "../../layout/FirstUse";
+import { usePageVisible } from "../../lib/usePageVisible";
 import { useNarrow } from "../../layout/useNarrow";
 import { isPopOutWindow, popOut, usePopOutTitle } from "../../layout/popOut";
 import { PollDialog } from "./PollDialog";
@@ -302,6 +304,7 @@ export default function ChatPage() {
     pinned: conversation.pinnedOrder !== null,
     muted: conversation.mutedUntil !== null && new Date(conversation.mutedUntil) > new Date(),
     unread: conversation.unreadCount > 0 || conversation.markedUnread,
+    lastAt: conversation.lastMessageAt,
     mentioned: Boolean(conversation.mentionedUnread),
     meeting: conversation.type === ConversationType.Meeting,
     group: conversation.type === ConversationType.Group,
@@ -379,7 +382,7 @@ export default function ChatPage() {
       : { id: selectedChat.id, sequence: selectedChat.unreadCount > 0 ? selectedChat.lastReadSequence + 1 : null });
   }, [selectedChat]);
   const firstUnread = unreadAtOpen?.id === selectedId ? unreadAtOpen.sequence : null;
-  const formatWhen = useCallback((iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)), [i18n.language]);
+  const formatWhen = useCallback((iso: string) => dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)), [i18n.language]);
   const searchResults = useMemo(() => (search.data ?? []).map((message) => ({
     id: message.id, sequence: message.sequence, author: person(message.senderId), when: formatWhen(message.sentAt),
     // A forwarded copy may be all there is, or where the words were found (BUG-302).
@@ -551,7 +554,13 @@ export default function ChatPage() {
   newestSequence.current = newestMessage?.sequence ?? 0;
   const typingNow = typing.filter((item) => item.conversationId === selectedId
     && !thread.messages.some((message) => message.senderId === item.userId && message.sequence > item.after)).map((item) => item.userId);
-  const newestShown = thread.atNewest ? thread.messages.at(-1)?.sequence ?? 0 : 0;
+  // Seen by a person: the newest messages are in view (not scrolled away from) and the page is not behind another window or tab (BUG-317).
+  const [atBottom, setAtBottom] = useState(true);
+  const visible = usePageVisible();
+  const shown = useRef<{ chat: string | null; sequence: number }>({ chat: null, sequence: 0 });
+  if (shown.current.chat !== selectedId) shown.current = { chat: selectedId, sequence: 0 };
+  if (thread.atNewest && atBottom && visible) shown.current.sequence = thread.messages.at(-1)?.sequence ?? 0;
+  const newestShown = shown.current.sequence;
   // Read when the read is sent, without re-sending reads when only this changes (that would clear "mark as unread").
   // Choosing a chat in the list reads it again, even the one already open that was marked unread (BUG-098).
   const [opened, setOpened] = useState(0);
@@ -989,7 +998,7 @@ export default function ChatPage() {
       : typingNow.length === 2 ? t("chat.typingTwo", { first: shortName(person(typingNow[0]!)), second: shortName(person(typingNow[1]!)) }) : t("chat.typingMany", { count: typingNow.length })}
     hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}
     onJumpLatest={anchor !== null ? () => { setAnchor(null); setFocusId(null); } : undefined}
-    focusMessageId={focusId}
+    focusMessageId={focusId} onAtNewest={setAtBottom}
     unreadJump={firstUnread !== null && !thread.messages.some((message) => message.sequence === firstUnread) ? () => jumpTo(firstUnread, null) : undefined}
     firstUnreadId={firstUnread !== null ? thread.messages.find((message) => message.sequence === firstUnread)?.id ?? null : null}
     search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: search.isFetching, hasAttachment: searchFiles }}
@@ -1075,11 +1084,12 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     // A ready recording links to its player; its id is the event's title (T-174).
     const link = message.event.type === "recording.ready" && message.event.title
       ? { href: `/recordings/${message.event.title}`, label: t("recording.watch"), recordingId: message.event.title } : undefined;
-    return { id: message.id, author: "", text: systemText(message.event, person, t, message.event.actorId === currentUserId), files: [], own, system: true, link };
+    return { id: message.id, sentAt: message.sentAt, author: "", text: systemText(message.event, person, t, message.event.actorId === currentUserId), files: [], own, system: true, link };
   }
 
   return {
     id: message.id,
+    sentAt: message.sentAt,
     author: byApp ? message.via! : person(message.senderId),
     ...(byApp || own || !message.senderId ? {} : { authorId: message.senderId }),
     text: message.bodyText,

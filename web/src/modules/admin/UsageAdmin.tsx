@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { reportsApi } from "../../api/reports";
 
 const DAY = 86_400_000;
@@ -14,7 +15,7 @@ export function UsageAdmin() {
   const [to] = useState(() => new Date(Math.ceil(Date.now() / 60_000) * 60_000));
   const from = new Date(to.getTime() - days * DAY).toISOString();
   const report = useQuery({ queryKey: ["admin-usage", days], queryFn: () => reportsApi.usage(from, to.toISOString()) });
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   const r = report.data;
   return (
     <section className="bc-admin-section" aria-label={t("admin.usage.title")}>

@@ -2,6 +2,7 @@ import { notification } from "antd";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { dateFormat } from "../format";
 import { MeetingResponse, meetingsApi, type Meeting } from "../api/meetings";
 import { inDesktopApp, notifyHost } from "../desktop/bridge";
 import { useActiveCall } from "../media/activeCall";
@@ -71,7 +72,7 @@ export function MeetingStartAlerts() {
         told.current.add(key);
         sessionStorage.setItem("bc.meetingAlerts", JSON.stringify([...told.current].slice(-50)));
         if (useActiveCall.getState().conversationId === meeting.conversationId) continue;
-        const when = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" }).format(new Date(meeting.startAt));
+        const when = dateFormat(i18n.language, { timeStyle: "short" }).format(new Date(meeting.startAt));
         const description = t("notify.meetingStarting", { time: when });
         const path = `/meet/${meeting.joinCode}`;
         const chat = meeting.conversationId ? `/chat?c=${meeting.conversationId}` : null;

@@ -1,3 +1,4 @@
+import { dateFormat } from "../../format";
 import { useSession } from "../../store/session";
 import { PersonCardProvider, PersonName } from "../../presence/PersonCard";
 import { PersonFace } from "../../presence/PersonPhoto";
@@ -348,7 +349,7 @@ export function Voicemails({ canCall }: { canCall: boolean }) {
   useEffect(() => onEvent((event) => { if (event.type === "voicemail.received") void refetch(); }), [refetch]);
   useEffect(() => () => { if (playing) URL.revokeObjectURL(playing.url); }, [playing]);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: voicemailsKey });
-  const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const time = dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const items = list.data ?? [];
   if (items.length === 0) return null;
   const unread = items.filter((v) => !v.read).length;
@@ -415,7 +416,7 @@ export default function CallsPage() {
     if (event.type === "call.ended" || event.type === "call.ringing" || event.type === "call.history.changed") void refetch();
   }), [refetch]);
 
-  const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const time = dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   // Profile cards from people's names (T-344).
   const personActions = usePersonActions();
   return (

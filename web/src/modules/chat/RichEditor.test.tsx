@@ -15,6 +15,31 @@ function paste(target: Element, files: File[], html: string) {
   target.dispatchEvent(event);
 }
 
+describe("Enter while a suggestion list has nothing to offer (BUG-312)", () => {
+  const enter = (box: Element) => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+  const type = (box: Element, text: string) => {
+    const event = new Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
+    event.clipboardData = { files: [], types: ["text/plain"], getData: (kind: string) => (kind === "text/plain" ? text : "") };
+    box.dispatchEvent(event);
+  };
+
+  it("sends a message that ends in :) or an unknown name, and still picks from a list that shows", async () => {
+    const onSubmit = vi.fn();
+    render(<RichEditor label="Message" onChange={vi.fn()} onSubmit={onSubmit} enterSends />);
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    type(box, "See you :)");
+    await waitFor(() => expect(document.querySelector(".bc-mention-list")).toBeTruthy());
+    enter(box);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    type(box, " :smil");
+    await waitFor(() => expect(document.querySelectorAll(".bc-mention-list:not([hidden]) li").length).toBeGreaterThan(0));
+    enter(box);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(box.textContent).not.toContain(":smil");
+  });
+});
+
 describe("spelling (T-688)", () => {
   it("lets the browser underline spelling errors and suggest corrections, in the person's language", async () => {
     render(<RichEditor label="Message" onChange={vi.fn()} />);

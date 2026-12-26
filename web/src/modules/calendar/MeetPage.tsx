@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useParams } from "react-router-dom";
+import { dateFormat } from "../../format";
 import { meetingsApi } from "../../api/meetings";
 import { ApiError } from "../../api/errors";
 import { useCalls } from "../../media/CallProvider";
@@ -46,7 +47,7 @@ export default function MeetPage() {
   }
 
   const m = lobby.data;
-  const when = m && new Intl.DateTimeFormat(i18n.language, { dateStyle: "full", timeStyle: "short" }).format(new Date(m.startAt));
+  const when = m && dateFormat(i18n.language, { dateStyle: "full", timeStyle: "short" }).format(new Date(m.startAt));
   return (
     <section className="bc-meet" aria-label={m?.title ?? t("meeting.join")}>
       {m && <>

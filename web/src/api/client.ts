@@ -11,6 +11,7 @@ import { isLeaving } from "./leaving";
 
 import { ApiError, type ApiFieldError } from "./errors";
 import { recordApiFailure } from "../diagnostics";
+import { fromLocalInput, readerTime } from "../format";
 
 export { ApiError, type ApiFieldError };
 
@@ -93,8 +94,8 @@ export const api = {
     if (filters.senderId) extra.set("senderId", filters.senderId);
     if (filters.fileType) extra.set("fileType", filters.fileType);
     // Days in the person's own time: from the start of "from" up to the end of "to".
-    if (filters.from) extra.set("from", new Date(`${filters.from}T00:00:00`).toISOString());
-    if (filters.to) { const end = new Date(`${filters.to}T00:00:00`); end.setDate(end.getDate() + 1); extra.set("to", end.toISOString()); }
+    if (filters.from) extra.set("from", fromLocalInput(`${filters.from}T00:00`).toISOString());
+    if (filters.to) extra.set("to", readerTime(fromLocalInput(`${filters.to}T12:00`), 1, 0).toISOString());
     const rest = extra.toString();
     return request<ChatMessage[]>("GET", `/api/v1/chats/${conversationId}/search?q=${encodeURIComponent(q)}${rest ? `&${rest}` : ""}`);
   },

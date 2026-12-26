@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useSearchParams } from "react-router-dom";
+import { dateFormat } from "../../format";
 import { ApiError } from "../../api/errors";
 import { RegistrationStatus, webinarLink, webinarsApi } from "../../api/webinars";
 import { SafeHtml } from "../chat/SafeHtml";
@@ -41,8 +42,8 @@ export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignI
   const [result, setResult] = useState<number | null>(null);
   const [joining, setJoining] = useState(false);
   const [cancelled, setCancelled] = useState(false);
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "full", timeStyle: "short" });
-  const until = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "full", timeStyle: "short" });
+  const until = dateFormat(i18n.language, { timeStyle: "short" });
   const why = (e: unknown) => (e instanceof ApiError && e.title ? e.title : t("error.generic"));
 
   if (joining && token) return <GuestMeetPage onSignIn={onSignIn} webinarToken={token} />;

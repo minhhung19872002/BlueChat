@@ -34,7 +34,7 @@ public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, Activ
         try
         {
             var duration = call.AnsweredAt is { } answered ? ((int)Math.Max(0, (endedAt - answered).TotalSeconds)).ToString(CultureInfo.InvariantCulture) : null;
-            await store.StoreSystemAsync(call.ConversationId, new SystemEvent(how, call.StartedBy, [], duration), async _ =>
+            await store.StoreSystemAsync(call.ConversationId, new SystemEvent(how, call.StartedBy, [], duration), async sequence =>
             {
                 // Under the conversation lock of the message sequence: a second ending of the same call sees it ended.
                 var row = await db.Calls.SingleAsync(c => c.Id == call.Id, ct);
@@ -52,6 +52,11 @@ public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, Activ
                     missed.Add(participant.UserId);
                     activity.MissedCall(participant.UserId, call.StartedBy, call.ConversationId);
                 }
+
+                // Whoever was in the call knows it is over: its line does not make a chat they had read unread (BUG-325).
+                await db.ConversationMembers.Where(m => m.ConversationId == call.ConversationId && m.LastReadSequence == sequence - 1
+                        && db.CallParticipants.Any(p => p.CallId == call.Id && p.UserId == m.UserId && p.Response == CallResponse.Joined))
+                    .ExecuteUpdateAsync(update => update.SetProperty(m => m.LastReadSequence, sequence), ct);
 
                 call.State = CallState.Ended;
                 call.EndedAt = endedAt;
