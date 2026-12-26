@@ -45,4 +45,25 @@ describe("device dropdowns in a call (T-678)", () => {
     expect(screen.getByText("Turn your camera on to see a preview.")).toBeTruthy();
     expect(readDevicePrefs().camera).toBe("");
   });
+
+  it("shows me unmirrored in the preview too once mirroring is off (BUG-309)", () => {
+    const preview = { getVideoTracks: () => [{}] } as unknown as MediaStream;
+    const { rerender } = render(<DeviceMenu kind="video" preview={preview} mirrored={false} onClose={() => undefined} />);
+    expect(screen.getByLabelText("Camera preview").className).toContain("is-unmirrored");
+    rerender(<DeviceMenu kind="video" preview={preview} mirrored onClose={() => undefined} />);
+    expect(screen.getByLabelText("Camera preview").className).not.toContain("is-unmirrored");
+  });
+
+  it("offers the touch-ups only where the browser can do them (T-989)", () => {
+    const onTouch = vi.fn();
+    const { unmount } = render(<DeviceMenu kind="video" onTouch={onTouch} preview={null} onClose={() => undefined} />);
+    expect(screen.queryByRole("checkbox", { name: "Brighten my video" })).toBeNull();
+    unmount();
+    for (const name of ["MediaStreamTrackProcessor", "MediaStreamTrackGenerator", "OffscreenCanvas", "Worker"]) vi.stubGlobal(name, class {});
+    render(<DeviceMenu kind="video" onTouch={onTouch} preview={null} onClose={() => undefined} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Brighten my video" }));
+    expect(onTouch).toHaveBeenLastCalledWith({ brighten: true, soften: false });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Soften my video" }));
+    expect(onTouch).toHaveBeenLastCalledWith({ brighten: true, soften: true });
+  });
 });

@@ -4,6 +4,7 @@
 
 import type { VideoLimits } from "../api/calls";
 import { micConstraints, readDevicePrefs, saveDevicePrefs, withMusicBitrate } from "./devicePrefs";
+import { touchPrefs, touchUp, type CameraTouch, type Touch } from "./cameraTouch";
 import { efficiencyOn } from "./efficiency";
 import { frameTransform, type E2eeSession } from "./e2ee";
 
@@ -244,7 +245,11 @@ export class CallConnection {
   private snapshot: CallSnapshot;
   private cameraSender: RTCRtpSender | null = null;
   private screenTransceiver: RTCRtpTransceiver | null = null;
+  /** My camera as it is sent: its own track, or that track touched up (T-989). */
   private camera: MediaStreamTrack | null = null;
+  /** My camera's own track, the one that is opened and stopped. */
+  private openedCamera: MediaStreamTrack | null = null;
+  private touch: CameraTouch | null = null;
   private screen: MediaStreamTrack | null = null;
   private plan = videoPlan(null);
 
@@ -425,9 +430,10 @@ export class CallConnection {
       video: this.snapshot.cameraOn ? this.plan.camera : false,
     });
     const audio = this.media.getAudioTracks()[0];
-    this.camera = this.media.getVideoTracks()[0] ?? null;
+    const camera = this.media.getVideoTracks()[0] ?? null;
     // A camera opened before joining follows the call's limits.
-    if (media && this.camera) await this.camera.applyConstraints(this.plan.camera).catch(() => undefined);
+    if (media && camera) await camera.applyConstraints(this.plan.camera).catch(() => undefined);
+    this.takeCamera(camera);
     await this.connect(signalUrl, ticket);
     this.watchHealth(audio ?? null);
   }
@@ -551,7 +557,6 @@ export class CallConnection {
         if (summary) this.onQuality?.(summary);
       }).catch(() => undefined);
     }, 2000);
-    if (this.camera) this.camera.onended = () => this.update({ deviceProblem: "camera" });
     this.watchMic(mic);
   }
 
@@ -784,17 +789,44 @@ export class CallConnection {
   /** Another camera during the call (T-678, the dropdown next to Camera): kept as the choice; an open camera switches to it. */
   async useCamera(deviceId: string): Promise<void> {
     saveDevicePrefs({ camera: deviceId });
-    if (!this.camera) return;
+    if (!this.openedCamera) return;
     const stream = await navigator.mediaDevices.getUserMedia({ video: { ...this.plan.camera, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
     const track = stream.getVideoTracks()[0];
     if (!track) return;
-    const old = this.camera;
-    await this.cameraSender?.replaceTrack(track);
-    this.media?.removeTrack(old);
-    this.media?.addTrack(track);
-    old.stop();
-    this.camera = track;
+    // Turned off while the other one was opening.
+    if (!this.openedCamera) { track.stop(); return; }
+    this.takeCamera(track);
+    await this.cameraSender?.replaceTrack(this.camera);
     this.update({});
+  }
+
+  /** Brighten or soften my camera from now on (T-989): kept as the choice; nothing is renegotiated. */
+  async setTouch(touch: Touch): Promise<void> {
+    saveDevicePrefs({ brighten: touch.brighten, soften: touch.soften });
+    if (this.touch && (touch.brighten || touch.soften)) { this.touch.set(touch); return; }
+    if (!this.openedCamera) return;
+    this.takeCamera(this.openedCamera);
+    await this.cameraSender?.replaceTrack(this.camera);
+    this.update({});
+  }
+
+  /** Makes this my camera (null for none), touched up as I chose; the one before is closed. The sender is the caller's to tell. */
+  private takeCamera(track: MediaStreamTrack | null, touch: Touch = touchPrefs()): void {
+    const [sent, opened, before] = [this.camera, this.openedCamera, this.touch];
+    this.openedCamera = track;
+    this.touch = track && touchUp(track, touch, () => {
+      // The browser could not do it after all: the camera goes out as it is.
+      if (this.openedCamera !== track) return;
+      this.takeCamera(track, { brighten: false, soften: false });
+      void this.cameraSender?.replaceTrack(this.camera).catch(() => undefined);
+      this.update({});
+    });
+    this.camera = this.touch?.track ?? track;
+    if (track) track.onended = () => this.update({ deviceProblem: "camera" });
+    for (const old of [sent, track]) if (old && old !== this.camera) this.media?.removeTrack(old);
+    if (this.camera && !this.media?.getTracks().includes(this.camera)) this.media?.addTrack(this.camera);
+    before?.stop();
+    if (opened !== track) opened?.stop();
   }
 
   setMic(on: boolean): void {
@@ -807,18 +839,13 @@ export class CallConnection {
 
   /** Camera on or off at any time in the call (T-135): off stops sending (the others see the name), on opens it again. */
   async setCamera(on: boolean): Promise<void> {
-    if (on && !this.camera) {
+    if (on && !this.openedCamera) {
       // The camera chosen in the dropdown (T-678) or before joining.
       const camera = readDevicePrefs().camera;
       const stream = await navigator.mediaDevices.getUserMedia({ video: { ...this.plan.camera, ...(camera ? { deviceId: { ideal: camera } } : {}) } });
-      this.camera = stream.getVideoTracks()[0] ?? null;
-      if (this.camera) this.media?.addTrack(this.camera);
+      this.takeCamera(stream.getVideoTracks()[0] ?? null);
     }
-    if (!on && this.camera) {
-      this.media?.removeTrack(this.camera);
-      this.camera.stop();
-      this.camera = null;
-    }
+    if (!on) this.takeCamera(null);
     await this.cameraSender?.replaceTrack(this.camera);
     this.update({ cameraOn: this.camera !== null });
     this.sendState();
@@ -1003,6 +1030,7 @@ export class CallConnection {
     this.meter = null;
     this.ws?.close();
     this.pc.close();
+    this.takeCamera(null);
     this.media?.getTracks().forEach((track) => track.stop());
     this.screen?.stop();
     this.screenSound?.system.stop();
