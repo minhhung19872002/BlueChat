@@ -1,0 +1,15 @@
+/* Putting files into a channel's Files tab (T-1002). */
+.bc-channel-upload { min-block-size: 100%; border-radius: 0.5rem; }
+.bc-channel-upload.is-over { outline: 2px dashed var(--bc-primary); outline-offset: 0.35rem; }
+.bc-files-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin-block-end: 0.5rem; }
+.bc-files-upload label:focus-within { outline: 2px solid var(--bc-primary); outline-offset: 2px; }
+.bc-files-upload label:has(:disabled) { opacity: 0.6; cursor: default; }
+.bc-upload-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; max-inline-size: 44rem; margin-block-end: 0.75rem; padding: 0.75rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); }
+.bc-upload-panel p { margin: 0; }
+.bc-upload-panel progress { inline-size: 100%; accent-color: var(--bc-primary); }
+.bc-upload-rows { list-style: none; margin: 0; padding: 0; max-block-size: 14rem; overflow: auto; display: grid; gap: 0.3rem; overflow-wrap: anywhere; font-size: 0.9rem; }
+.bc-upload-state { color: var(--bc-textMuted); }
+.bc-upload-failed { color: var(--bc-danger); }
+.bc-upload-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/* Nothing is dragged into a page with a finger. */
+@media (hover: none) and (pointer: coarse) { .bc-upload-hint { display: none; } }
