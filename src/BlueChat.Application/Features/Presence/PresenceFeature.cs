@@ -92,10 +92,9 @@ public static class PresenceActivities
                 continue;
             }
 
-            var length = meeting.EndAt - meeting.StartAt;
             var changed = exceptions.Where(o => o.MeetingId == meeting.Id).ToDictionary(o => o.OriginalStart);
-            var regular = Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, now - length, now.AddSeconds(1))
-                .Any(start => !changed.ContainsKey(start) && start <= now && start + length > now);
+            var regular = Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, now - Recurrence.Reach(meeting), now.AddSeconds(1))
+                .Any(start => !changed.ContainsKey(start) && start <= now && Recurrence.EndOf(meeting, start) > now);
             if (regular || changed.Values.Any(o => !o.Cancelled && o.StartAt <= now && o.EndAt > now))
             {
                 live.Add(meeting);

@@ -94,7 +94,9 @@ public sealed record ExternalMeetingDto(Guid HostId, string HostName, Guid Meeti
     string TimeZone, string Organizer, Guid ConversationId, MeetingResponse Response, Guid MeId,
     /// <summary>Its organiser sent the person a message request flagged as possible impersonation, still unanswered (T-330): a warning
     /// before joining (T-518).</summary>
-    bool ScamSuspected = false);
+    bool ScamSuspected = false,
+    /// <summary>It lasts whole days (T-1008).</summary>
+    bool AllDay = false);
 
 /// <summary>Meetings of other organisations the caller is invited to that have not ended (with a day's grace), soonest first.</summary>
 public sealed record GetExternalMeetings : IRequest<IReadOnlyList<ExternalMeetingDto>>;
@@ -115,7 +117,7 @@ public sealed class GetExternalMeetingsHandler(BlueChatDbContext db, ICurrentUse
                               && (meeting.EndAt >= since || meeting.Recurrence != null) && host.DeletedAt == null && host.Status == TenantStatus.Active
                           orderby meeting.StartAt
                           select new { HostId = host.Id, HostName = host.Name, HostTid = host.BlueIdTenantId, meeting.Id, meeting.Title, meeting.StartAt,
-                              meeting.EndAt, meeting.TimeZone, Organizer = organizer.DisplayName, OrganizerBlueId = organizer.BlueIdUserId, meeting.ConversationId,
+                              meeting.EndAt, meeting.TimeZone, meeting.AllDay, Organizer = organizer.DisplayName, OrganizerBlueId = organizer.BlueIdUserId, meeting.ConversationId,
                               invitee.Response, MeId = user.Id })
             .AsNoTracking().ToListAsync(ct);
         if (rows.Count == 0)
@@ -141,7 +143,7 @@ public sealed class GetExternalMeetingsHandler(BlueChatDbContext db, ICurrentUse
                               select new { Host = other.ExternalTenantId!.Value, other.BlueIdUserId }).ToListAsync(ct))
             .Select(x => (x.Host, x.BlueIdUserId)).ToHashSet();
         return rows.Where(r => allowed[r.HostTid]).Select(r => new ExternalMeetingDto(r.HostId, r.HostName, r.Id, r.Title, r.StartAt, r.EndAt,
-            r.TimeZone, r.Organizer, r.ConversationId, r.Response, r.MeId, flagged.Contains((r.HostId, r.OrganizerBlueId)))).ToList();
+            r.TimeZone, r.Organizer, r.ConversationId, r.Response, r.MeId, flagged.Contains((r.HostId, r.OrganizerBlueId)), r.AllDay)).ToList();
     }
 }
 

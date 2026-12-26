@@ -1,3 +1,4 @@
+import { datesText } from "./wholeDays";
 import { VideoCameraOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -47,7 +48,7 @@ export default function MeetPage() {
   }
 
   const m = lobby.data;
-  const when = m && dateFormat(i18n.language, { dateStyle: "full", timeStyle: "short" }).format(new Date(m.startAt));
+  const when = m && (m.allDay ? datesText(m, m.timeZone, i18n.language, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : dateFormat(i18n.language, { dateStyle: "full", timeStyle: "short" }).format(new Date(m.startAt)));
   return (
     <section className="bc-meet" aria-label={m?.title ?? t("meeting.join")}>
       {m && <>

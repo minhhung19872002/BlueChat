@@ -40,7 +40,7 @@ export function lanes<T extends { start: number; end: number }>(items: T[]): (T 
 }
 
 /** An event of someone else's calendar on the grid (T-958): whose it is, and the colour that calendar has. */
-export interface OtherBlock { key: string; userId: string; owner: string; tone: string; title: string; startAt: string; endAt: string }
+export interface OtherBlock { key: string; userId: string; owner: string; tone: string; title: string; startAt: string; endAt: string; allDay?: boolean }
 
 /** The present minute, read again every half a minute. */
 function useNow(): Date {
@@ -96,8 +96,22 @@ export function DayTimeline({ meetingsOn, othersOn, onOther, name, days, today, 
     const day = days[Number((target as Element).closest<HTMLElement>("[data-day]")?.dataset.day ?? 0)];
     return day && grid.current ? { day, minute: (clientY - grid.current.getBoundingClientRect().top) / px } : null;
   };
+  // Whole days (T-1008) stand above the hours, in their own row.
+  const whole = days.map((day) => ({ day, mine: meetingsOn(day).filter((m) => m.allDay), others: (othersOn?.(day) ?? []).filter((o) => o.allDay) }));
+  const hasWhole = whole.some((entry) => entry.mine.length + entry.others.length > 0);
   return <div ref={box} className="bc-calendar-timeline" role="region" aria-label={name ? t("calendar.timelineOf", { name }) : t("calendar.timeline")} tabIndex={0}>
-    {head && <div className="bc-calendar-timeline-head" role="group" aria-label={t("calendar.chooseDay")} style={columns}>{head}</div>}
+    {(head || hasWhole) && <div className="bc-calendar-timeline-top">
+      {head && <div className="bc-calendar-timeline-head" role="group" aria-label={t("calendar.chooseDay")} style={columns}>{head}</div>}
+      {hasWhole && <div className="bc-calendar-timeline-whole" role="group" aria-label={t("calendar.allDay")}>
+        <span aria-hidden="true">{t("calendar.allDay")}</span>
+        <div style={columns}>{whole.map(({ day, mine, others }) => <div key={day.toISOString()}>
+          {mine.map((m) => <button key={`${m.id}|${m.occurrenceStart ?? ""}`} type="button" title={m.title} data-category={m.myCategories?.[0]}
+            className={m.myCategories?.length ? `bc-cat-${m.myCategories[0]}` : undefined} disabled={!onOpen} onClick={() => onOpen?.(m, day)}>{m.title}</button>)}
+          {others.map((other) => <button key={other.key} type="button" title={`${other.title}, ${other.owner}`} data-category={other.tone} className={`is-other bc-cat-${other.tone}`}
+            onClick={() => onOther?.(other)}>{other.title}{!name && ` · ${other.owner}`}</button>)}
+        </div>)}</div>
+      </div>}
+    </div>}
     <div ref={grid} className="bc-calendar-timeline-grid" style={{ height: 24 * 60 * px }}
       onDragOver={(event) => { if (grab.current) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = "move"; } }}
       onDrop={(event) => {
@@ -119,7 +133,7 @@ export function DayTimeline({ meetingsOn, othersOn, onOther, name, days, today, 
             if (spot) onNew(spot.day, Math.min(24 * 60 - scale, Math.max(0, Math.floor(spot.minute / Math.max(scale, 30)) * Math.max(scale, 30))));
           } : undefined}>
           {showsToday && day.getTime() === today!.getTime() && <i className="bc-calendar-timeline-now" aria-hidden="true" style={{ top: nowMinute * px }} />}
-          {lanes([...meetingsOn(day).map((m) => ({ m, other: null })), ...(othersOn?.(day) ?? []).map((other) => ({ m: null, other }))].map((item) => {
+          {lanes([...meetingsOn(day).filter((m) => !m.allDay).map((m) => ({ m, other: null })), ...(othersOn?.(day) ?? []).filter((o) => !o.allDay).map((other) => ({ m: null, other }))].map((item) => {
             const event = item.m ?? item.other!;
             const start = minutesInto(new Date(event.startAt), day, timeZone);
             return { ...item, start, end: Math.max(start + scale / 2, minutesInto(new Date(event.endAt), day, timeZone)) };

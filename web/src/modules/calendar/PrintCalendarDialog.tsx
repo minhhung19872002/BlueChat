@@ -1,3 +1,4 @@
+import { daysOf, spanText } from "./wholeDays";
 import { useQuery } from "@tanstack/react-query";
 import { Modal } from "antd";
 import { useEffect, useState } from "react";
@@ -19,7 +20,8 @@ export function printDays(view: PrintView, first: Date, last: Date): Date[] {
   return Array.from({ length: days }, (_, i) => addDays(from, i));
 }
 
-interface Row { at: string; end: string; title: string; owner: string | null; details: string | null }
+interface Row { at: string; end: string; title: string; owner: string | null; details: string | null; allDay?: boolean; zone?: string | null }
+const spanned = (r: Row) => ({ startAt: r.at, endAt: r.end, allDay: r.allDay, timeZone: r.zone });
 
 /** The yyyy-mm-dd of a civil day (a UTC-midnight Date). */
 const iso = (day: Date) => day.toISOString().slice(0, 10);
@@ -63,16 +65,19 @@ export function PrintCalendarDialog({ from, to, timeZone, onClose }: { from: Dat
       const mine = await meetingsApi.list(rangeFrom, rangeTo);
       const calendars = (shared.data ?? []).filter((c) => others.includes(c.userId));
       const theirs = await Promise.all(calendars.map((c) => calendarsApi.events(c.userId, rangeFrom, rangeTo)
-        .then((list: SharedEvent[]) => list.map((e) => ({ at: e.startAt, end: e.endAt, title: e.title ?? t("calendar.otherBusy"), owner: c.displayName,
+        .then((list: SharedEvent[]) => list.map((e) => ({ at: e.startAt, end: e.endAt, allDay: e.allDay, zone: e.timeZone, title: e.title ?? t("calendar.otherBusy"), owner: c.displayName,
           details: e.attendees && e.attendees.length > 0 ? e.attendees.join(", ") : null })))));
-      const rows: Row[] = [...mine.filter((m) => !m.cancelled).map((m) => ({ at: m.startAt, end: m.endAt, title: m.title, owner: null,
+      const rows: Row[] = [...mine.filter((m) => !m.cancelled).map((m) => ({ at: m.startAt, end: m.endAt, allDay: m.allDay, zone: m.timeZone, title: m.title, owner: null,
         details: m.invitees.map((i) => i.displayName ?? i.email ?? "").filter(Boolean).join(", ") || null })), ...theirs.flat()]
         .sort((a, b) => a.at.localeCompare(b.at));
       // Only what falls in the chosen hours of each day.
       const days = printed.map((day) => {
         const [opens, closes] = [zonedInstant(day, hours[0] * 60, timeZone).getTime(), zonedInstant(day, hours[1] * 60, timeZone).getTime()];
-        return { day, rows: rows.filter((r) => sameDay(civilDayOf(new Date(r.at), timeZone), day)
-          && new Date(r.end).getTime() > opens && new Date(r.at).getTime() < closes) };
+        return { day, rows: rows.filter((r) => {
+          const { first: from, last: until } = daysOf(spanned(r), timeZone);
+          return r.allDay && from <= day && day <= until;
+        }).concat(rows.filter((r) => !r.allDay && sameDay(civilDayOf(new Date(r.at), timeZone), day)
+          && new Date(r.end).getTime() > opens && new Date(r.at).getTime() < closes)) };
       });
       const weekly = view === "week" || view === "workWeek";
       setSheet({ days, first, columns: weekly, landscape: weekly && landscape });
@@ -113,7 +118,7 @@ export function PrintCalendarDialog({ from, to, timeZone, onClose }: { from: Dat
       {sheet.days.map(({ day, rows }) => <section key={day.toISOString()}>
         <h2>{dayName.format(day)}</h2>
         {rows.length === 0 ? <p>{t("calendar.otherFree")}</p> : <ul>{rows.map((r) => <li key={`${r.owner ?? ""}|${r.at}|${r.title}`}>
-          <span>{time.format(new Date(r.at))}–{time.format(new Date(r.end))}</span> <strong>{r.title}</strong>{r.owner && <em> · {r.owner}</em>}
+          <span>{r.allDay ? spanText(spanned(r), timeZone, i18n.language, t) : `${time.format(new Date(r.at))}–${time.format(new Date(r.end))}`}</span> <strong>{r.title}</strong>{r.owner && <em> · {r.owner}</em>}
           {detailed && r.details && <div className="bc-print-details">{r.details}</div>}
         </li>)}</ul>}
       </section>)}

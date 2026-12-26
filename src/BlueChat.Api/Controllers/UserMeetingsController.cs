@@ -22,7 +22,7 @@ public sealed class UserMeetingsController(IMediator mediator) : ControllerBase
     {
         await ActAsync(userId, ct);
         return ApiResponse.Ok(await mediator.Send(new CreateMeeting(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt, body.TimeZone ?? "",
-            body.Recurrence, body.Invitees ?? [], body.TeamId, body.ChannelId, AgendaHtml: body.AgendaHtml, Location: body.Location), ct));
+            body.Recurrence, body.Invitees ?? [], body.TeamId, body.ChannelId, AgendaHtml: body.AgendaHtml, Location: body.Location, AllDay: body.AllDay ?? false), ct));
     }
 
     [HttpGet("{meetingId:guid}")]
@@ -38,7 +38,7 @@ public sealed class UserMeetingsController(IMediator mediator) : ControllerBase
         await ActAsync(userId, ct);
         Organised(userId, await mediator.Send(new GetMeeting(meetingId), ct));
         return ApiResponse.Ok(await mediator.Send(new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
-            body.TimeZone ?? "", body.Recurrence, body.Invitees ?? [], body.AgendaHtml, body.AgendaVersion, body.Location), ct));
+            body.TimeZone ?? "", body.Recurrence, body.Invitees ?? [], body.AgendaHtml, body.AgendaVersion, body.Location, body.AllDay), ct));
     }
 
     /// <summary>Graph's DELETE of an online meeting: the meeting is cancelled and its invitees told.</summary>

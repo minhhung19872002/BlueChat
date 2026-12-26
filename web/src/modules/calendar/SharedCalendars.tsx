@@ -1,3 +1,4 @@
+import { daysOf, spanText } from "./wholeDays";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { dateTimeFormat } from "../../dateFormats";
 import { MeetingResponse } from "../../api/meetings";
@@ -79,7 +80,7 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine, grid = fa
   /** The selected day, for a new event on a calendar I may edit (T-560). */
   day?: Date;
   /** My own meetings of the day, merged in the combined view (T-561). */
-  mine?: { startAt: string; endAt: string; title: string }[];
+  mine?: { startAt: string; endAt: string; title: string; allDay?: boolean; timeZone?: string | null }[];
   /** The events stand on the time grid (T-958): no list of them here, one that is chosen there opens. */
   grid?: boolean;
   onShown?: (calendars: ShownCalendar[], split: boolean) => void;
@@ -92,6 +93,8 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine, grid = fa
   const reload = () => void queryClient.invalidateQueries({ queryKey: ["calendars"] });
   // Changing the title or time of a meeting the owner organises (T-564), in their time zone as I see it.
   const [editing, setEditing] = useState<{ ownerId: string; meetingId: string; title: string; date: string; time: string; length: number;
+    /** Whole days (T-1008): the time zone whose dates they are. */
+    wholeDaysIn: string | null;
     details: string; originalDetails: string; added: { userId: string; displayName: string }[]; invited: { userId: string; name: string }[];
     removed: string[] } | null>(null);
   // People to add to the meeting (T-569).
@@ -102,8 +105,11 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine, grid = fa
       .formatToParts(new Date(e.startAt));
     const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
     const details = e.descriptionHtml ? new DOMParser().parseFromString(e.descriptionHtml, "text/html").body.textContent?.trim() ?? "" : "";
-    setEditing({ ownerId, meetingId: e.meetingId!, title: e.title ?? "", date: `${part("year")}-${part("month")}-${part("day")}`,
-      time: `${part("hour")}:${part("minute")}`, length: new Date(e.endAt).getTime() - new Date(e.startAt).getTime(), details, originalDetails: details, added: [],
+    // Whole days (T-1008) are named by an hour in the middle of the first and of the last.
+    const { first, last } = daysOf(e, timeZone);
+    setEditing({ ownerId, meetingId: e.meetingId!, title: e.title ?? "", date: e.allDay ? first.toISOString().slice(0, 10) : `${part("year")}-${part("month")}-${part("day")}`,
+      time: e.allDay ? "12:00" : `${part("hour")}:${part("minute")}`, wholeDaysIn: e.allDay ? e.timeZone ?? timeZone : null,
+      length: e.allDay ? last.getTime() - first.getTime() + 3_600_000 : new Date(e.endAt).getTime() - new Date(e.startAt).getTime(), details, originalDetails: details, added: [],
       invited: e.invitees ?? [], removed: [] });
     setPersonQuery("");
   };
@@ -111,7 +117,7 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine, grid = fa
     if (!editing || !editing.title.trim()) return;
     const [y, mo, d] = editing.date.split("-").map(Number);
     const [h, mi] = editing.time.split(":").map(Number);
-    const start = zonedInstant(new Date(Date.UTC(y!, mo! - 1, d!)), h! * 60 + mi!, timeZone);
+    const start = zonedInstant(new Date(Date.UTC(y!, mo! - 1, d!)), h! * 60 + mi!, editing.wholeDaysIn ?? timeZone);
     void calendarsApi.updateMeeting(editing.ownerId, editing.meetingId, { title: editing.title.trim(), startAt: start.toISOString(),
       endAt: new Date(start.getTime() + editing.length).toISOString(),
       ...(editing.details !== editing.originalDetails ? { descriptionHtml: editing.details.trim() ? `<p>${escapeHtml(editing.details.trim())}</p>` : "" } : {}),
@@ -200,7 +206,7 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine, grid = fa
   const row = (c: SharedCalendar, e: SharedEvent, named: boolean) => {
     const mayEdit = c.access === "edit" || c.access === "delegate";
     return <li key={eventKey(c.userId, e)}>
-      <span>{time.format(new Date(e.startAt))}–{time.format(new Date(e.endAt))}</span>{" "}
+      <span>{e.allDay ? spanText(e, timeZone, i18n.language, t) : `${time.format(new Date(e.startAt))}–${time.format(new Date(e.endAt))}`}</span>{" "}
       <strong>{e.title ?? t("calendar.otherBusy")}</strong>
       {named && <em> {c.displayName}</em>}
       {e.location && <span> · {e.location}</span>}
@@ -219,7 +225,7 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine, grid = fa
   const editor = editing && <div role="group" aria-label={t("calendar.editEvent")} className="bc-calendar-edit-event">
       <label>{t("meeting.title")}<input value={editing.title} maxLength={256} onChange={(e) => setEditing({ ...editing, title: e.target.value })} /></label>
       <label>{t("meeting.date")}<input type="date" value={editing.date} onChange={(e) => setEditing({ ...editing, date: e.target.value })} /></label>
-      <label>{t("meeting.time")}<input type="time" value={editing.time} onChange={(e) => setEditing({ ...editing, time: e.target.value })} /></label>
+      {!editing.wholeDaysIn && <label>{t("meeting.time")}<input type="time" value={editing.time} onChange={(e) => setEditing({ ...editing, time: e.target.value })} /></label>}
       <label>{t("calendar.eventDetails")}<textarea value={editing.details} maxLength={4000} onChange={(e) => setEditing({ ...editing, details: e.target.value })} /></label>
       {editing.invited.length > 0 && <ul aria-label={t("calendar.invitedPeople")}>{editing.invited.filter((p) => !editing.removed.includes(p.userId)).map((p) =>
         <li key={p.userId}>{p.name}<button type="button" aria-label={t("meeting.remove", { name: p.name })}
@@ -275,7 +281,7 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine, grid = fa
       </div>;
     }) : calendars.length > 0 && <ul className="bc-calendar-combined" aria-label={t("calendar.combined")}>
       {[...(mine ?? []).map((m) => ({ at: m.startAt, node: <li key={`me|${m.startAt}|${m.title}`}>
-          <span>{time.format(new Date(m.startAt))}–{time.format(new Date(m.endAt))}</span>{" "}<strong>{m.title}</strong> <em>{t("calendar.mine")}</em></li> })),
+          <span>{m.allDay ? spanText(m, timeZone, i18n.language, t) : `${time.format(new Date(m.startAt))}–${time.format(new Date(m.endAt))}`}</span>{" "}<strong>{m.title}</strong> <em>{t("calendar.mine")}</em></li> })),
         ...calendars.flatMap((c, index) => (events[index]?.data ?? []).filter(onDay).map((e) => ({ at: e.startAt, node: row(c, e, true) })))]
         .sort((a, b) => a.at.localeCompare(b.at)).map((item) => item.node)}
     </ul>}

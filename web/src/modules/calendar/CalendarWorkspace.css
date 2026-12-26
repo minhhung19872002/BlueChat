@@ -224,12 +224,19 @@
 .bc-calendar-other ul, .bc-calendar-combined { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
 .bc-calendar-timeline-controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; align-items: center; }
 .bc-calendar-timeline-controls label { display: inline-flex; gap: 0.35rem; align-items: center; }
-.bc-calendar-timeline-head { position: sticky; inset-block-start: 0; z-index: 2; display: grid; padding-inline-start: 4rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); }
+.bc-calendar-timeline-top { position: sticky; inset-block-start: 0; z-index: 2; background: var(--bc-surface); }
+.bc-calendar-timeline-head { display: grid; padding-inline-start: 4rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); }
 .bc-calendar-timeline-head button { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0.1rem 0.4rem; min-inline-size: 0; padding: 0.5rem 0.25rem; border: 0; border-block-end: 3px solid transparent; background: transparent; color: var(--bc-text); font: inherit; cursor: pointer; }
 .bc-calendar-timeline-head button:hover { background: var(--bc-surfaceRaised); }
 .bc-calendar-timeline-head button.is-selected { border-block-end-color: var(--bc-primary); }
 .bc-calendar-timeline-head strong { font-size: 1.15rem; }
 .bc-calendar-timeline-head .bc-calendar-count { display: none; }
+.bc-calendar-timeline-whole { display: grid; grid-template-columns: 4rem minmax(0, 1fr); border-block-end: 1px solid var(--bc-border); }
+.bc-calendar-timeline-whole > span { padding: 0.3rem 0.4rem; font-size: 0.75rem; color: var(--bc-textMuted); }
+.bc-calendar-timeline-whole > div { display: grid; }
+.bc-calendar-timeline-whole > div > div { display: grid; align-content: start; gap: 2px; min-inline-size: 0; padding: 2px; border-inline-start: 1px solid var(--bc-border); }
+.bc-calendar-timeline-whole button { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; padding: 0.2rem 0.4rem; border: 0; border-inline-start: 3px solid var(--bc-cat, var(--bc-primary)); border-radius: 0.25rem; background: color-mix(in srgb, var(--bc-cat, var(--bc-primary)) 14%, var(--bc-surface)); color: var(--bc-text); font: inherit; font-size: 0.8rem; cursor: pointer; }
+.bc-meeting-dialog .bc-meeting-all-day { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; }
 .bc-calendar-timeline-head .bc-calendar-holiday { flex-basis: 100%; text-align: center; }
 .bc-calendar-timeline-days { position: absolute; inset-block: 0; inset-inline: 4rem 0; display: grid; }
 .bc-calendar-timeline-days > div { position: relative; min-inline-size: 0; border-inline-start: 1px solid var(--bc-border); }

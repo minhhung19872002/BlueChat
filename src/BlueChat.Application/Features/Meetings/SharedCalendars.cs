@@ -20,7 +20,9 @@ public sealed record SharedCalendarDto(Guid UserId, string DisplayName, string A
 /// <summary>One event of someone else's calendar, with only what their share lets me see.</summary>
 public sealed record SharedEventDto(DateTimeOffset StartAt, DateTimeOffset EndAt, MeetingShowAs ShowAs, string? Title, string? Location,
     string? DescriptionHtml, IReadOnlyList<string>? Attendees, Guid? MeetingId = null, bool OwnerOrganizes = false,
-    MeetingResponse? OwnerResponse = null, DateTimeOffset? OccurrenceStart = null, IReadOnlyList<SharedInviteeDto>? Invitees = null);
+    MeetingResponse? OwnerResponse = null, DateTimeOffset? OccurrenceStart = null, IReadOnlyList<SharedInviteeDto>? Invitees = null,
+    /// <summary>It lasts whole days (T-1008), dates in <c>TimeZone</c>.</summary>
+    bool AllDay = false, string? TimeZone = null);
 
 /// <summary>Someone invited to the owner's meeting, for whoever may edit it (T-581): who, to take them off.</summary>
 public sealed record SharedInviteeDto(Guid UserId, string Name);
@@ -124,7 +126,8 @@ public sealed class GetSharedCalendarHandler(BlueChatDbContext db, ICurrentUser 
             editing ? m.Id : null, editing && m.OrganizerId == request.OwnerId, access == "delegate" ? m.MyResponse : null,
             editing ? m.OccurrenceStart : null,
             editing && m.OrganizerId == request.OwnerId
-                ? m.Invitees.Where(i => i.UserId is not null).Select(i => new SharedInviteeDto(i.UserId!.Value, i.DisplayName ?? "")).ToList() : null)).ToList();
+                ? m.Invitees.Where(i => i.UserId is not null).Select(i => new SharedInviteeDto(i.UserId!.Value, i.DisplayName ?? "")).ToList() : null,
+            m.AllDay, m.TimeZone)).ToList();
     }
 }
 

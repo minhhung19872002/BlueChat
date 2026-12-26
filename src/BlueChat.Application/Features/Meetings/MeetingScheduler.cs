@@ -184,13 +184,12 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
             yield break;
         }
 
-        var length = meeting.EndAt - meeting.StartAt;
         var byOriginal = changed.ToDictionary(o => o.OriginalStart);
-        foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, from - length, to))
+        foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, from - Recurrence.Reach(meeting), to))
         {
-            if (!byOriginal.ContainsKey(start) && start + length > from)
+            if (!byOriginal.ContainsKey(start) && Recurrence.EndOf(meeting, start) is var end && end > from)
             {
-                yield return (start, start + length);
+                yield return (start, end);
             }
         }
 

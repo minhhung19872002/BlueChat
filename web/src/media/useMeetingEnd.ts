@@ -19,7 +19,7 @@ export function useMeetingEnd(meetingId: string | null, now: () => number = Date
     const at = now();
     // The occurrence going on now: a series' own start and end are its first occurrence's.
     void meetingsApi.list(new Date(at - 24 * 3_600_000), new Date(at + 24 * 3_600_000)).then((meetings) => {
-      const current = meetings.filter((m) => m.id === meetingId && !m.cancelled && new Date(m.startAt).getTime() <= at + END_WARNING_MS
+      const current = meetings.filter((m) => m.id === meetingId && !m.cancelled && !m.allDay && new Date(m.startAt).getTime() <= at + END_WARNING_MS
         && new Date(m.endAt).getTime() > at).sort((a, b) => a.startAt.localeCompare(b.startAt))[0];
       if (live && current) setEndAt(new Date(current.endAt).getTime());
     }).catch(() => undefined);

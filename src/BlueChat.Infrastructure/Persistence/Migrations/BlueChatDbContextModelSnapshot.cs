@@ -4708,6 +4708,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AllDay")
+                        .HasColumnType("boolean")
+                        .HasColumnName("all_day");
+
                     b.Property<Guid?>("BannerFileId")
                         .HasColumnType("uuid")
                         .HasColumnName("banner_file_id");

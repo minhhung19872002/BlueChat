@@ -6,7 +6,9 @@ import type { CallInfo } from "./calls";
 export interface ExternalMeeting { hostId: string; hostName: string; meetingId: string; title: string; startAt: string; endAt: string;
   timeZone: string; organizer: string; conversationId: string; response: number; meId: string;
   /** Its organiser's message request to me looked like impersonation and is unanswered (T-518): warned before joining. */
-  scamSuspected?: boolean }
+  scamSuspected?: boolean;
+  /** It lasts whole days (T-1008). */
+  allDay?: boolean }
 
 // Everything but the list goes through the host organisation, named in a header.
 const host = (m: ExternalMeeting) => ({ "X-BlueChat-Host": m.hostId });

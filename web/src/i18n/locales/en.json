@@ -1279,6 +1279,8 @@
     "mentionedMark": "You were mentioned"
   },
   "calendar": {
+    "allDay": "All day",
+    "allDayRange": "All day, {days}",
     "moreControls": "More calendar controls",
     "invitedPeople": "Invited",
     "eventDetails": "Details",
@@ -2817,6 +2819,7 @@
     "hours": "{count} h",
     "hoursMinutes": "{hours} h {minutes} min",
     "end_before": "The meeting has to end after it starts.",
+    "end_longDays": "A meeting that lasts whole days can last 366 of them at most.",
     "end_long": "A meeting can last 24 hours at most.",
     "end_missing": "Choose when the meeting ends.",
     "agenda": "Agenda",

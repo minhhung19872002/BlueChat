@@ -39,6 +39,33 @@ public sealed class ICalendarTests
         lines.Should().ContainInOrder("BEGIN:VTIMEZONE", "TZID:Asia/Ho_Chi_Minh", "BEGIN:STANDARD", "TZOFFSETFROM:+0700", "TZOFFSETTO:+0700", "END:STANDARD", "END:VTIMEZONE");
     }
 
+    /// <summary>T-1008: whole days are dates, without a zone, and so are the end of the rule and the occurrences left out (RFC 5545 §3.3.10, §3.8.5.1).</summary>
+    [Fact]
+    public void A_meeting_that_lasts_whole_days_is_written_as_dates()
+    {
+        // 24 to 26 December in Hanoi, every week until 21 January.
+        var start = new DateTimeOffset(2026, 12, 23, 17, 0, 0, TimeSpan.Zero);
+        var e = Event("Asia/Ho_Chi_Minh", start, "FREQ=WEEKLY;UNTIL=20270121T165959Z") with { AllDay = true, End = start.AddDays(3), ExDates = [start.AddDays(7)] };
+        var lines = Lines(ICalendar.Request(e, Now));
+        lines.Should().Contain("DTSTART;VALUE=DATE:20261224").And.Contain("DTEND;VALUE=DATE:20261227", "the day after the last")
+            .And.Contain("RRULE:FREQ=WEEKLY;UNTIL=20270121").And.Contain("EXDATE;VALUE=DATE:20261231").And.NotContain("BEGIN:VTIMEZONE");
+        Lines(ICalendar.Cancel(e with { RecurrenceId = start.AddDays(14) }, Now)).Should().Contain("RECURRENCE-ID;VALUE=DATE:20270107").And.NotContain(l => l.StartsWith("RRULE"));
+    }
+
+    [Theory]
+    [InlineData("Asia/Ho_Chi_Minh", "2026-12-24T02:00Z", "2026-12-24T03:00Z", "2026-12-23T17:00Z", "2026-12-24T17:00Z")]
+    // The end is the beginning of a day: that day is not in it.
+    [InlineData("Asia/Ho_Chi_Minh", "2026-12-23T17:00Z", "2026-12-26T17:00Z", "2026-12-23T17:00Z", "2026-12-26T17:00Z")]
+    // Berlin's clocks go back on 25 October 2026: that day has 25 hours.
+    [InlineData("Europe/Berlin", "2026-10-25T10:00Z", "2026-10-25T11:00Z", "2026-10-24T22:00Z", "2026-10-25T23:00Z")]
+    // Santiago's skip midnight on 6 September 2026: the day begins at 01:00.
+    [InlineData("America/Santiago", "2026-09-06T15:00Z", "2026-09-06T16:00Z", "2026-09-06T04:00Z", "2026-09-07T03:00Z")]
+    public void Whole_days_begin_and_end_with_their_dates(string zone, string start, string end, string first, string last)
+    {
+        static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        WholeDays.Of(At(start), At(end), TimeZoneInfo.FindSystemTimeZoneById(zone)).Should().Be((At(first), At(last)));
+    }
+
     /// <summary>BUG-326: a carriage return on its own (HTML may carry one as &amp;#13;) or in a name ended the line for some readers.</summary>
     [Fact]
     public void Nothing_written_in_a_meeting_can_start_a_line_of_its_own()

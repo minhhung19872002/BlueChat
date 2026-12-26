@@ -34,14 +34,13 @@ máy này); cài và chia sẻ trên điện thoại thật; trình đọc màn 
 - Từ cần người Việt xem: "họp toàn thể", "phòng chuẩn bị", "chỗ chờ", "thông báo bật lên", "Tin chưa xem", "giao diện cuộc họp".
 
 ## Còn khác Teams, đã có thiết kế nhưng chưa làm
-- **Sự kiện cả ngày, nhiều ngày**: cờ `all_day`, ngày thay cho giờ, iCalendar `VALUE=DATE`. Lớn nhất trong nhóm.
 - **Nhắc trước họp (T-1005)**: chưa tìm thấy trang Microsoft nào mô tả, chờ xem trên Teams hoặc Hung quyết. Dự tính: chọn số phút cho từng cuộc, mặc định 15, tác vụ nền chạy mỗi phút.
 - Đề nghị giờ khác (T-1007 đã có) cho chuỗi lặp và cho người mời bằng e-mail (iTIP COUNTER).
 - **Sửa "lần này và các lần sau"**: tách chuỗi, giữ `split_from_id`.
 - Hiện lịch Outlook hoặc Google trong BlueChat: chờ Hung quyết.
 
 ## Mã còn trống
-T-1008, BUG-358, D156. Các số nhỏ hơn không thấy trong sổ là bỏ trống; T-1005 dành cho việc dở ở trên.
+T-1009, BUG-358, D156. Các số nhỏ hơn không thấy trong sổ là bỏ trống; T-1005 dành cho việc dở ở trên.
 
 ## Còn hiệu lực từ trước
 - `BlueID.AspNetCore` đang dùng 1.26.0, đã có bản mới hơn, chưa nâng.

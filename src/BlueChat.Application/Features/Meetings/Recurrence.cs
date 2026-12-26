@@ -1,5 +1,6 @@
 using System.Globalization;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Meetings;
 
 namespace BlueChat.Application.Features.Meetings;
 
@@ -27,15 +28,34 @@ public static class Recurrence
         }
 
         var last = Starts(meeting.StartAt, meeting.TimeZone, rule, DateTimeOffset.MaxValue).DefaultIfEmpty(meeting.StartAt).Last();
-        return last + (meeting.EndAt - meeting.StartAt);
+        return EndOf(meeting, last);
     }
+
+    /// <summary>When the occurrence that begins at <paramref name="start"/> ends: as long after it as the meeting's own end, or for whole days
+    /// (T-1008) as many days, whatever the clocks do meanwhile.</summary>
+    public static DateTimeOffset EndOf(Meeting meeting, DateTimeOffset start) => EndOf(meeting.StartAt, meeting.EndAt, meeting.AllDay, meeting.TimeZone, start);
+
+    private static DateTimeOffset EndOf(DateTimeOffset first, DateTimeOffset firstEnd, bool allDay, string timeZone, DateTimeOffset start)
+    {
+        if (!allDay)
+        {
+            return start + (firstEnd - first);
+        }
+
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(timeZone);
+        return WholeDays.Begin(WholeDays.DateOf(start, zone).AddDays(WholeDays.DateOf(firstEnd, zone).DayNumber - WholeDays.DateOf(first, zone).DayNumber), zone);
+    }
+
+    /// <summary>The longest an occurrence lasts: how far before a range one that reaches into it may begin.</summary>
+    public static TimeSpan Reach(Meeting meeting) => meeting.EndAt - meeting.StartAt + (meeting.AllDay ? TimeSpan.FromHours(3) : TimeSpan.Zero);
 
     /// <summary>
     /// A series as it is kept (BUG-277): from its first meeting — the day chosen may not be one the rule meets on, and an invitation's DTSTART
     /// must be (§3.8.5.3) — and with a rule every calendar reads as this one does: an UNTIL in UTC, a whole last day included, and the month of a
     /// yearly rule that names days. Null when the rule never meets.
     /// </summary>
-    public static (DateTimeOffset Start, DateTimeOffset End, string Rule)? Align(DateTimeOffset start, DateTimeOffset end, string timeZone, string rrule)
+    public static (DateTimeOffset Start, DateTimeOffset End, string Rule)? Align(DateTimeOffset start, DateTimeOffset end, string timeZone, string rrule,
+        bool allDay = false)
     {
         var zone = TimeZoneInfo.FindSystemTimeZoneById(timeZone);
         var rule = Parse(rrule);
@@ -52,7 +72,7 @@ public static class Recurrence
 
         foreach (var first in Starts(start, timeZone, Parse(rrule), DateTimeOffset.MaxValue))
         {
-            return (first, first + (end - start), rrule);
+            return (first, EndOf(start, end, allDay, timeZone, first), rrule);
         }
 
         return null;

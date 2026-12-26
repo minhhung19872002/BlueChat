@@ -12,7 +12,7 @@ export const joinBarShown = () => localStorage.getItem(JOIN_BAR_KEY) !== "off";
 
 /** Meetings going on now that I may join: started, not ended, not cancelled, not declined, not shown as free. */
 export function meetingsInProgress(meetings: Meeting[], now: number): Meeting[] {
-  return meetings.filter((meeting) => !meeting.cancelled && meeting.myResponse !== MeetingResponse.Declined && meeting.myShowAs !== 1
+  return meetings.filter((meeting) => !meeting.cancelled && !meeting.allDay && meeting.myResponse !== MeetingResponse.Declined && meeting.myShowAs !== 1
     && new Date(meeting.startAt).getTime() <= now && now < new Date(meeting.endAt).getTime());
 }
 

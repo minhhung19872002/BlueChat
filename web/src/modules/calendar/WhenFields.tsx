@@ -2,11 +2,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { dateTimeFormat } from "../../dateFormats";
 import { civilDayOf, zonedInstant } from "./calendarDates";
+import { lastOf, lengthInDays } from "./wholeDays";
 
 /** The lengths offered at a touch, in minutes; any other comes from the end time. */
 const LENGTHS = [15, 30, 45, 60, 90, 120, 180, 240, 480];
 /** The longest a meeting may be (the server's MeetingRules.MaxLength). */
 export const MAX_MINUTES = 24 * 60;
+/** The most whole days one lasts (the server's WholeDays.Max). */
+export const MAX_DAYS = 366;
 
 /** The wall-clock time ("HH:MM") of an instant in a time zone. */
 export function wallTime(instant: Date, timeZone: string): string {
@@ -32,7 +35,11 @@ const fits = (minutes: number | null): minutes is number => minutes !== null && 
  * through; the end shown follows from it, and typing an end sets it. An end that cannot be (before the start, or more than a day later) stays as
  * typed, with its reason, until it or the start is put right.
  */
-export function useWhen(initial: { date: string; time: string; minutes: number; start?: string }, timeZone: string) {
+export function useWhen(initial: { date: string; time: string; minutes: number; start?: string; days?: number; zone?: string }, timeZone: string) {
+  // Whole days (T-1008): how many, from the start's date; null while the meeting has a time. They are dates of the zone they were made in.
+  const [days, setDays] = useState<number | null>(initial.days ?? null);
+  const [badDays, setBadDays] = useState<string | null>(null);
+  const zone = initial.zone ?? timeZone;
   const [start, setStart] = useState({ date: initial.date, time: initial.time });
   const [minutes, setMinutes] = useState(initial.minutes);
   const [typed, setTyped] = useState<{ date: string; time: string } | null>(null);
@@ -44,8 +51,26 @@ export function useWhen(initial: { date: string; time: string; minutes: number; 
   const end = typed ?? (ends ? { date: dayText(ends, timeZone), time: wallTime(ends, timeZone) } : { date: start.date, time: "" });
   const between = typed ? lengthBetween(begins, instantOf(typed.date, typed.time, timeZone)) : minutes;
   const problem = !typed || begins === null || fits(between) ? null : between === null ? "missing" as const : between <= 0 ? "before" as const : "long" as const;
+  const first = Date.parse(`${start.date}T00:00:00Z`);
+  const lastDate = badDays ?? (days === null || Number.isNaN(first) ? "" : lastOf(new Date(first), days).toISOString().slice(0, 10));
+  const wrongDays = badDays === null ? null : !badDays ? "missing" as const : badDays < start.date ? "before" as const : "longDays" as const;
   return {
-    ...start, minutes, end, problem,
+    ...start, minutes, end, problem: days === null ? problem : wrongDays,
+    allDay: days !== null, lastDate,
+    /** The zone what is sent is in: whole days keep the one they were made in. */
+    zone: days === null ? timeZone : zone,
+    setAllDay: (on: boolean) => { setBadDays(null); setDays(on ? 1 : null); },
+    lastDay: (date: string) => {
+      const length = date ? lengthInDays(new Date(first), new Date(`${date}T00:00:00Z`)) : Number.NaN;
+      if (length >= 1 && length <= MAX_DAYS) { setDays(length); setBadDays(null); } else setBadDays(date);
+    },
+    /** What is sent for a meeting whose first day is this one. Whole days are named by an hour in the middle of them, which every zone has. */
+    span: (day: string): { startAt: string; endAt: string } => {
+      const from = days === null ? at({ ...start, date: day }) ?? Number.NaN : instantOf(day, "12:00", zone) ?? Number.NaN;
+      const to = days === null ? from + minutes * 60_000
+        : instantOf(lastOf(new Date(`${day}T00:00:00Z`), days).toISOString().slice(0, 10), "13:00", zone) ?? Number.NaN;
+      return { startAt: new Date(from).toISOString(), endAt: new Date(to).toISOString() };
+    },
     /** The start as an instant, of the day given when that is another (a repeating meeting's first). */
     startOn: (day: string) => new Date(at({ ...start, date: day }) ?? Number.NaN),
     /** Moving the start keeps the length; an end waiting to be put right is taken once it fits. */
@@ -66,14 +91,29 @@ export function useWhen(initial: { date: string; time: string; minutes: number; 
 }
 
 /** The start, the end and the length of a meeting in the scheduling form. */
-export function WhenFields({ when, dateLabel, dateFixed = false }: { when: ReturnType<typeof useWhen>; dateLabel: string; dateFixed?: boolean }) {
+export function WhenFields({ when, dateLabel, dateFixed = false, kindFixed = false }: { when: ReturnType<typeof useWhen>; dateLabel: string; dateFixed?: boolean;
+  /** One occurrence, or a time proposed, has a time or whole days as its meeting does (T-1008). */
+  kindFixed?: boolean }) {
   const { t } = useTranslation();
   const named = (length: number) => {
     const [hours, rest] = [Math.floor(length / 60), length % 60];
     return hours === 0 ? t("meeting.minutes", { count: rest }) : rest === 0 ? t("meeting.hours", { count: hours }) : t("meeting.hoursMinutes", { hours, minutes: rest });
   };
   const wrong = when.problem ? { "aria-invalid": true, "aria-describedby": "bc-meeting-end-problem" } : {};
+  const kind = !kindFixed && <label className="bc-meeting-all-day"><input type="checkbox" checked={when.allDay} onChange={(e) => when.setAllDay(e.target.checked)} />{t("calendar.allDay")}</label>;
+  const trouble = when.problem && <p id="bc-meeting-end-problem" className="bc-meeting-problem" role="alert">{t(`meeting.end_${when.problem}`)}</p>;
+  if (when.allDay) {
+    return <>
+      {kind}
+      <div className="bc-meeting-when">
+        <label>{dateLabel}<input type="date" value={when.date} disabled={dateFixed} onChange={(e) => when.move({ date: e.target.value })} /></label>
+        <label>{t("meeting.endDate")}<input type="date" value={when.lastDate} min={when.date} {...wrong} onChange={(e) => when.lastDay(e.target.value)} /></label>
+      </div>
+      {trouble}
+    </>;
+  }
   return <>
+    {kind}
     <div className="bc-meeting-when">
       <label>{dateLabel}<input type="date" value={when.date} disabled={dateFixed} onChange={(e) => when.move({ date: e.target.value })} /></label>
       <label>{t("meeting.time")}<input type="time" value={when.time} onChange={(e) => when.move({ time: e.target.value })} /></label>
@@ -88,6 +128,6 @@ export function WhenFields({ when, dateLabel, dateFixed = false }: { when: Retur
         </select>
       </label>
     </div>
-    {when.problem && <p id="bc-meeting-end-problem" className="bc-meeting-problem" role="alert">{t(`meeting.end_${when.problem}`)}</p>}
+    {trouble}
   </>;
 }

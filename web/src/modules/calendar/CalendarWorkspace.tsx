@@ -50,6 +50,7 @@ import "./CalendarWorkspace.css";
 import { eventKey, OtherCalendars, ShareCalendarDialog, type ShownCalendar } from "./SharedCalendars";
 import { MiniMonth } from "./MiniMonth";
 import { useNarrow } from "../../layout/useNarrow";
+import { daysOf, spanText, type Spanned } from "./wholeDays";
 import { DayTimeline, TIME_SCALES, type OtherBlock, type TimeScale } from "./DayTimeline";
 import { PrintCalendarDialog } from "./PrintCalendarDialog";
 import { ExternalMeetingsSection } from "./ExternalMeetings";
@@ -321,19 +322,19 @@ export function CalendarWorkspace() {
     setViewsOpen(false);
   };
   const listed = (meetings.data ?? []).filter((m) => (showDeclined || m.myResponse !== MeetingResponse.Declined) && !hiddenKinds.includes(eventKind(m)));
-  const covers = (e: { startAt: string; endAt: string }, day: Date) => {
-    const start = civilDayOf(new Date(e.startAt), timeZone);
-    const end = civilDayOf(new Date(new Date(e.endAt).getTime() - 1), timeZone);
-    return start.getTime() <= day.getTime() && day.getTime() <= end.getTime();
+  const covers = (e: Spanned, day: Date) => {
+    const { first, last } = daysOf(e, timeZone);
+    return first.getTime() <= day.getTime() && day.getTime() <= last.getTime();
   };
-  const onDay = (day: Date) => listed.filter((m) => covers(m, day));
+  // Whole days first (T-1008), then by time.
+  const onDay = (day: Date) => listed.filter((m) => covers(m, day)).sort((a, b) => Number(!!b.allDay) - Number(!!a.allDay));
   // Other people's calendars on the grid (T-958; Microsoft Support "View multiple calendars in Microsoft Teams", read 2026-12-25): "In
   // combined view, meetings and events from each calendar will be integrated in one calendar view. Each schedule will appear on the calendar
   // in a different color"; "In split view, each calendar appears side-by-side. Scroll horizontally to view all the selected calendars".
   const [beside, setBeside] = useState<{ calendars: ShownCalendar[]; split: boolean }>({ calendars: [], split: true });
   const [otherOpen, setOtherOpen] = useState<string | null>(null);
   const blocksOf = (calendars: ShownCalendar[]) => (day: Date): OtherBlock[] => calendars.flatMap((c) => c.events.filter((e) => covers(e, day)).map((e) => (
-    { key: eventKey(c.userId, e), userId: c.userId, owner: c.displayName, tone: c.tone, title: e.title ?? t("calendar.otherBusy"), startAt: e.startAt, endAt: e.endAt })));
+    { key: eventKey(c.userId, e), userId: c.userId, owner: c.displayName, tone: c.tone, title: e.title ?? t("calendar.otherBusy"), startAt: e.startAt, endAt: e.endAt, allDay: e.allDay })));
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["meetings"] });
   // An invitation, a new time, an answer or a cancellation shows without leaving the calendar (BUG-199).
   useEffect(() => onEvent((event) => {
@@ -354,7 +355,7 @@ export function CalendarWorkspace() {
     if (m.occurrenceStart && window.confirm(t("meeting.confirmCancelOne", { title: m.title }))) void meetingsApi.cancelOccurrence(m.id, m.occurrenceStart).then(refresh).catch(() => undefined);
   };
   // Dropped on a new time (T-796): "You'll be notified of invitees' availability before you update the meeting time."
-  const movable = (m: Meeting) => m.organizerId === me && m.type === 0 && !m.cancelled && (m.recurrence === null || !!m.occurrenceStart);
+  const movable = (m: Meeting) => m.organizerId === me && m.type === 0 && !m.cancelled && !m.allDay && (m.recurrence === null || !!m.occurrenceStart);
   const dropped = (m: Meeting, minute: number, day: Date) => {
     const start = zonedInstant(day, minute, timeZone);
     if (start.getTime() === new Date(m.startAt).getTime()) return;
@@ -395,7 +396,7 @@ export function CalendarWorkspace() {
     ? listed.filter((m) => searching.split(/\s+/).every((word) => m.title.toLocaleLowerCase(i18n.language).includes(word)))
       .sort((a, b) => a.startAt.localeCompare(b.startAt))
     : onDay(selection);
-  const dayOf = (m: Meeting) => format(civilDayOf(new Date(m.startAt), timeZone), { weekday: "short", day: "numeric", month: "short" });
+  const dayOf = (m: Meeting) => format(daysOf(m, timeZone).first, { weekday: "short", day: "numeric", month: "short" });
 
   const dayHeads = shown.map((day) => {
       const count = onDay(day).filter((m) => !m.cancelled).length;
@@ -502,7 +503,7 @@ export function CalendarWorkspace() {
               onClick={() => setSelection(day)}>
               <strong>{format(day, { day: "numeric" })}</strong>
               {off.map((name) => <span key={name} className="bc-calendar-holiday">{name}</span>)}
-              {items.slice(0, 2).map((m) => <span key={`${m.id}-${m.startAt}`} className="bc-calendar-month-item">{clock.format(new Date(m.startAt))} {m.title}</span>)}
+              {items.slice(0, 2).map((m) => <span key={`${m.id}-${m.startAt}`} className="bc-calendar-month-item">{m.allDay ? "" : `${clock.format(new Date(m.startAt))} `}{m.title}</span>)}
               {items.length > 2 && <span className="bc-calendar-month-more">{t("calendar.more", { count: items.length - 2 })}</span>}
             </button>;
           })}
@@ -576,7 +577,7 @@ export function CalendarWorkspace() {
                   cancel(m);
                 }
               }}>
-                <div className="bc-calendar-meeting-time">{searching && <>{dayOf(m)} · </>}{clock.format(new Date(m.startAt))} – {clock.format(new Date(m.endAt))}</div>
+                <div className="bc-calendar-meeting-time">{searching && <>{dayOf(m)} · </>}{spanText(m, timeZone, i18n.language, t)}</div>
                 <div className="bc-calendar-meeting-main">
                   <strong>{m.title}</strong>
                   {m.type === WEBINAR && <span className="bc-calendar-tag">{t("webinar.title")}</span>}

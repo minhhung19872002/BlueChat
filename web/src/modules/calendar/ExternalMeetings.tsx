@@ -1,3 +1,4 @@
+import { datesText } from "./wholeDays";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -40,7 +41,7 @@ export function ExternalMeetingsSection({ timeZone }: { timeZone: string }) {
       <ul>
         {meetings.map((m: Invitation) => <li key={`${m.hostId}:${m.meetingId}`}>
           <strong>{m.title}</strong>
-          <span>{when.format(new Date(m.startAt))} · {t("calendar.externalFrom", { organizer: m.organizer, organisation: m.hostName })}</span>
+          <span>{m.allDay ? datesText(m, timeZone, i18n.language, { dateStyle: "medium" }) : when.format(new Date(m.startAt))} · {t("calendar.externalFrom", { organizer: m.organizer, organisation: m.hostName })}</span>
           <span>{t(`meeting.response${m.response}`)}</span>
           {m.scamSuspected && <p className="bc-call-scam"><strong>{t("call.scamSuspected")}</strong> {t("calendar.externalScamHint", { name: m.organizer })}</p>}
           <span className="bc-meeting-actions">

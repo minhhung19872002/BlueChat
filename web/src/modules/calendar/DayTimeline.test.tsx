@@ -52,3 +52,20 @@ describe("other people's calendars on the grid (T-958)", () => {
     expect(onOther).toHaveBeenCalledWith(binh);
   });
 });
+
+describe("whole days on the grid (T-1008)", () => {
+  it("stand in a row above the hours and open like the others", () => {
+    const onOpen = vi.fn();
+    const fair = { ...meeting("m1", "Trade fair", "2027-03-01T00:00:00Z", "2027-03-03T00:00:00Z"), allDay: true };
+    const sync = meeting("m2", "Sync", "2027-03-01T09:00:00Z", "2027-03-01T09:30:00Z");
+    const days = [new Date("2027-03-01T00:00:00Z"), new Date("2027-03-02T00:00:00Z")];
+    render(<DayTimeline meetingsOn={(day) => day === days[0] ? [fair, sync] : [fair]} days={days} timeZone="UTC" scale={30} canMove={() => true} onMove={() => undefined} onOpen={onOpen} />);
+    const row = screen.getByRole("group", { name: "calendar.allDay" });
+    const shown = screen.getAllByRole("button", { name: "Trade fair" });
+    expect(shown).toHaveLength(2);
+    expect(shown.every((item) => row.contains(item))).toBe(true);
+    expect(row.contains(screen.getByText("Sync"))).toBe(false);
+    fireEvent.click(shown[1]!);
+    expect(onOpen).toHaveBeenCalledWith(fair, days[1]);
+  });
+});

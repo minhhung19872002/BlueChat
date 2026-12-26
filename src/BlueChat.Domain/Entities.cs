@@ -2119,6 +2119,10 @@ public sealed class Meeting : Entity
     /// <summary>IANA time zone the organiser scheduled in (a recurrence repeats in it, across DST changes).</summary>
     public required string TimeZone { get; set; }
 
+    /// <summary>It lasts whole days (T-1008): <see cref="StartAt"/> is the beginning of its first day in <see cref="TimeZone"/> and
+    /// <see cref="EndAt"/> the beginning of the day after its last.</summary>
+    public bool AllDay { get; set; }
+
     /// <summary>RFC 5545 RRULE value (without "RRULE:"), null for a single meeting.</summary>
     public string? Recurrence { get; set; }
 

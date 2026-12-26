@@ -20,6 +20,9 @@ export interface SharedEvent {
   occurrenceStart?: string | null;
   /** Who is invited, for whoever may edit the owner's meeting (T-581). */
   invitees?: { userId: string; name: string }[] | null;
+  /** It lasts whole days (T-1008), dates in its time zone. */
+  allDay?: boolean;
+  timeZone?: string | null;
 }
 
 export const calendarsApi = {

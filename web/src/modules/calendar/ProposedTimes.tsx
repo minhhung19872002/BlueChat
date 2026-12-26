@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { MeetingResponse, meetingsApi, type Meeting } from "../../api/meetings";
 import { dateFormat } from "../../format";
 import { civilDayOf } from "./calendarDates";
+import { datesText, daysOf, lengthInDays } from "./wholeDays";
 import { useWhen, wallTime, WhenFields } from "./WhenFields";
 
 /**
@@ -19,24 +20,26 @@ export function ProposeTime({ meeting, timeZone, onDone }: { meeting: Meeting; t
 function ProposeForm({ meeting, timeZone, onClose, onDone }: { meeting: Meeting; timeZone: string; onClose: () => void; onDone: () => void }) {
   const { t } = useTranslation();
   const start = new Date(meeting.startAt);
-  const when = useWhen({ date: civilDayOf(start, timeZone).toISOString().slice(0, 10), time: wallTime(start, timeZone),
-    minutes: Math.max(1, Math.round((new Date(meeting.endAt).getTime() - start.getTime()) / 60_000)), start: meeting.startAt }, timeZone);
+  const { first, last } = daysOf(meeting, timeZone);
+  const when = useWhen({ date: first.toISOString().slice(0, 10), ...(meeting.allDay ? { days: lengthInDays(first, last), zone: meeting.timeZone } : {}), time: wallTime(start, timeZone),
+    minutes: Math.max(1, Math.round((new Date(meeting.endAt).getTime() - start.getTime()) / 60_000)), start: meeting.allDay ? undefined : meeting.startAt }, timeZone);
   const [declines, setDeclines] = useState(false);
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const begins = when.startOn(when.date);
-  const ready = !Number.isNaN(begins.getTime()) && !when.problem && begins > new Date()
-    && (begins.getTime() !== start.getTime() || begins.getTime() + when.minutes * 60_000 !== new Date(meeting.endAt).getTime());
+  const ready = !Number.isNaN(begins.getTime()) && !when.problem && (meeting.allDay
+    ? new Date(`${when.date}T00:00:00Z`) > civilDayOf(new Date(), timeZone) && (when.date !== first.toISOString().slice(0, 10) || when.lastDate !== last.toISOString().slice(0, 10))
+    : begins > new Date() && (begins.getTime() !== start.getTime() || begins.getTime() + when.minutes * 60_000 !== new Date(meeting.endAt).getTime()));
   return <form className="bc-calendar-rsvp" aria-label={t("meeting.proposeTime")} onSubmit={(event) => {
     event.preventDefault();
     setSending(true);
     setFailed(false);
     void meetingsApi.respond(meeting.id, declines ? MeetingResponse.Declined : MeetingResponse.Tentative, note.trim() || undefined, undefined,
-      { startAt: begins.toISOString(), endAt: new Date(begins.getTime() + when.minutes * 60_000).toISOString() })
+      when.span(when.date))
       .then(() => { onClose(); onDone(); }, () => { setSending(false); setFailed(true); });
   }}>
-    <WhenFields when={when} dateLabel={t("meeting.date")} />
+    <WhenFields when={when} dateLabel={t("meeting.date")} kindFixed />
     <label>{t("meeting.rsvpAnswer")}
       <select value={declines ? "declined" : "tentative"} onChange={(event) => setDeclines(event.target.value === "declined")}>
         <option value="tentative">{t("meeting.tentative")}</option>
@@ -60,7 +63,8 @@ export function ProposedTimes({ meeting, me, timeZone, onDone }: { meeting: Meet
   const mine = meeting.organizerId === me;
   return <ul className="bc-calendar-proposals" aria-label={t("meeting.proposedTimes")}>
     {proposed.map((i) => {
-      const time = range.formatRange(new Date(i.proposedStartAt!), new Date(i.proposedEndAt!));
+      const time = meeting.allDay ? datesText({ startAt: i.proposedStartAt!, endAt: i.proposedEndAt!, allDay: true, timeZone: meeting.timeZone }, timeZone, i18n.language)
+        : range.formatRange(new Date(i.proposedStartAt!), new Date(i.proposedEndAt!));
       return <li key={i.userId}>
         <span>{i.userId === me ? t("meeting.youProposed", { time }) : t("meeting.someoneProposed", { name: i.displayName ?? "", time })}</span>
         {mine && new Date(i.proposedStartAt!) > new Date() && <button type="button" disabled={busy} onClick={() => {

@@ -1,3 +1,4 @@
+import { daysOf, spanText } from "../calendar/wholeDays";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -45,12 +46,12 @@ export function ChannelCalendar({ teamId, channelId, timeZone, onJoin, canSchedu
       {addFailed && <p role="alert">{t("posts.calendarAddFailed")}</p>}
       {meetings.isSuccess && meetings.data.length === 0 && <p>{t("posts.calendarEmpty")}</p>}
       {days.map((day) => {
-        const items = (meetings.data ?? []).filter((m) => { const at = new Date(m.startAt); return at >= day && at.getTime() < day.getTime() + DAY_MS; });
+        const items = (meetings.data ?? []).filter((m) => { if (m.allDay) { const { first, last } = daysOf(m, timeZone); const shown = civilDayOf(day, timeZone); return first <= shown && shown <= last; } const at = new Date(m.startAt); return at >= day && at.getTime() < day.getTime() + DAY_MS; });
         if (items.length === 0) return null;
         return <div key={day.toISOString()}>
           <h3>{dayFormat.format(day)}</h3>
           <ul>{items.map((m) => <li key={`${m.id}-${m.startAt}`} className={m.cancelled ? "is-cancelled" : undefined}>
-            <time dateTime={m.startAt}>{time.format(new Date(m.startAt))}–{time.format(new Date(m.endAt))}</time>
+            <time dateTime={m.startAt}>{m.allDay ? spanText(m, timeZone, i18n.language, t) : `${time.format(new Date(m.startAt))}–${time.format(new Date(m.endAt))}`}</time>
             <span>{m.title}</span>
             {m.cancelled ? <span>{t("posts.calendarCancelled")}</span>
               : onJoin && new Date(m.endAt).getTime() > now && <button type="button" aria-label={t("posts.calendarJoin", { title: m.title })}

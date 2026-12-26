@@ -17,7 +17,8 @@ export const CHECK_EVERY_MS = 60_000;
 export function dueMeetings(meetings: Meeting[], now: number, told: ReadonlySet<string>): Meeting[] {
   return meetings.filter((meeting) => {
     const start = new Date(meeting.startAt).getTime();
-    return !meeting.cancelled && meeting.myResponse !== MeetingResponse.Declined && meeting.myShowAs !== 1
+    // Whole days (T-1008) begin at midnight, which is not when anyone joins.
+    return !meeting.cancelled && !meeting.allDay && meeting.myResponse !== MeetingResponse.Declined && meeting.myShowAs !== 1
       && start - now <= ALERT_BEFORE_MS && now - start < 60_000 && !told.has(`${meeting.id}:${meeting.startAt}`);
   });
 }

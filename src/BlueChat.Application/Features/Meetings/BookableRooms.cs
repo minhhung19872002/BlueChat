@@ -1,6 +1,7 @@
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Meetings;
 using BlueChat.Infrastructure.Persistence;
 using FluentValidation;
 using MediatR;
@@ -36,7 +37,7 @@ public sealed class GetBookableRoomsValidator : AbstractValidator<GetBookableRoo
 {
     public GetBookableRoomsValidator()
     {
-        RuleFor(x => x.To).Must((x, to) => (x.From is null) == (to is null) && (to is null || (to > x.From && to - x.From <= MeetingRules.MaxLength)))
+        RuleFor(x => x.To).Must((x, to) => (x.From is null) == (to is null) && (to is null || (to > x.From && to - x.From <= TimeSpan.FromDays(WholeDays.Max))))
             .WithErrorCode("meeting_time_invalid");
     }
 }
@@ -92,7 +93,6 @@ public sealed class RoomBookings(BlueChatDbContext db)
     /// <summary>The times <paramref name="meeting"/> takes place in [from, to).</summary>
     public async Task<IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)>> TimesAsync(Meeting meeting, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
     {
-        var length = meeting.EndAt - meeting.StartAt;
         if (meeting.Recurrence is null)
         {
             return meeting.StartAt < to && meeting.EndAt > from ? [(meeting.StartAt, meeting.EndAt)] : [];
@@ -100,7 +100,7 @@ public sealed class RoomBookings(BlueChatDbContext db)
 
         var changed = await db.MeetingOccurrences.AsNoTracking().Where(o => o.MeetingId == meeting.Id).ToDictionaryAsync(o => o.OriginalStart, ct);
         var times = new List<(DateTimeOffset, DateTimeOffset)>();
-        foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, from - length, to))
+        foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, from - Recurrence.Reach(meeting), to))
         {
             if (changed.TryGetValue(start, out var occurrence))
             {
@@ -111,7 +111,7 @@ public sealed class RoomBookings(BlueChatDbContext db)
             }
             else
             {
-                times.Add((start, start + length));
+                times.Add((start, Recurrence.EndOf(meeting, start)));
             }
         }
 

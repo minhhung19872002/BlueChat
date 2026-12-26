@@ -62,7 +62,9 @@ public sealed record MeetingDto(
     // Where people meet (T-1006), beside the room it booked.
     string? Location = null,
     // Invitees may propose another time with their answer (T-1007).
-    bool TimeProposals = false);
+    bool TimeProposals = false,
+    // It lasts whole days (T-1008), the dates of its start and end in its own time zone.
+    bool AllDay = false);
 
 /// <summary>A new meeting, its passcode and the link to share (T-1000), which lets in without typing it; <see cref="GetMeetingJoinInfo"/> gives them again.</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode, string Link);
@@ -159,9 +161,17 @@ public static class MeetingRules
 /// <summary>A meeting's times and rule as they are kept: a series starts on the first day its rule meets (<see cref="Recurrence.Align"/>).</summary>
 internal static class SeriesTimes
 {
-    public static (DateTimeOffset StartAt, DateTimeOffset EndAt, string? Recurrence) Of(MeetingInput input) =>
-        input.Recurrence is not { } rule ? (input.StartAt, input.EndAt, null)
-            : Recurrence.Align(input.StartAt, input.EndAt, input.TimeZone, rule) ?? throw AppException.BadRequest("meeting_recurrence_empty");
+    public static (DateTimeOffset StartAt, DateTimeOffset EndAt, string? Recurrence) Of(MeetingInput input, bool allDay)
+    {
+        var (start, end) = Of(input.StartAt, input.EndAt, input.TimeZone, allDay);
+        return input.Recurrence is not { } rule ? (start, end, null)
+            : Recurrence.Align(start, end, input.TimeZone, rule, allDay) ?? throw AppException.BadRequest("meeting_recurrence_empty");
+    }
+
+    /// <summary>The times as given, or the whole days they fall on (T-1008). Only whole days last longer than <see cref="MeetingRules.MaxLength"/>.</summary>
+    public static (DateTimeOffset StartAt, DateTimeOffset EndAt) Of(DateTimeOffset start, DateTimeOffset end, string timeZone, bool allDay) =>
+        allDay ? WholeDays.Of(start, end, TimeZoneInfo.FindSystemTimeZoneById(timeZone))
+            : end - start <= MeetingRules.MaxLength ? (start, end) : throw AppException.BadRequest("meeting_time_invalid");
 }
 
 public abstract record MeetingInput(
@@ -187,10 +197,12 @@ public sealed record CreateMeeting(
     Guid? LabelId = null,
     bool Instant = false,
     string? AgendaHtml = null,
-    string? Location = null)
+    string? Location = null,
+    bool AllDay = false)
     : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<CreatedMeetingDto>;
 
 /// <param name="Location">Where people meet (T-1006): null leaves it as it is, empty takes it away.</param>
+/// <param name="AllDay">Whole days (T-1008): those its start and end fall on in the time zone; null leaves it as it is.</param>
 public sealed record UpdateMeeting(
     Guid MeetingId,
     string Title,
@@ -202,7 +214,8 @@ public sealed record UpdateMeeting(
     IReadOnlyList<MeetingInviteeInput> Invitees,
     string? AgendaHtml = null,
     int AgendaVersion = 0,
-    string? Location = null)
+    string? Location = null,
+    bool? AllDay = null)
     : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<MeetingDto>;
 
 public sealed record GetMeeting(Guid MeetingId) : IRequest<MeetingDto>;
@@ -236,7 +249,8 @@ public abstract class MeetingInputValidator<T> : AbstractValidator<T>
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(256);
         RuleFor(x => x.DescriptionHtml).MaximumLength(32_000);
-        RuleFor(x => x.EndAt).Must((x, end) => end > x.StartAt && end - x.StartAt <= MeetingRules.MaxLength).WithErrorCode("meeting_time_invalid");
+        // How long it may last depends on whether it is whole days (T-1008): SeriesTimes says so.
+        RuleFor(x => x.EndAt).Must((x, end) => end > x.StartAt && end - x.StartAt <= TimeSpan.FromDays(WholeDays.Max)).WithErrorCode("meeting_time_invalid");
         RuleFor(x => x.StartAt).Must(start => start < clock.GetUtcNow() + MeetingRules.MaxAhead).WithErrorCode("meeting_time_invalid");
         RuleFor(x => x.TimeZone).NotEmpty().Must(MeetingRules.IsTimeZone).WithErrorCode("unknown_time_zone");
         RuleFor(x => x.Recurrence).Must(MeetingRules.IsRecurrence).WithErrorCode("meeting_recurrence_invalid");
@@ -347,7 +361,7 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 GreenRoom: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).GreenRoom,
                 ManagesAttendeeView: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).ManageAttendeeView,
                 MyCategories: categories.GetValueOrDefault(m.Id, []), EventDraft: drafts.Contains(m.Id), OrganizerName: names.GetValueOrDefault(m.OrganizerId),
-                Location: m.Location, TimeProposals: MeetingRules.TakesProposals(m));
+                Location: m.Location, TimeProposals: MeetingRules.TakesProposals(m), AllDay: m.AllDay);
         }).ToList();
     }
 
@@ -394,7 +408,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
         MeetingAgenda.Check(request.AgendaHtml, policy);
 
         // People of other organisations invited by address come as themselves (T-239).
-        var (startAt, endAt, recurrence) = SeriesTimes.Of(request);
+        var (startAt, endAt, recurrence) = SeriesTimes.Of(request, request.AllDay);
         request = request with { StartAt = startAt, EndAt = endAt, Recurrence = recurrence, Invitees = await external.ResolveAsync(request.Invitees, [], ct) };
         await access.CheckInviteesAsync(request.Invitees, currentUser.UserId, ct);
         var now = clock.GetUtcNow();
@@ -457,6 +471,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 Location = MeetingRules.CleanLocation(request.Location),
                 StartAt = request.StartAt.ToUniversalTime(), // timestamptz holds UTC; the time zone is kept apart
                 EndAt = request.EndAt.ToUniversalTime(),
+                AllDay = request.AllDay,
                 TimeZone = request.TimeZone,
                 Recurrence = request.Recurrence,
                 ConversationId = conversationId,
@@ -532,7 +547,7 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
 
         // Addresses invited before stay as they were; new addresses of people of other organisations come as themselves (T-239).
         var asAddresses = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.Email != null).Select(i => i.Email!).ToListAsync(ct);
-        var (startAt, endAt, recurrence) = SeriesTimes.Of(request);
+        var (startAt, endAt, recurrence) = SeriesTimes.Of(request, request.AllDay ?? meeting.AllDay);
         request = request with { StartAt = startAt, EndAt = endAt, Recurrence = recurrence, Invitees = await external.ResolveAsync(request.Invitees, asAddresses, ct) };
         await access.CheckInviteesAsync(request.Invitees, meeting.OrganizerId, ct);
         // The agenda goes with the change or neither does (T-991): someone who saved the notes meanwhile stops it before anyone is mailed.
@@ -553,6 +568,7 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
 
         meeting.StartAt = request.StartAt.ToUniversalTime();
         meeting.EndAt = request.EndAt.ToUniversalTime();
+        meeting.AllDay = request.AllDay ?? meeting.AllDay;
         meeting.TimeZone = request.TimeZone;
         meeting.Recurrence = request.Recurrence;
         if (moved)
@@ -711,13 +727,12 @@ internal static class SeriesExceptions
             return null;
         }
 
-        var length = meeting.EndAt - meeting.StartAt;
         foreach (var row in await db.MeetingOccurrences.Where(o => o.MeetingId == meeting.Id).ToListAsync(ct))
         {
             // Its own title and details (T-960) are that day's agenda: they stay too.
             if ((row.Cancelled || row.Title is not null || row.DescriptionHtml is not null || row.Location is not null) && SameDay(row.OriginalStart) is { } start)
             {
-                (row.OriginalStart, row.StartAt, row.EndAt) = (start, start, start + length);
+                (row.OriginalStart, row.StartAt, row.EndAt) = (start, start, Recurrence.EndOf(meeting, start));
             }
             else
             {
@@ -805,19 +820,18 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
 
             // Each occurrence in the range, as the meeting with that occurrence's times (T-141); one moved or cancelled on its
             // own shows as it is now, also when it was moved into the range from outside it.
-            var length = meeting.EndAt - meeting.StartAt;
             var changed = exceptions.Where(o => o.MeetingId == meeting.Id).ToDictionary(o => o.OriginalStart);
             var only = onlyIn.TryGetValue((meeting.Id, me), out var single) && meeting.OrganizerId != me ? single : (DateTimeOffset?)null;
-            foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, from - length, to))
+            foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, from - Recurrence.Reach(meeting), to))
             {
                 if (changed.ContainsKey(start) || (only is not null && start != only))
                 {
                     continue;
                 }
 
-                if (start + length > from)
+                if (Recurrence.EndOf(meeting, start) is var end && end > from)
                 {
-                    occurrences.Add(Of(dto, start) with { StartAt = start, EndAt = start + length, OccurrenceStart = start });
+                    occurrences.Add(Of(dto, start) with { StartAt = start, EndAt = end, OccurrenceStart = start });
                 }
             }
 
@@ -876,7 +890,7 @@ public sealed class RespondToMeetingValidator : AbstractValidator<RespondToMeeti
         RuleFor(x => x.Response).Must(r => r is MeetingResponse.Accepted or MeetingResponse.Tentative or MeetingResponse.Declined or MeetingResponse.Follow)
             .WithErrorCode("meeting_response_invalid");
         RuleFor(x => x.Note).MaximumLength(500).WithErrorCode("meeting_response_invalid");
-        RuleFor(x => x.Proposal).Must(p => p is null || (p.EndAt > p.StartAt && p.EndAt - p.StartAt <= MeetingRules.MaxLength
+        RuleFor(x => x.Proposal).Must(p => p is null || (p.EndAt > p.StartAt && p.EndAt - p.StartAt <= TimeSpan.FromDays(WholeDays.Max)
             && p.StartAt > clock.GetUtcNow() && p.StartAt < clock.GetUtcNow() + MeetingRules.MaxAhead)).WithErrorCode("meeting_time_invalid");
     }
 }
@@ -896,6 +910,8 @@ public sealed partial class RespondToMeetingHandler(BlueChatDbContext db, ICurre
             throw AppException.Conflict("meeting_proposal_not_allowed");
         }
 
+        (DateTimeOffset StartAt, DateTimeOffset EndAt)? proposed = request.Proposal is { } other
+            ? SeriesTimes.Of(other.StartAt, other.EndAt, meeting.TimeZone, meeting.AllDay) : null;
         // The organiser is told of a new answer, and of any answer with a note (T-549).
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
         if (request.Proposal is not null || request.OccurrenceStart is not null || invitee.Response != request.Response || note is not null)
@@ -914,7 +930,7 @@ public sealed partial class RespondToMeetingHandler(BlueChatDbContext db, ICurre
 
         invitee.Response = request.Response;
         invitee.RepliedAt = request.RepliedAt ?? invitee.RepliedAt;
-        (invitee.ProposedStart, invitee.ProposedEnd) = (request.Proposal?.StartAt.ToUniversalTime(), request.Proposal?.EndAt.ToUniversalTime());
+        (invitee.ProposedStart, invitee.ProposedEnd) = (proposed?.StartAt.ToUniversalTime(), proposed?.EndAt.ToUniversalTime());
         // A new answer to the series replaces the answers to its single occurrences; a calendar reply that arrives late leaves those written after it.
         await db.MeetingOccurrenceResponses.Where(r => r.MeetingId == meeting.Id && r.UserId == currentUser.UserId
             && (request.RepliedAt == null || r.RepliedAt == null || r.RepliedAt <= request.RepliedAt)).ExecuteDeleteAsync(ct);
@@ -1083,7 +1099,7 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
                     ConversationId = meeting.ConversationId, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now,
                     // One occurrence: the chat is theirs until it ends (as moved, if it was).
                     AccessEndsAt = only is { } one ? (await db.MeetingOccurrences.AsNoTracking().Where(o => o.MeetingId == meeting.Id && o.OriginalStart == one)
-                        .Select(o => (DateTimeOffset?)o.EndAt).FirstOrDefaultAsync(ct)) ?? one + (meeting.EndAt - meeting.StartAt) : Recurrence.EndOf(meeting),
+                        .Select(o => (DateTimeOffset?)o.EndAt).FirstOrDefaultAsync(ct)) ?? Recurrence.EndOf(meeting, one) : Recurrence.EndOf(meeting),
                 };
                 BlueChat.Infrastructure.Meetings.MeetingChatNotifications.MuteNew(member,
                     (await BlueChat.Infrastructure.Meetings.MeetingChatNotifications.PreferencesAsync(db, [userId], ct)).GetValueOrDefault(userId));
@@ -1113,7 +1129,9 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
 public sealed record MeetingLobbyDto(Guid Id, string Title, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone, string OrganizerName,
     bool Cancelled, bool NeedsPasscode, Guid? ConversationId, int? PeopleIn = null, bool? OrganizerIn = null,
     // Its link no longer works (T-897).
-    bool Expired = false);
+    bool Expired = false,
+    // It lasts whole days (T-1008).
+    bool AllDay = false);
 
 public sealed record GetMeetingByCode(string Code) : IRequest<MeetingLobbyDto>;
 
@@ -1209,7 +1227,7 @@ public sealed class GetMeetingByCodeHandler(BlueChatDbContext db, MeetingCodes c
 
         return new MeetingLobbyDto(meeting.Id, meeting.Title, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer, meeting.CancelledAt is not null,
             !insider && meeting.Type != MeetingType.TownHall, insider ? meeting.ConversationId : null, peopleIn, organizerIn,
-            await MeetingExpiry.IsExpiredAsync(db, meeting, clock.GetUtcNow(), ct));
+            await MeetingExpiry.IsExpiredAsync(db, meeting, clock.GetUtcNow(), ct), meeting.AllDay);
     }
 }
 

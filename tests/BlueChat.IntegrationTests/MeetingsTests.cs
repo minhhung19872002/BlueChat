@@ -1472,6 +1472,51 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_meeting_of_whole_days_is_kept_as_dates_of_its_time_zone_through_changes_and_repeats()
+    {
+        // T-1008: Microsoft Graph's isAllDay — "regardless of whether it's a single-day or multi-day event, start, and endtime must be set to midnight and be in the same time zone".
+        var tenant = "days-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        const string zone = "Europe/Berlin";
+        object Days(string start, string end, bool? allDay, string? recurrence = null) => new
+        {
+            title = "Trade fair", startAt = start, endAt = end, timeZone = zone, recurrence, allDay, invitees = new object[] { new { userId = an.Id, required = true } },
+        };
+        static (DateTimeOffset, DateTimeOffset) Span(JsonElement m) => (m.GetProperty("startAt").GetDateTimeOffset(), m.GetProperty("endAt").GetDateTimeOffset());
+        static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+
+        // Two days, over the night the clocks go forward (28 March 2027): 47 hours.
+        var created = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Days("2027-03-27T11:00:00Z", "2027-03-28T11:00:00Z", true)))).GetProperty("meeting");
+        var id = created.GetProperty("id").GetGuid();
+        created.GetProperty("allDay").GetBoolean().Should().BeTrue();
+        Span(created).Should().Be((At("2027-03-26T23:00Z"), At("2027-03-28T22:00Z")));
+        (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/meetings?from=2027-03-28T00:00:00Z&to=2027-03-29T00:00:00Z"))).EnumerateArray()
+            .Single(m => m.GetProperty("id").GetGuid() == id).GetProperty("allDay").GetBoolean().Should().BeTrue();
+
+        // A client that does not know of whole days leaves them whole; one that does gives the meeting a time again, which is 24 hours at most.
+        Span(await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Days("2027-03-29T10:00:00Z", "2027-03-31T10:00:00Z", null))))
+            .Should().Be((At("2027-03-28T22:00Z"), At("2027-03-31T22:00Z")));
+        var tooLong = await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Days("2027-03-29T10:00:00Z", "2027-03-31T10:00:00Z", false));
+        tooLong.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await tooLong.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("meeting_time_invalid");
+        var timed = await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Days("2027-03-29T10:00:00Z", "2027-03-29T11:00:00Z", false)));
+        timed.GetProperty("allDay").GetBoolean().Should().BeFalse();
+        Span(timed).Should().Be((At("2027-03-29T10:00Z"), At("2027-03-29T11:00Z")));
+
+        // Every week: each occurrence is its whole day, before and after the clocks change; one moved on its own is whole days too.
+        var series = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Days("2027-03-21T11:00:00Z", "2027-03-21T12:00:00Z", true, "FREQ=WEEKLY;COUNT=3"))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        async Task<List<JsonElement>> OccurrencesAsync() => [.. (await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/meetings?from=2027-03-15T00:00:00Z&to=2027-04-15T00:00:00Z")))
+            .EnumerateArray().Where(m => m.GetProperty("id").GetGuid() == series)];
+        (await OccurrencesAsync()).Select(Span).Should().Equal((At("2027-03-20T23:00Z"), At("2027-03-21T23:00Z")), (At("2027-03-27T23:00Z"), At("2027-03-28T22:00Z")),
+            (At("2027-04-03T22:00Z"), At("2027-04-04T22:00Z")));
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{series}/occurrences?occurrence={Uri.EscapeDataString("2027-04-03T22:00:00Z")}",
+            new { startAt = "2027-04-05T10:00:00Z", endAt = "2027-04-06T10:00:00Z" }));
+        Span((await OccurrencesAsync())[2]).Should().Be((At("2027-04-04T22:00Z"), At("2027-04-06T22:00Z")));
+    }
+
+    [Fact]
     public async Task A_meeting_policy_without_meeting_chat_lets_its_people_read_meeting_chats_but_not_write()
     {
         // T-623: MeetingChatEnabledType — "Specifies if users will be able to chat in meetings".

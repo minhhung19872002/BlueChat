@@ -583,3 +583,42 @@ describe("when the meeting starts and ends (T-998)", () => {
     expect(shown().slice(1)).toEqual(["07:30", "2027-03-01", "11:00", "3 h 30 min"]);
   });
 });
+
+describe("a meeting that lasts whole days (T-1008)", () => {
+  const show = (props: Partial<Parameters<typeof NewMeetingDialog>[0]> = {}) => {
+    bookableRooms.mockResolvedValue([]);
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="Asia/Ho_Chi_Minh" onClose={() => undefined} onCreated={() => undefined} {...props} />
+    </QueryClientProvider>);
+  };
+
+  it("asks for dates only and sends the days they name", async () => {
+    create.mockResolvedValue({ meeting, passcode: "abc123" });
+    show();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Trade fair" } });
+    fireEvent.click(screen.getByLabelText("All day"));
+    expect(screen.queryByLabelText("Time")).toBeNull();
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2027-02-28" } });
+    expect(screen.getByRole("alert").textContent).toBe("The meeting has to end after it starts.");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2027-03-03" } });
+    // Moving the first day keeps how many there are.
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2027-03-02" } });
+    expect(screen.getByLabelText<HTMLInputElement>("End date").value).toBe("2027-03-04");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ allDay: true, startAt: "2027-03-02T05:00:00.000Z", endAt: "2027-03-04T06:00:00.000Z",
+      timeZone: "Asia/Ho_Chi_Minh" })));
+  });
+
+  it("keeps the dates and the time zone it was made in when edited from another", async () => {
+    const trip = { ...meeting, startAt: "2027-02-28T17:00:00Z", endAt: "2027-03-02T17:00:00Z", allDay: true, timeZone: "Asia/Ho_Chi_Minh", recurrence: null, invitees: [],
+      descriptionHtml: null } as unknown as Meeting;
+    update.mockResolvedValue(trip);
+    show({ edit: trip, timeZone: "America/New_York" });
+    expect(screen.getByLabelText<HTMLInputElement>("Date").value).toBe("2027-03-01");
+    expect(screen.getByLabelText<HTMLInputElement>("End date").value).toBe("2027-03-02");
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("m1", expect.objectContaining({ allDay: true, timeZone: "Asia/Ho_Chi_Minh",
+      startAt: "2027-03-01T05:00:00.000Z", endAt: "2027-03-02T06:00:00.000Z" })));
+  });
+});

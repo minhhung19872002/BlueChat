@@ -22,7 +22,8 @@ public sealed record ICalendarEvent(
     IReadOnlyList<ICalendarAttendee> Attendees,
     DateTimeOffset? RecurrenceId = null,
     IReadOnlyList<DateTimeOffset>? ExDates = null,
-    string? Location = null);
+    string? Location = null,
+    bool AllDay = false);
 
 /// <summary>
 /// iCalendar invitations (RFC 5545) carried as iTIP messages (RFC 5546) by e-mail (iMIP, RFC 6047): METHOD:REQUEST for a
@@ -48,7 +49,13 @@ public static class ICalendar
             "CALSCALE:GREGORIAN",
             $"METHOD:{method}",
         };
-        lines.AddRange(TimeZoneLines(zone, tzid, e.Start));
+        // Whole days are dates (§3.3.4), the same ones everywhere: no zone, no time (T-1008).
+        string At(DateTimeOffset t) => e.AllDay ? $";VALUE=DATE:{Date(t, zone)}" : $";TZID={tzid}:{Local(t, zone)}";
+        if (!e.AllDay)
+        {
+            lines.AddRange(TimeZoneLines(zone, tzid, e.Start));
+        }
+
         lines.Add("BEGIN:VEVENT");
         lines.Add($"UID:{Text(e.Uid)}");
         lines.Add($"SEQUENCE:{e.Sequence}");
@@ -56,18 +63,19 @@ public static class ICalendar
         // One occurrence of a recurring meeting (RFC 5545 §3.8.4.4): which one, by its original start.
         if (e.RecurrenceId is { } original)
         {
-            lines.Add($"RECURRENCE-ID;TZID={tzid}:{Local(original, zone)}");
+            lines.Add($"RECURRENCE-ID{At(original)}");
         }
 
-        lines.Add($"DTSTART;TZID={tzid}:{Local(e.Start, zone)}");
-        lines.Add($"DTEND;TZID={tzid}:{Local(e.End, zone)}");
+        lines.Add($"DTSTART{At(e.Start)}");
+        lines.Add($"DTEND{At(e.End)}");
         if (e.Recurrence is { Length: > 0 } rule && e.RecurrenceId is null)
         {
-            lines.Add($"RRULE:{rule}");
+            lines.Add($"RRULE:{(e.AllDay ? DateUntil(rule, zone) : rule)}");
             // Occurrences cancelled on their own stay out of the series (§3.8.5.1).
             if (e.ExDates is { Count: > 0 } exDates)
             {
-                lines.Add($"EXDATE;TZID={tzid}:{string.Join(',', exDates.Select(d => Local(d, zone)))}");
+                lines.Add(e.AllDay ? $"EXDATE;VALUE=DATE:{string.Join(',', exDates.Select(d => Date(d, zone)))}"
+                    : $"EXDATE;TZID={tzid}:{string.Join(',', exDates.Select(d => Local(d, zone)))}");
             }
         }
 
@@ -113,6 +121,13 @@ public static class ICalendar
         ? $";CN=\"{string.Concat(name.Select(c => c == '"' ? '\'' : char.IsControl(c) || c is '\u2028' or '\u2029' ? ' ' : c))}\"" : "";
 
     private static string Utc(DateTimeOffset t) => t.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
+
+    private static string Date(DateTimeOffset t, TimeZoneInfo zone) => WholeDays.DateOf(t, zone).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+
+    /// <summary>"The value of the UNTIL rule part MUST have the same value type as the DTSTART property" (§3.3.10): a date with dates.</summary>
+    private static string DateUntil(string rule, TimeZoneInfo zone) => string.Join(';', rule.Split(';').Select(part =>
+        part.StartsWith("UNTIL=", StringComparison.Ordinal) && part.EndsWith('Z')
+            ? "UNTIL=" + Date(DateTimeOffset.ParseExact(part[6..], "yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal), zone) : part));
 
     private static string Local(DateTimeOffset t, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(t, zone).ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);

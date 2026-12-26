@@ -24,7 +24,7 @@ public sealed class ChangeOccurrenceValidator : AbstractValidator<ChangeOccurren
         RuleFor(x => x.Title).NotEmpty().MaximumLength(256).When(x => x.Title is not null);
         RuleFor(x => x.DescriptionHtml).MaximumLength(32_000);
         RuleFor(x => x.Location).MaximumLength(MeetingRules.MaxLocation);
-        RuleFor(x => x.EndAt).Must((x, end) => end > x.StartAt && end - x.StartAt <= MeetingRules.MaxLength).WithErrorCode("meeting_time_invalid");
+        RuleFor(x => x.EndAt).Must((x, end) => end > x.StartAt && end - x.StartAt <= TimeSpan.FromDays(WholeDays.Max)).WithErrorCode("meeting_time_invalid");
         RuleFor(x => x.StartAt).Must(start => start < clock.GetUtcNow() + MeetingRules.MaxAhead).WithErrorCode("meeting_time_invalid");
     }
 }
@@ -64,7 +64,7 @@ public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess acces
         var row = await db.MeetingOccurrences.FirstOrDefaultAsync(o => o.MeetingId == meeting.Id && o.OriginalStart == original, ct);
         if (row is null)
         {
-            row = new MeetingOccurrence { MeetingId = meeting.Id, OriginalStart = original, StartAt = original, EndAt = original + (meeting.EndAt - meeting.StartAt) };
+            row = new MeetingOccurrence { MeetingId = meeting.Id, OriginalStart = original, StartAt = original, EndAt = Recurrence.EndOf(meeting, original) };
             db.MeetingOccurrences.Add(row);
         }
 
@@ -114,8 +114,9 @@ public sealed class ChangeOccurrenceHandler(MeetingOccurrences occurrences, Meet
     public async Task<MeetingDto> Handle(ChangeOccurrence request, CancellationToken ct)
     {
         var (meeting, occurrence) = await occurrences.RequireAsync(request.MeetingId, request.OriginalStart, ct);
-        occurrence.StartAt = request.StartAt.ToUniversalTime();
-        occurrence.EndAt = request.EndAt.ToUniversalTime();
+        var (startAt, endAt) = SeriesTimes.Of(request.StartAt, request.EndAt, meeting.TimeZone, meeting.AllDay);
+        occurrence.StartAt = startAt.ToUniversalTime();
+        occurrence.EndAt = endAt.ToUniversalTime();
         occurrence.Cancelled = false;
         if (request.Title?.Trim() is { } title)
         {

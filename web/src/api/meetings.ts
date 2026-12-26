@@ -72,6 +72,8 @@ export interface Meeting {
   location?: string | null;
   /** Invitees may propose another time with their answer (T-1007). */
   timeProposals?: boolean;
+  /** It lasts whole days (T-1008): the dates of its start and end in its own time zone. */
+  allDay?: boolean;
 }
 
 /** One of the organisation's meeting rooms (T-511); `available` when asked for a time: whether no other meeting books it then. */
@@ -84,6 +86,8 @@ export interface MeetingInput {
   endAt: string;
   timeZone: string;
   recurrence: string | null;
+  /** Whole days (T-1008): those the start and the end fall on in the time zone. */
+  allDay?: boolean;
   invitees: { userId?: string; email?: string; required: boolean }[];
   /** A channel meeting (T-142): posted in this channel, its thread is the meeting's chat. */
   teamId?: string;
@@ -228,6 +232,7 @@ export interface MeetingLobby {
   startAt: string;
   endAt: string;
   timeZone: string;
+  allDay?: boolean;
   organizerName: string;
   cancelled: boolean;
   /** Its link no longer works (T-897). */
@@ -411,7 +416,7 @@ export const meetingsApi = {
   /** A new meeting, its passcode and the link to share. */
   create: (input: MeetingInput) => request<{ meeting: Meeting; passcode: string; link: string }>("POST", "/api/v1/meetings", input),
   /** "Send update" (T-796): my meeting's new title, times, details and invitees; the invitees still invited are told it changed. */
-  update: (id: string, input: Pick<MeetingInput, "title" | "descriptionHtml" | "startAt" | "endAt" | "timeZone" | "recurrence" | "invitees" | "location">) =>
+  update: (id: string, input: Pick<MeetingInput, "title" | "descriptionHtml" | "startAt" | "endAt" | "timeZone" | "recurrence" | "invitees" | "location" | "allDay">) =>
     request<Meeting>("PUT", `/api/v1/meetings/${id}`, input),
   options: (id: string) => request<MeetingOptions>("GET", `/api/v1/meetings/${id}/options`),
   /** "Provide CART captions" > "Copy link" (T-793): the captioner's link, null while the option is off. */

@@ -212,11 +212,11 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var e = new ICalendarEvent(meeting.IcsUid, mail.Sequence, start, end, meeting.TimeZone, meeting.Recurrence,
             title, description.ToString().TrimEnd(), joinUrl, replyTo ?? (mail.JoinUrl is null ? organizer?.Email ?? settings.Smtp!.From : settings.Smtp!.From),
             organizer?.DisplayName, attendees,
-            mail.OccurrenceStart, exceptions.Where(o => o.Cancelled).Select(o => o.OriginalStart).Order().ToList(), place);
+            mail.OccurrenceStart, exceptions.Where(o => o.Cancelled).Select(o => o.OriginalStart).Order().ToList(), place, meeting.AllDay);
         var cancel = mail.Method == "CANCEL";
         var calendar = cancel ? ICalendar.Cancel(e, now) : ICalendar.Request(e, now);
         var zone = TimeZoneInfo.FindSystemTimeZoneById(meeting.TimeZone);
-        var when = TimeZoneInfo.ConvertTime(start, zone).ToString("f", culture) + " (" + meeting.TimeZone + ")";
+        var when = WholeDays.Words(start, end, meeting.AllDay, meeting.TimeZone, culture);
         // What the calendar part says to a calendar, said to the person too (BUG-353); one occurrence, or a reminder of one, does not repeat.
         var repeats = meeting.Recurrence is { } rule && mail.OccurrenceStart is null && mail.Method != "REMINDER" ? RecurrenceText.Of(rule, meeting.StartAt, zone, culture) : null;
         var template = await TemplateAsync(db, meeting, MeetingMailMethods.TemplateKind(mail.Method, mail.Sequence, mail.JoinUrl is not null), ct);

@@ -29,8 +29,7 @@ public static class MeetingResponseEndpoints
                 return Page(culture, "invite.invalidTitle", "invite.invalidBody", null, HttpStatusCode.BadRequest);
             }
 
-            var zone = TimeZoneInfo.FindSystemTimeZoneById(meeting.TimeZone);
-            var when = TimeZoneInfo.ConvertTime(meeting.StartAt, zone).ToString("f", culture) + " (" + meeting.TimeZone + ")";
+            var when = WholeDays.Words(meeting.StartAt, meeting.EndAt, meeting.AllDay, meeting.TimeZone, culture);
             var form = $"""
                 <form method="post" action="{Path}">
                   <input type="hidden" name="t" value="{WebUtility.HtmlEncode(t)}">

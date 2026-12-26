@@ -17,6 +17,7 @@ import { Scheduler } from "./Scheduler";
 import { bookChosenRoom, formSpan, useRoomChoice } from "./RoomChoice";
 import { useWhen, wallTime, WhenFields } from "./WhenFields";
 import { useAgenda } from "./AgendaField";
+import { daysOf, lengthInDays } from "./wholeDays";
 import { MeetingJoinFacts } from "./MeetingJoinInfo";
 import "./CalendarWorkspace.css";
 
@@ -60,12 +61,16 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   // "selecting Category at the top of the scheduling form" (T-727): my own categories, set once the meeting exists.
   const [categories, setCategories] = useState<string[]>([]);
   const when = useWhen({
-    date: (source ? civilDayOf(new Date(source.startAt), timeZone) : day).toISOString().slice(0, 10),
-    time: source ? wallTime(new Date(source.startAt), timeZone) : clockValue(startMinute ?? offeredStart(day, 9 * 60, timeZone)),
-    minutes: source ? Math.max(1, Math.round((new Date(source.endAt).getTime() - new Date(source.startAt).getTime()) / 60_000)) : 30,
-    start: edit?.startAt,
+    date: (source ? daysOf(source, timeZone).first : day).toISOString().slice(0, 10),
+    time: source && !source.allDay ? wallTime(new Date(source.startAt), timeZone) : clockValue(startMinute ?? offeredStart(day, 9 * 60, timeZone)),
+    minutes: source && !source.allDay ? Math.max(1, Math.round((new Date(source.endAt).getTime() - new Date(source.startAt).getTime()) / 60_000)) : 30,
+    start: edit?.allDay ? undefined : edit?.startAt,
+    ...(source?.allDay ? { days: lengthInDays(daysOf(source, timeZone).first, daysOf(source, timeZone).last) } : {}),
+    ...(edit?.allDay ? { zone: edit.timeZone } : {}),
   }, timeZone);
-  const { date, time, minutes } = when;
+  const { date } = when;
+  // For who and what is free then: whole days from midnight.
+  const [time, minutes] = when.allDay ? ["00:00", when.lastDate ? lengthInDays(new Date(`${date}T00:00:00Z`), new Date(`${when.lastDate}T00:00:00Z`)) * 1440 : 1440] : [when.time, when.minutes];
   const one = edit?.recurrence ? edit.occurrenceStart ?? null : null;
   const series = !!edit?.recurrence && !one;
   const [repeat, setRepeat] = useState(series ? "keep" : "none");
@@ -151,19 +156,19 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
     if (sending.current) return;
     sending.current = true;
     setError(null);
-    const start = when.startOn(firstDay);
     try {
+      const span = when.span(firstDay);
       if (edit) {
         // Details left as they were keep their formatting.
         const descriptionHtml = details.trim() === plainText(edit.descriptionHtml) ? edit.descriptionHtml : details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null;
         if (one) {
           onCreated(await meetingsApi.editOccurrence(edit.id, one, { title: title.trim(), descriptionHtml: descriptionHtml ?? "", ...(location.trim() !== (edit.location ?? "") ? { location: location.trim() } : {}),
-            startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString() }));
+            ...span }));
           onClose();
           return;
         }
         const updated = await agenda.send((change) => meetingsApi.update(edit.id, {
-          title: title.trim(), descriptionHtml, ...(location.trim() !== (edit.location ?? "") ? { location: location.trim() } : {}), startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
+          title: title.trim(), descriptionHtml, ...(location.trim() !== (edit.location ?? "") ? { location: location.trim() } : {}), ...span, timeZone: when.zone, ...(when.allDay || edit.allDay ? { allDay: when.allDay } : {}),
           recurrence: repeat === "keep" || !series ? edit.recurrence : rule,
           invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
           ...change,
@@ -175,7 +180,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
       const input = {
         title: title.trim(), descriptionHtml: details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
         ...(location.trim() ? { location: location.trim() } : {}),
-        startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
+        ...span, timeZone, ...(when.allDay ? { allDay: true } : {}),
         recurrence: rule,
         invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
         ...(channel ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
@@ -196,7 +201,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   };
   // "Save or send meeting request." Ctrl+S (T-394), "Send a meeting." Ctrl+Enter and "Discard draft." Esc (T-397) (Microsoft Support
   // "Keyboard shortcuts for Microsoft Teams", read 2026-12-14). Discarding something typed asks first.
-  const dated = !!date && !!time && !when.problem && !neverMeets;
+  const dated = !!date && (when.allDay || !!when.time) && !when.problem && !neverMeets;
   const ready = !created && title.trim().length > 0 && dated;
   const canSend = ready && (!!edit || (!roomChoice.busy && !labelMissing));
   const typed = title.trim().length > 0 || details.trim().length > 0 || location.trim().length > 0 || invitees.length > 0 || agenda.changed;
@@ -248,7 +253,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
           aria-label={t(`meeting.category_${c}`)} title={t(`meeting.category_${c}`)}
           onClick={() => setCategories((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))} />)}</span>}
       <label>{t("meeting.title")}<input value={title} maxLength={256} onChange={(e) => setTitle(e.target.value)} /></label>
-      <WhenFields when={when} dateLabel={t(series ? "meeting.seriesFrom" : "meeting.date")} dateFixed={repeat === "keep"} />
+      <WhenFields when={when} dateLabel={t(series ? "meeting.seriesFrom" : "meeting.date")} dateFixed={repeat === "keep"} kindFixed={!!one} />
       {(!edit || series) && <label>{t("meeting.repeat")}
         <select value={repeat} onChange={(e) => {
           // A series' custom repeat starts from the one it has.
@@ -285,8 +290,8 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
           </li>
         ))}
       </ul>}
-      <Scheduler date={firstDay} timeZone={timeZone} time={time} minutes={minutes} onPick={(picked) => when.move({ time: picked })}
-        people={schedulerPeople} outside={invitees.filter((i) => !i.userId).map((i) => i.label)} repeats={repeats || repeat === "keep"} except={edit?.id} />
+      {!when.allDay && <Scheduler date={firstDay} timeZone={timeZone} time={time} minutes={minutes} onPick={(picked) => when.move({ time: picked })}
+        people={schedulerPeople} outside={invitees.filter((i) => !i.userId).map((i) => i.label)} repeats={repeats || repeat === "keep"} except={edit?.id} />}
       {!owner && !edit && roomChoice.view}
       {owner && <p>{t("calendar.onCalendarOf", { name: owner.name })}</p>}
       {/* Delegates schedule channel meetings for the calendar's owner too (T-833; Message Center MC1509796, updated 2026-11-12:

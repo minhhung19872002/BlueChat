@@ -139,10 +139,16 @@ public static class ICalendarReply
             occurrence is null ? null : Time(occurrence, zone));
     }
 
-    /// <summary>A DATE-TIME (§3.3.5) in UTC: "…Z", or local to its TZID (an IANA or Windows name), or to <paramref name="zone"/>.</summary>
+    /// <summary>A DATE (the start of that day in <paramref name="zone"/>), or a DATE-TIME (§3.3.5) in UTC: "…Z", or local to its TZID (an IANA or Windows name), or to <paramref name="zone"/>.</summary>
     private static DateTimeOffset Time(Line line, TimeZoneInfo zone)
     {
         var value = line.Value.Trim();
+        // An occurrence of a meeting that lasts whole days is named by its date (§3.3.4, T-1008).
+        if (DateOnly.TryParseExact(value, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+        {
+            return WholeDays.Begin(day, zone);
+        }
+
         var utc = value.EndsWith('Z');
         if (!DateTime.TryParseExact(utc ? value[..^1] : value, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
         {
