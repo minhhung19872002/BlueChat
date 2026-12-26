@@ -855,7 +855,7 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes, BlueCha
     /// follow the option for everyone.
     /// </summary>
     /// <summary>A person's rights in the room: their role's, less a microphone or camera turned off for them (T-164).</summary>
-    public static CallPermissions PermissionsFor(CallParticipant participant, MeetingOptionsDto options, bool presentersLimited = false) =>
+    public static CallPermissions PermissionsFor(CallParticipant participant, MeetingOptionsDto options, bool presentersLimited = false) => OnlySharersTogether(
         (PermissionsOf(participant.Role ?? CallRole.Attendee, options) | ProduceOf(participant, options) | CallPermissions.RealTimeText | CallPermissions.Annotate
             // Two people sharing at once (T-959), unless the organiser turned it off.
             | (options.SimultaneousSharing ? CallPermissions.ShareTogether : CallPermissions.None)
@@ -875,7 +875,11 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes, BlueCha
         & ~(CallPermissions)participant.PolicyDenied
         | (participant.AudioOnly ? CallPermissions.AudioOnly : CallPermissions.None)
         // No video or no audio either way (T-671, T-672): kept among what the policies deny, a restriction the ticket carries.
-        | ((CallPermissions)participant.PolicyDenied & (CallPermissions.NoVideo | CallPermissions.NoAudio));
+        | ((CallPermissions)participant.PolicyDenied & (CallPermissions.NoVideo | CallPermissions.NoAudio)));
+
+    /// <summary>Sharing beside someone else (T-959) is part of sharing: who may not share a screen does not carry it (BUG-248).</summary>
+    public static CallPermissions OnlySharersTogether(CallPermissions permissions) =>
+        permissions.HasFlag(CallPermissions.ScreenShare) ? permissions : permissions & ~CallPermissions.ShareTogether;
 
     /// <summary>What a person's own policies take away in calls and meetings (T-232): the meeting policy's audio, video and screen
     /// sharing, and for a guest the organisation's guest access (docs/00 D64).</summary>
@@ -1077,7 +1081,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         }
 
         participant.PolicyDenied = (int)denied;
-        permissions = permissions & ~denied | denied & (CallPermissions.NoVideo | CallPermissions.NoAudio);
+        permissions = MeetingRooms.OnlySharersTogether(permissions & ~denied | denied & (CallPermissions.NoVideo | CallPermissions.NoAudio));
 
         // An information barrier keeps apart in calls and meetings as in chats (T-253): not into a room with someone it separates.
         // One join at a time per call, so two people a barrier separates cannot both get in by asking at once (BUG-086).
