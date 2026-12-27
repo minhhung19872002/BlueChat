@@ -8,6 +8,7 @@ import { meetingsApi, type Meeting } from "../../api/meetings";
 import { webinarLink, webinarsApi } from "../../api/webinars";
 import { useSession } from "../../store/session";
 import { NewTownHallDialog } from "../webinars/NewTownHallDialog";
+import { TownHallPresentersDialog } from "../webinars/TownHallPresentersDialog";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
 import "./EventsPage.css";
 
@@ -33,6 +34,7 @@ export default function EventsPage() {
   const me = useSession((s) => s.me);
   const timeZone = useSession((s) => s.settings.timeZone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [tab, setTab] = useState<"manage" | "discover">("manage");
+  const [presentersOf, setPresentersOf] = useState<Meeting | null>(null);
   const [creating, setCreating] = useState<"webinar" | "townHall" | null>(null);
   const queryClient = useQueryClient();
   const now = useMemo(() => new Date(), []);
@@ -89,6 +91,7 @@ export default function EventsPage() {
           {t("events.copyLink")}</button>}
         {/* "More options > Duplicate" (T-861): the organiser's webinars, past ones too. */}
         {tab === "manage" && m.organizerId === me?.userId && <>
+          {!webinar && !isPast && !m.cancelled && <button type="button" onClick={() => setPresentersOf(m)}>{t("webinar.externalPresenters")}</button>}
           {webinar && <button type="button" onClick={() => duplicate(m)}>{t("events.duplicate")}</button>}
           <button type="button" onClick={() => { setTemplateOf(m); setReplacing(null); setSavedTemplate(null); setTemplateName(m.title); setTemplateText(""); }}>{t("events.saveAsTemplate")}</button>
         </>}
@@ -157,6 +160,7 @@ export default function EventsPage() {
       </>}
     </div>
     {creating === "webinar" && <NewWebinarDialog day={now} timeZone={timeZone} onClose={() => setCreating(null)} onCreated={refresh} />}
+    {presentersOf && <TownHallPresentersDialog meeting={presentersOf} onClose={() => setPresentersOf(null)} />}
     {creating === "townHall" && <NewTownHallDialog day={now} timeZone={timeZone} onClose={() => setCreating(null)} onCreated={refresh} />}
   </main>;
 }

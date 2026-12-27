@@ -196,7 +196,7 @@
   "error.event_templates_full": "Bạn đã có 50 mẫu sự kiện. Hãy xoá bớt một mẫu trước.",
   "error.event_template_not_found": "Mẫu sự kiện này không còn nữa.",
   "error.external_presenter_exists": "Người này đã là người trình bày bên ngoài.",
-  "error.external_presenters_full": "Mỗi webinar có tối đa 20 người trình bày bên ngoài.",
+  "error.external_presenters_full": "Mỗi sự kiện có tối đa 20 người trình bày bên ngoài.",
   "error.external_presenter_not_found": "Người trình bày bên ngoài này không còn nữa.",
   "error.recording_expiry_forbidden": "Chỉ người ghi hoặc người tổ chức cuộc họp mới đổi được ngày hết hạn.",
   "error.recording_not_ready": "Bản ghi này chưa sẵn sàng.",

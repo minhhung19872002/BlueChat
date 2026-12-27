@@ -196,7 +196,7 @@
   "error.event_templates_full": "You already have 50 event templates. Delete one first.",
   "error.event_template_not_found": "This event template no longer exists.",
   "error.external_presenter_exists": "This person is already an external presenter.",
-  "error.external_presenters_full": "A webinar can have at most 20 external presenters.",
+  "error.external_presenters_full": "An event can have at most 20 external presenters.",
   "error.external_presenter_not_found": "This external presenter no longer exists.",
   "error.recording_expiry_forbidden": "Only whoever recorded it or the meeting organisers can change when it expires.",
   "error.recording_not_ready": "This recording is not ready yet.",

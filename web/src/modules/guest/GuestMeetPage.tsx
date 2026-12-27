@@ -36,7 +36,7 @@ type Step =
  * A webinar registrant's own link (T-187) stands in for name and passcode. Everyone sees and chooses their devices before joining, as
  * people with an account do, and joins without a microphone or camera when none opens (BUG-335).
  */
-export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void; webinarToken?: string }) {
+export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void; webinarToken?: string | undefined }) {
   const { t } = useTranslation();
   const { code = "" } = useParams();
   const [secret, forget] = useMeetingSecret(code);

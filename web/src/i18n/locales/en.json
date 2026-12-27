@@ -4634,7 +4634,7 @@
     "reloadLinkHint": "A new link is mailed; the old one stops working.",
     "removePresenter": "Remove",
     "removePresenterConfirm": "Remove {name} as a presenter? Their link stops working.",
-    "presentersFull": "This webinar has 20 external presenters, the most it can have.",
+    "presentersFull": "This event has 20 external presenters, the most it can have.",
     "presenterName": "Name",
     "presenterEmail": "Email",
     "addPresenter": "Save and send invite",
@@ -4790,6 +4790,7 @@
     "failed": "The video couldn't be shared. Try again."
   },
   "townHall": {
+    "externalPresentersOf": "External presenters of {title}",
     "stageLayout": "Attendees see shared content as",
     "speakerLayout": "Attendees see speakers as",
     "speakerLayout_classic": "Classic: one presenter, full camera view",

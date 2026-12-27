@@ -20,6 +20,7 @@ vi.mock("../../store/session", () => ({
 }));
 vi.mock("../webinars/NewWebinarDialog", () => ({ NewWebinarDialog: () => <div role="dialog" aria-label="new webinar" /> }));
 vi.mock("../webinars/NewTownHallDialog", () => ({ NewTownHallDialog: () => <div role="dialog" aria-label="new town hall" /> }));
+vi.mock("../webinars/TownHallPresentersDialog", () => ({ TownHallPresentersDialog: ({ meeting }: { meeting: { title: string } }) => <div role="dialog" aria-label={`presenters of ${meeting.title}`} /> }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { default: EventsPage } = await import("./EventsPage");
@@ -31,6 +32,15 @@ const meeting = (id: string, type: number, days: number, extra: Record<string, u
 });
 
 describe("Events (T-834)", () => {
+  it("adds external presenters to a town hall of mine that is still to come (T-864)", async () => {
+    list.mockResolvedValue([meeting("Launch", 4, 3, { organizerId: "me" }), meeting("Next hall", 5, 2, { organizerId: "me" }), meeting("Old hall", 5, -2, { organizerId: "me" }),
+      meeting("Off hall", 5, 4, { organizerId: "me", cancelled: true })]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Next hall");
+    fireEvent.click(screen.getByRole("button", { name: "External presenters" }));
+    expect(screen.getByRole("dialog", { name: "presenters of Next hall" })).toBeTruthy();
+  });
+
   it("manages the events I run, lets attendees discover the ones they are invited to, and keeps plain meetings out", async () => {
     list.mockResolvedValue([
       meeting("Launch", 4, 3, { organizerId: "me" }),

@@ -433,7 +433,9 @@ public sealed class WebinarRegistrations(BlueChatDbContext db, BcSettings settin
 {
     private readonly Microsoft.AspNetCore.DataProtection.IDataProtector _tokens = protection.CreateProtector("BlueChat.WebinarTokens.v1");
 
-    public string LinkOf(Meeting meeting, string token) => $"{settings.WebUrl}/webinar/{meeting.JoinCode}?t={token}";
+    /// <summary>A webinar's link opens its page; a town hall has none, so its external presenters' link leads straight in (T-864).</summary>
+    public string LinkOf(Meeting meeting, string token) =>
+        $"{settings.WebUrl}/{(meeting.Type == MeetingType.TownHall ? "presenter" : "webinar")}/{meeting.JoinCode}?t={token}";
 
     /// <summary>The registrant's join link again (reminders), or null for an older registration without a sealed secret.</summary>
     public string? LinkOf(Meeting meeting, WebinarRegistration registration) =>
@@ -829,6 +831,8 @@ public sealed class GetDiscoverableEventsHandler(BlueChatDbContext db, TimeProvi
 /// presenters to your webinar"; "they'll receive a unique join link that'll allow them to enter the webinar without waiting in the lobby";
 /// "Select Copy to copy the link to your clipboard or Reload to regenerate a new one"): people from outside the organisation, by name and
 /// address, each with their own link that makes them a presenter and passes the lobby. They take no seat and are not on the registration list.
+/// Town halls too (Microsoft Support "Schedule a town hall in Microsoft Teams", read 2026-12-27: "Easily add up to 20 presenters from outside
+/// your org to your town hall.").
 /// </summary>
 public static class ExternalPresenterRules
 {
@@ -857,16 +861,20 @@ public sealed class AddExternalPresenterValidator : AbstractValidator<AddExterna
 
 public sealed class ExternalPresenters(BlueChatDbContext db, MeetingAccess access, WebinarRegistrations registrations)
 {
-    public async Task<(Meeting Meeting, Webinar Webinar)> OrganisedAsync(Guid meetingId, CancellationToken ct)
+    public async Task<Meeting> OrganisedAsync(Guid meetingId, CancellationToken ct)
     {
         var meeting = await access.RequireOrganizerAsync(meetingId, ct);
-        var webinar = await db.Webinars.FirstOrDefaultAsync(w => w.MeetingId == meeting.Id, ct) ?? throw AppException.NotFound("webinar_not_found");
+        if (!EventThemes.IsEvent(meeting))
+        {
+            throw AppException.NotFound("webinar_not_found");
+        }
+
         if (meeting.CancelledAt is not null)
         {
             throw AppException.Conflict("meeting_cancelled");
         }
 
-        return (meeting, webinar);
+        return meeting;
     }
 
     public async Task<WebinarRegistration> FindAsync(Meeting meeting, Guid id, CancellationToken ct) =>
@@ -893,7 +901,7 @@ public sealed class AddExternalPresenterHandler(BlueChatDbContext db, ExternalPr
 {
     public async Task<ExternalPresenterDto> Handle(AddExternalPresenter request, CancellationToken ct)
     {
-        var (meeting, _) = await presenters.OrganisedAsync(request.MeetingId, ct);
+        var meeting = await presenters.OrganisedAsync(request.MeetingId, ct);
         var email = request.Email.Trim().ToLowerInvariant();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"webinar:" + meeting.Id.ToString("N")}, 0))", ct);
@@ -926,7 +934,7 @@ public sealed class RenewExternalPresenterLinkHandler(BlueChatDbContext db, Exte
 {
     public async Task<ExternalPresenterDto> Handle(RenewExternalPresenterLink request, CancellationToken ct)
     {
-        var (meeting, _) = await presenters.OrganisedAsync(request.MeetingId, ct);
+        var meeting = await presenters.OrganisedAsync(request.MeetingId, ct);
         var presenter = await presenters.FindAsync(meeting, request.PresenterId, ct);
         registrations.InvitePresenter(meeting, presenter, registrations.NewLink(presenter));
         await db.SaveChangesAsync(ct);
@@ -939,7 +947,7 @@ public sealed class RemoveExternalPresenterHandler(BlueChatDbContext db, Externa
 {
     public async Task Handle(RemoveExternalPresenter request, CancellationToken ct)
     {
-        var (meeting, _) = await presenters.OrganisedAsync(request.MeetingId, ct);
+        var meeting = await presenters.OrganisedAsync(request.MeetingId, ct);
         var presenter = await presenters.FindAsync(meeting, request.PresenterId, ct);
         registrations.RemovePresenter(meeting, presenter);
         // One in the call now loses their place.

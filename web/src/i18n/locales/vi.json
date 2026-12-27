@@ -4634,7 +4634,7 @@
     "reloadLinkHint": "Gửi lại một liên kết mới; liên kết cũ hết hiệu lực.",
     "removePresenter": "Gỡ",
     "removePresenterConfirm": "Gỡ {name} khỏi danh sách người trình bày? Liên kết của họ sẽ hết hiệu lực.",
-    "presentersFull": "Webinar này đã có đủ 20 người trình bày bên ngoài.",
+    "presentersFull": "Sự kiện này đã có đủ 20 người trình bày bên ngoài.",
     "presenterName": "Tên",
     "presenterEmail": "Email",
     "addPresenter": "Lưu và gửi lời mời",
@@ -4790,6 +4790,7 @@
     "failed": "Không chia sẻ được video. Hãy thử lại."
   },
   "townHall": {
+    "externalPresentersOf": "Người trình bày bên ngoài của {title}",
     "stageLayout": "Người dự xem nội dung chia sẻ theo",
     "speakerLayout": "Người dự thấy người trình bày theo",
     "speakerLayout_classic": "Cổ điển: một người trình bày, trọn khung hình camera",

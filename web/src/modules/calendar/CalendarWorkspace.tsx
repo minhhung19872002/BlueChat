@@ -32,6 +32,7 @@ import { JoinByIdDialog } from "./JoinByIdDialog";
 import { MeetingRoomPicker } from "./MeetingRoomPicker";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
 import { RegistrationsDialog } from "../webinars/RegistrationsDialog";
+import { TownHallPresentersDialog } from "../webinars/TownHallPresentersDialog";
 import { EventThemingDialog } from "../webinars/EventThemingDialog";
 import { NewTownHallDialog } from "../webinars/NewTownHallDialog";
 import { townHallsApi } from "../../api/townhalls";
@@ -165,6 +166,7 @@ export function CalendarWorkspace() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [maySchedule]);
+  const [presentersOf, setPresentersOf] = useState<Meeting | null>(null);
   const [registrationsOf, setRegistrationsOf] = useState<Meeting | null>(null);
   const [themingOf, setThemingOf] = useState<Meeting | null>(null);
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
@@ -639,6 +641,7 @@ export function CalendarWorkspace() {
                     onClick={() => void townHallsApi.start(m.id).then(refresh).catch(() => undefined)}>{t("townHall.start")}</button>}
                   {m.type === TOWN_HALL && m.eventStartedAt && !m.cancelled && <button type="button"
                     onClick={() => void calls.previewAsAttendee(m.id)}>{t("townHall.preview")}</button>}
+                  {m.organizerId === me && m.type === TOWN_HALL && !over(m) && <button type="button" onClick={() => setPresentersOf(m)}>{t("webinar.externalPresenters")}</button>}
                   {m.organizerId === me && m.type === WEBINAR && <button type="button" onClick={() => setRegistrationsOf(m)}>{t("webinar.registrations")}</button>}
                   {!m.cancelled && <button type="button" onClick={() => setNotesOf(m)}>{t("meetingNotes.open")}</button>}
                   {over(m) && <button type="button" onClick={() => setRecapOf(m)}>{t("recap.open")}</button>}
@@ -702,6 +705,7 @@ export function CalendarWorkspace() {
         invitees={breakoutsOf.invitees.filter((i) => i.userId && i.userId !== breakoutsOf.organizerId)
           .map((i) => ({ userId: i.userId!, displayName: i.displayName ?? i.email ?? "" }))} />}
       {forwarding && <ForwardMeetingDialog meeting={forwarding} onClose={() => setForwarding(null)} onForwarded={refresh} />}
+      {presentersOf && <TownHallPresentersDialog meeting={presentersOf} onClose={() => setPresentersOf(null)} />}
       {registrationsOf && <RegistrationsDialog meeting={registrationsOf} onClose={() => setRegistrationsOf(null)} />}
       {themingOf && <EventThemingDialog meeting={themingOf} onClose={() => setThemingOf(null)} />}
       {creatingTownHall && <NewTownHallDialog day={selection} timeZone={timeZone} onClose={() => setCreatingTownHall(false)} onCreated={refresh} />}

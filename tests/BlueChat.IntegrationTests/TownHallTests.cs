@@ -468,6 +468,64 @@ public sealed class TownHallTests(StackFixture stack)
         (await GuestAsync()).Should().Be(GuestState.Admitted);
     }
     [Fact]
+    public async Task A_town_halls_external_presenter_comes_in_with_their_own_link_before_the_start_even_when_only_the_organisation_may_watch()
+    {
+        // T-864: "Easily add up to 20 presenters from outside your org to your town hall."; "a unique join link that will allow them to enter the
+        // event without waiting in the lobby."
+        var tenant = "te-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var speaker = await PersonAsync(tenant, "Speaker");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-te");
+        var startAt = DateTimeOffset.UtcNow.AddMinutes(5);
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "Results", startAt, endAt = startAt.AddHours(1), timeZone = "UTC", presenterIds = new[] { speaker.Id }, @public = false,
+        }));
+        var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        var url = $"/api/v1/meetings/{id}/webinar/external-presenters";
+        var email = $"sam-{tenant}@ext.test";
+        (await speaker.Client.PostAsJsonAsync(url, new { name = "Sam", email })).StatusCode.Should().Be(HttpStatusCode.Forbidden, "only the organiser adds presenters");
+        var link = (await DataAsync(await org.Client.PostAsJsonAsync(url, new { name = "Sam", email }))).GetProperty("link").GetString()!;
+        link.Should().Contain($"/presenter/{code}?t=");
+        var token = link[(link.IndexOf("?t=", StringComparison.Ordinal) + 3)..];
+
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }));
+        var anon = stack.Client(language: "en");
+        (await RefusedAsync(await anon.PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { name = "Viewer" }))).Should().Be((HttpStatusCode.Forbidden, "anonymous_join_disabled"));
+        var join = await DataAsync(await anon.PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { webinarToken = token }));
+        ((GuestState)join.GetProperty("state").GetInt32()).Should().Be(GuestState.Admitted, "presenters are in before the start");
+        ((CallRole)join.GetProperty("ticket").GetProperty("role").GetInt32()).Should().Be(CallRole.Presenter);
+
+        // Invited by mail with that link; told of a new time, and that they are off.
+        using var http = new HttpClient { BaseAddress = stack.MailApi };
+        async Task<List<JsonElement>> MailsAsync(int count)
+        {
+            for (var i = 0; ; i++)
+            {
+                await stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Meetings.MeetingMails>().RunAsync(CancellationToken.None);
+                var found = (await http.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={Uri.EscapeDataString("to:" + email)}")).GetProperty("messages").EnumerateArray().ToList();
+                if (found.Count >= count || i == 100)
+                {
+                    return found;
+                }
+
+                await Task.Delay(100);
+            }
+        }
+
+        var first = (await MailsAsync(1)).Should().ContainSingle().Subject;
+        (await http.GetFromJsonAsync<JsonElement>($"/api/v1/message/{first.GetProperty("ID").GetString()}")).GetProperty("Text").GetString().Should().Contain($"/presenter/{code}?t={token}");
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", new
+        {
+            title = "Results", startAt = startAt.AddDays(1), endAt = startAt.AddDays(1).AddHours(1), timeZone = "UTC", invitees = new[] { new { userId = speaker.Id } },
+        }));
+        (await MailsAsync(2)).Should().HaveCount(2, "the new time");
+        await DataAsync(await org.Client.DeleteAsync($"{url}/{(await DataAsync(await org.Client.GetAsync(url)))[0].GetProperty("id").GetGuid()}"));
+        (await MailsAsync(3)).Should().HaveCount(3, "taken off");
+        (await anon.PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { webinarToken = token })).StatusCode.Should().NotBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Once_the_origin_is_busy_the_audience_goes_to_an_edge_that_relays_from_it_and_the_stage_stays()
     {
         var tenant = "th-" + Guid.NewGuid().ToString("N")[..10];

@@ -130,7 +130,7 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         var events = meeting.Type is MeetingType.Webinar or MeetingType.TownHall ? await policies.EventsAsync(meeting.OrganizerId, ct) : null;
         var meetingPolicy = await policies.MeetingAsync(meeting.OrganizerId, ct);
         if (!meetingPolicy.AllowAnonymousUsersToJoinMeeting
-            || (meeting.Type == MeetingType.TownHall && events!.TownhallEventAttendeeAccess != EventAccess.Everyone)
+            || (meeting.Type == MeetingType.TownHall && !presenter && events!.TownhallEventAttendeeAccess != EventAccess.Everyone)
             || (meeting.Type == MeetingType.Webinar && !presenter && events!.EventAccessType != EventAccess.Everyone))
         {
             throw AppException.Forbidden("anonymous_join_disabled");
@@ -146,7 +146,7 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
 
         // A registrant is always the same guest (their registration's id), named as they registered.
         // A town hall's link needs no passcode, so one kept to the organisation takes no anonymous people at all (BUG-074).
-        if (meeting.Type == MeetingType.TownHall && MeetingOptionsDto.Read(meeting.Options).LobbyBypass != LobbyBypass.Everyone)
+        if (meeting.Type == MeetingType.TownHall && !presenter && MeetingOptionsDto.Read(meeting.Options).LobbyBypass != LobbyBypass.Everyone)
         {
             throw AppException.Forbidden("anonymous_join_disabled");
         }

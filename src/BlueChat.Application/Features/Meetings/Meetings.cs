@@ -678,7 +678,8 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         // or waitlisted for the webinar will automatically receive an email detailing changes to the event date or time." People of the
         // organisation with a seat are invitees and have it above; others get the update with their own link; those without a seat are
         // told again where they stand, with the new time.
-        if (meeting.Type == MeetingType.Webinar && moved)
+        // A town hall's external presenters (T-864) are told in the same way.
+        if (meeting.Type is MeetingType.Webinar or MeetingType.TownHall && moved)
         {
             foreach (var registration in await db.WebinarRegistrations.Where(r => r.MeetingId == meeting.Id
                          && r.Status != RegistrationStatus.Cancelled && r.Status != RegistrationStatus.Rejected).ToListAsync(ct))

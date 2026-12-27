@@ -41,7 +41,7 @@ describe("external presenters (T-864)", () => {
   it("stops taking more at twenty", async () => {
     api.externalPresenters.mockResolvedValue(Array.from({ length: 20 }, (_, i) => ({ ...sam, id: `p${i}`, email: `p${i}@ext.test` })));
     show();
-    expect(await screen.findByText("This webinar has 20 external presenters, the most it can have.")).toBeTruthy();
+    expect(await screen.findByText("This event has 20 external presenters, the most it can have.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save and send invite" })).toBeNull();
   });
 });
