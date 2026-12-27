@@ -66,6 +66,32 @@ public sealed class TeamsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Deleted_teams_take_no_place_among_the_teams_a_person_may_own_or_be_in()
+    {
+        // BUG-363: 250 teams made and deleted once left their owner unable to make another.
+        var (ann, others) = await PeopleAsync("Ann", "Ben");
+        var ben = others[0];
+        var (scope, db) = stack.Db(await TenantIdAsync(ann.Id));
+        await using (scope)
+        {
+            var gone = Enumerable.Range(0, TeamLimits.MaxTeamsPerPerson).Select(i => new Team { Name = $"Gone {i}", DeletedAt = DateTimeOffset.UtcNow }).ToList();
+            db.Teams.AddRange(gone);
+            db.TeamMembers.AddRange(gone.Take(TeamLimits.MaxOwnedTeams).Select(team => new TeamMember { TeamId = team.Id, UserId = ann.Id, Role = TeamMemberRole.Owner }));
+            db.TeamMembers.AddRange(gone.Select(team => new TeamMember { TeamId = team.Id, UserId = ben.Id, Role = TeamMemberRole.Member }));
+            await db.SaveChangesAsync();
+
+            await CreateTeamAsync(ann, "After many", "Chung", ben.Id);
+
+            var kept = Enumerable.Range(0, TeamLimits.MaxOwnedTeams - 1).Select(i => new Team { Name = $"Kept {i}" }).ToList();
+            db.Teams.AddRange(kept);
+            db.TeamMembers.AddRange(kept.Select(team => new TeamMember { TeamId = team.Id, UserId = ann.Id, Role = TeamMemberRole.Owner }));
+            await db.SaveChangesAsync();
+        }
+
+        await ExpectAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "One too many", firstChannelName = "Chung" }), HttpStatusCode.BadRequest, "teams_owned_full");
+    }
+
+    [Fact]
     public async Task Public_teams_are_found_without_accents_and_joined_by_anyone_in_the_organisation()
     {
         var (ann, others) = await PeopleAsync("Ann", "Ben");
@@ -565,10 +591,9 @@ public sealed class TeamsTests(StackFixture stack)
         var (scope, db) = stack.Db(tenantId);
         await using (scope)
         {
-            db.TeamMembers.AddRange(Enumerable.Range(0, TeamLimits.MaxTeamsPerPerson).Select(_ => new TeamMember
-            {
-                TenantId = tenantId, TeamId = Guid.CreateVersion7(), UserId = ben.Id, Role = TeamMemberRole.Member,
-            }));
+            var many = Enumerable.Range(0, TeamLimits.MaxTeamsPerPerson).Select(i => new Team { Name = $"Many {i}" }).ToList();
+            db.Teams.AddRange(many);
+            db.TeamMembers.AddRange(many.Select(team => new TeamMember { TenantId = tenantId, TeamId = team.Id, UserId = ben.Id, Role = TeamMemberRole.Member }));
             await db.SaveChangesAsync();
         }
 

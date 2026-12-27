@@ -44,7 +44,7 @@ public sealed class CreateTeamFromTeamHandler(BlueChatDbContext db, ICurrentUser
         var (source, _) = await access.RequireOwnerAsync(request.SourceTeamId, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "team-create", ct);
-        if (await db.TeamMembers.CountAsync(member => member.UserId == currentUser.UserId && member.Role == TeamMemberRole.Owner, ct) >= TeamLimits.MaxOwnedTeams)
+        if (await TeamLimits.OwnedAsync(db, currentUser.UserId, ct) >= TeamLimits.MaxOwnedTeams)
         {
             throw AppException.BadRequest("teams_owned_full");
         }

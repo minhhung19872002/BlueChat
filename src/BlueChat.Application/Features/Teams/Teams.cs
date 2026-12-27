@@ -34,9 +34,14 @@ public static class TeamLimits
     /// teams a user can be a member of | 1,000"; T-332).</summary>
     public const int MaxTeamsPerPerson = 1_000;
 
+    /// <summary>Teams the person owns now. A deleted team keeps its member rows and cannot be restored, so it takes no place (BUG-363).</summary>
+    public static Task<int> OwnedAsync(BlueChatDbContext db, Guid userId, CancellationToken ct) =>
+        db.TeamMembers.CountAsync(m => m.UserId == userId && m.Role == TeamMemberRole.Owner && db.Teams.Any(team => team.Id == m.TeamId), ct);
+
     /// <summary>Those of <paramref name="userIds"/> already in <see cref="MaxTeamsPerPerson"/> teams.</summary>
     public static async Task<HashSet<Guid>> AtTeamLimitAsync(BlueChatDbContext db, IReadOnlyCollection<Guid> userIds, CancellationToken ct) =>
-        (await db.TeamMembers.IgnoreQueryFilters().Where(m => userIds.Contains(m.UserId) && m.DeletedAt == null).GroupBy(m => m.UserId)
+        (await db.TeamMembers.IgnoreQueryFilters().Where(m => userIds.Contains(m.UserId) && m.DeletedAt == null
+                && db.Teams.Any(team => team.Id == m.TeamId && team.DeletedAt == null)).GroupBy(m => m.UserId)
             .Where(g => g.Count() >= MaxTeamsPerPerson).Select(g => g.Key).ToListAsync(ct)).ToHashSet();
 
     /// <summary>Refuses adding anyone of <paramref name="userIds"/> who is in <see cref="MaxTeamsPerPerson"/> teams already.</summary>
@@ -650,8 +655,7 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
         // One person's team creations run one at a time, so the ownership limit holds.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "team-create", ct);
-        var owned = await db.TeamMembers.CountAsync(member => member.UserId == currentUser.UserId && member.Role == TeamMemberRole.Owner, ct);
-        if (owned >= TeamLimits.MaxOwnedTeams)
+        if (await TeamLimits.OwnedAsync(db, currentUser.UserId, ct) >= TeamLimits.MaxOwnedTeams)
         {
             throw AppException.BadRequest("teams_owned_full");
         }

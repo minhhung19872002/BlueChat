@@ -235,7 +235,7 @@ public sealed class AdminCreateTeamHandler(BlueChatDbContext db, TeamAccess acce
         {
             // The same lock as when they create one themselves, so their ownership limit holds.
             await UserLock.AcquireAsync(db, user.TenantId, owner, "team-create", ct);
-            if (await db.TeamMembers.CountAsync(m => m.UserId == owner && m.Role == TeamMemberRole.Owner, ct) >= TeamLimits.MaxOwnedTeams)
+            if (await TeamLimits.OwnedAsync(db, owner, ct) >= TeamLimits.MaxOwnedTeams)
             {
                 throw AppException.BadRequest("team_owner_full");
             }
