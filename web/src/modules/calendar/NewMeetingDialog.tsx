@@ -119,6 +119,8 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   const templateLabel = String(chosenTemplate?.values.labelId ?? "");
   const effectiveLabel = labelLocked ? templateLabel : label || templateLabel || defaultLabel;
   const labelMissing = labelRequired && (labels.data?.length ?? 0) > 0 && !effectiveLabel;
+  // "Send personal invites" (T-1027): without it, the channel's post alone tells its people.
+  const [inviteChannel, setInviteChannel] = useState(false);
   const channels = (teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
     .filter((c) => c.type !== ChannelType.Private).map((c) => ({ key: `${team.id}/${c.id}`, label: `${team.name} › ${c.name}` })));
   // The meeting policy (BUG-134): without private scheduling a meeting goes in a channel; without channel scheduling, in none.
@@ -195,7 +197,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         ...span, timeZone, ...(when.allDay ? { allDay: true } : {}),
         recurrence: rule,
         invitees: invitees.map(asInput),
-        ...(channel ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
+        ...(channel ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1], ...(inviteChannel ? { inviteChannel: true } : {}) } : {}),
         ...(template ? { templateId: template } : {}),
         ...(label && !labelLocked ? { labelId: label } : {}),
       };
@@ -315,6 +317,10 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
           {channels.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
         </select>
       </label>}
+      {/* Microsoft Support "Channel meetings in Microsoft Teams", read 2026-12-28: "turn on the Send personal invites toggle". */}
+      {channel && !edit && <label><input type="checkbox" checked={inviteChannel} aria-describedby="bc-invite-channel"
+        onChange={(e) => setInviteChannel(e.target.checked)} /> {t("meeting.inviteChannel")}</label>}
+      {channel && !edit && <p id="bc-invite-channel" className="bc-meeting-hint">{t("meeting.inviteChannelHint")}</p>}
       <label>{t("meeting.location")}<input value={location} maxLength={256} title={t("meeting.locationHint")} onChange={(e) => setLocation(e.target.value)} /></label>
       <label>{t("meeting.details")}<textarea value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} /></label>
       {!one && !following && (owner || notesAllowed) && agenda.field(named, invitees.some((i) => !i.userId), () => { if (canSend) void create(); })}

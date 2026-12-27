@@ -199,6 +199,39 @@ public sealed class ChannelMeetingTests(StackFixture stack)
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    /// <summary>T-1027, "Send personal invites": everyone who reads the channel, besides those invited by name; only for a channel, and only one of mine.</summary>
+    [Fact]
+    public async Task A_channel_meeting_can_invite_everyone_in_the_channel_in_person()
+    {
+        var tenant = "chinv-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var cy = await PersonAsync(tenant, "Cy");
+        var outsider = await PersonAsync(tenant, "Out");
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Team", firstChannelName = "General", memberIds = new[] { ben.Id, cy.Id } }));
+        var (teamId, channelId) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        var start = DateTimeOffset.UtcNow.AddDays(1);
+        object Body(bool invite, object[] invitees, bool inChannel = true) => new
+        {
+            title = "Review", startAt = start, endAt = start.AddHours(1), timeZone = "UTC", invitees, inviteChannel = invite,
+            teamId = inChannel ? teamId : (Guid?)null, channelId = inChannel ? channelId : (Guid?)null,
+        };
+        static List<(Guid?, bool)> Invited(JsonElement created) => [.. created.GetProperty("meeting").GetProperty("invitees").EnumerateArray()
+            .Select(i => ((Guid?)i.GetProperty("userId").GetGuid(), i.GetProperty("required").GetBoolean()))];
+
+        Invited(await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", Body(false, [])))).Should().BeEmpty();
+        var made = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", Body(true, [new { userId = ben.Id, required = true }, new { userId = outsider.Id, required = false }])));
+        Invited(made).Should().BeEquivalentTo(new (Guid?, bool)[] { (ben.Id, true), (cy.Id, false), (outsider.Id, false) });
+
+        // On Cy's own calendar, waiting for an answer.
+        var span = $"from={Uri.EscapeDataString(start.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(start.AddHours(2).ToString("O"))}";
+        (await DataAsync(await cy.Client.GetAsync($"/api/v1/meetings?{span}"))).EnumerateArray().Should().ContainSingle()
+            .Which.GetProperty("id").GetGuid().Should().Be(made.GetProperty("meeting").GetProperty("id").GetGuid());
+
+        await RefusedAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", Body(true, [], inChannel: false)), HttpStatusCode.BadRequest, "validation_failed");
+        (await outsider.Client.PostAsJsonAsync("/api/v1/meetings", Body(true, []))).IsSuccessStatusCode.Should().BeFalse("the channel is not one the outsider reads");
+    }
+
     [Fact]
     public async Task A_delegate_schedules_a_channel_meeting_for_the_calendars_owner()
     {

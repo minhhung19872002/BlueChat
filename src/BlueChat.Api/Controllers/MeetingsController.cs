@@ -18,7 +18,7 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public sealed record MeetingBody(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
         string? Recurrence, IReadOnlyList<MeetingInviteeInput>? Invitees, Guid? TeamId = null, Guid? ChannelId = null, Guid? TemplateId = null,
         Guid? LabelId = null, bool Instant = false, string? AgendaHtml = null, int AgendaVersion = 0, string? Location = null,
-        bool? AllDay = null);
+        bool? AllDay = null, bool InviteChannel = false);
 
     /// <param name="Proposal">Another time (T-1007), with a tentative answer or a decline.</param>
     public sealed record ResponseBody(MeetingResponse Response, string? Note = null, DateTimeOffset? OccurrenceStart = null, ProposedTime? Proposal = null);
@@ -30,7 +30,7 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CreatedMeetingDto>> Create(MeetingBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateMeeting(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt, body.TimeZone ?? "",
             body.Recurrence, body.Invitees ?? [], body.TeamId, body.ChannelId, body.TemplateId, body.LabelId,
-            body.Instant, body.AgendaHtml, body.Location, body.AllDay ?? false), ct));
+            body.Instant, body.AgendaHtml, body.Location, body.AllDay ?? false, body.InviteChannel), ct));
 
     /// <summary>My meetings that overlap [from, to) (at most 62 days).</summary>
     [HttpGet]

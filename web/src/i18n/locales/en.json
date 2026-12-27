@@ -3057,6 +3057,8 @@
     "atPlace": "Location: {name}",
     "inRoom": "Room: {name}",
     "noChannel": "No channel",
+    "inviteChannel": "Invite everyone in the channel personally",
+    "inviteChannelHint": "Each of them gets an invitation and sees the meeting in their own calendar.",
     "joinInfo": "Joining information",
     "joinInfoLoading": "Getting the joining information…",
     "joinInfoFailed": "The joining information couldn't be loaded.",

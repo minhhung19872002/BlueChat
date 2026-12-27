@@ -3057,6 +3057,8 @@
     "atPlace": "Địa điểm: {name}",
     "inRoom": "Phòng: {name}",
     "noChannel": "Không có kênh",
+    "inviteChannel": "Gửi lời mời riêng cho mọi người trong kênh",
+    "inviteChannelHint": "Mỗi người nhận một lời mời và thấy cuộc họp trong lịch của mình.",
     "joinInfo": "Thông tin vào họp",
     "joinInfoLoading": "Đang lấy thông tin vào họp…",
     "joinInfoFailed": "Không tải được thông tin vào họp.",

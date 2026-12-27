@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { askStartWithWindowsHost, badgeHost, captureProtectionHost, inDesktopApp, notifyHost, onHost, startWithWindowsHost } from "./bridge";
+import { askStartWithWindowsHost, badgeHost, captureProtectionHost, inDesktopApp, micHost, notifyHost, onHost, startWithWindowsHost } from "./bridge";
 
 type Listener = (event: { data: unknown }) => void;
 
@@ -55,5 +55,16 @@ describe("desktop bridge (docs/00 D69)", () => {
     captureProtectionHost(true);
     captureProtectionHost(false);
     expect(view.postMessage.mock.calls.map((c) => JSON.parse(c[0] as string))).toEqual([{ type: "captureProtection", on: true }, { type: "captureProtection", on: false }]);
+  });
+
+  it("shows my microphone on the taskbar during a call and hears what was chosen there (T-1026)", () => {
+    const { view, send } = fakeWebView();
+    micHost(false);
+    micHost(null);
+    expect(view.postMessage.mock.calls.map((c) => JSON.parse(c[0] as string))).toEqual([{ type: "mic", on: false }, { type: "micEnd" }]);
+    const heard = vi.fn();
+    onHost(heard);
+    send({ type: "mic", on: true });
+    expect(heard).toHaveBeenCalledWith({ type: "mic", on: true });
   });
 });

@@ -4,9 +4,10 @@
  * BlueChat.Desktop.Core.BridgeMessage: to the host `notify` (title, body, path), `badge` (count) and `keepOnTop`; from the host
  * `navigate` (a path on this server), `toggleMute`, `keptOnTop` (whether the window is pinned on top, T-469) and `screenLocked`
  * (Windows was locked, T-681), `windowsQuiet` (its "Do not disturb", T-909) and `reply` (what the person wrote in a chat message's notification, T-902).
+ * The microphone of a call here, for Windows' taskbar (T-1026): `mic` (on) and `micEnd` to the host, `mic` (as chosen there) from it.
  * An incoming call (T-945): `ring` and `ringEnd` to the host, `ringAnswer` from it.
  */
-export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" } | { type: "keptOnTop"; on: boolean }
+export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" } | { type: "mic"; on: boolean } | { type: "keptOnTop"; on: boolean }
   | { type: "startsWithWindows"; on: boolean } | { type: "screenLocked" }
   | { type: "windowsQuiet"; on: boolean } | { type: "reply"; chat: string; body: string }
   | { type: "ringAnswer"; call: string; answer: "decline" | "audio" | "video" };
@@ -71,6 +72,11 @@ export function captureProtectionHost(on: boolean): void {
   webview()?.postMessage(JSON.stringify({ type: "captureProtection", on }));
 }
 
+/** My microphone in the call this window has, shown on Windows' taskbar (T-1026); null once I am in none here. */
+export function micHost(on: boolean | null): void {
+  webview()?.postMessage(JSON.stringify(on === null ? { type: "micEnd" } : { type: "mic", on }));
+}
+
 /** The language the person's web app shows, so the desktop app's own words follow it (English until one is chosen). */
 export function languageHost(language: string): void {
   webview()?.postMessage(JSON.stringify({ type: "language", language }));
@@ -100,6 +106,7 @@ export function onHost(handler: (message: HostMessage) => void): () => void {
     if (!data || typeof data !== "object") return;
     const message = data as { type?: unknown; path?: unknown };
     if (message.type === "toggleMute") handler({ type: "toggleMute" });
+    else if (message.type === "mic") handler({ type: "mic", on: (data as { on?: unknown }).on === true });
     else if (message.type === "screenLocked") handler({ type: "screenLocked" });
     else if (message.type === "keptOnTop") handler({ type: "keptOnTop", on: (data as { on?: unknown }).on === true });
     else if (message.type === "startsWithWindows") handler({ type: "startsWithWindows", on: (data as { on?: unknown }).on === true });

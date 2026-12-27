@@ -224,6 +224,22 @@ describe("a channel meeting for someone whose calendar I schedule on (T-833)", (
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(createFor).toHaveBeenCalledWith("boss", expect.objectContaining({ teamId: "t1", channelId: "c1" })));
+    expect(createFor.mock.lastCall![1]).not.toHaveProperty("inviteChannel");
+  });
+
+  it("invites everyone in the channel in person when asked, only with a channel chosen (T-1027)", async () => {
+    teamList.value = [{ id: "t1", name: "Sales", archived: false, channels: [{ id: "c1", name: "General", type: 0 }] }];
+    createFor.mockResolvedValue({ meeting, passcode: "abc123" });
+    render(<QueryClientProvider client={new QueryClient()}><NewMeetingDialog day={new Date(2026, 11, 22)} timeZone="UTC" onClose={vi.fn()}
+      onCreated={vi.fn()} owner={{ userId: "boss", name: "Boss" }} /></QueryClientProvider>);
+    const select = await screen.findByLabelText("Add channel") as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBe(2));
+    expect(screen.queryByLabelText("Invite everyone in the channel personally")).toBeNull();
+    fireEvent.change(select, { target: { value: "t1/c1" } });
+    fireEvent.click(screen.getByLabelText("Invite everyone in the channel personally"));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(createFor).toHaveBeenLastCalledWith("boss", expect.objectContaining({ channelId: "c1", inviteChannel: true })));
   });
 });
 

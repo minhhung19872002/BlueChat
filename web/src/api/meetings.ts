@@ -98,6 +98,8 @@ export interface MeetingInput {
   /** A channel meeting (T-142): posted in this channel, its thread is the meeting's chat. */
   teamId?: string;
   channelId?: string;
+  /** Everyone in the channel is invited in person too (T-1027). */
+  inviteChannel?: boolean;
   /** The meeting template to schedule with (T-608). */
   templateId?: string;
   /** The sensitivity label to schedule with (T-610). */

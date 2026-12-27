@@ -44,7 +44,7 @@ import { BESIDE_DEFAULT, BESIDE_MAX, BESIDE_MIN, LARGE_GALLERY, LARGE_GALLERY_CA
 import { arrange, largeTiles, MAX_SPOTLIGHTS, type Layout } from "./layout";
 import { gridColumns, pageSizeFor, readMaxGridSize, slotsNeeded, type MaxGridSize } from "./gridSize";
 import { efficiencyOn } from "./efficiency";
-import { onHost, offWhenLocked } from "../desktop/bridge";
+import { micHost, onHost, offWhenLocked } from "../desktop/bridge";
 import { messageReportsApi } from "../api/messageReports";
 import { ReportMessage } from "../modules/chat/ReportMessage";
 import { TrustBadge } from "../modules/chat/TrustBadge";
@@ -940,6 +940,18 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // What is on right now: a second press may come before the listener below is set again, and would repeat the first (BUG-351).
   const now = useRef(snapshot);
   now.current = snapshot;
+  // On Windows' taskbar (T-1026; Microsoft Support "Mute and unmute your mic in Microsoft Teams", read 2026-12-28: "you can mute or unmute your
+  // mic from your Windows taskbar", by its icon or Windows+Alt+K). What was chosen there may not come true (muted by an organiser, no
+  // microphone): the taskbar is told what is.
+  useEffect(() => { if (canMic) micHost(snapshot.micOn); }, [canMic, snapshot.micOn]);
+  const micSaid = useRef(0);
+  useEffect(() => canMic ? () => { window.clearTimeout(micSaid.current); micHost(null); } : undefined, [canMic]);
+  useEffect(() => onHost((message) => {
+    if (message.type !== "mic" || !canMic) return;
+    if (message.on !== now.current.micOn) connection.setMic(message.on);
+    window.clearTimeout(micSaid.current);
+    micSaid.current = window.setTimeout(() => micHost(now.current.micOn), 500);
+  }), [canMic, connection]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return;

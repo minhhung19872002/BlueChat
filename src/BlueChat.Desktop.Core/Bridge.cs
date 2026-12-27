@@ -6,9 +6,9 @@ namespace BlueChat.Desktop.Core;
 /// <summary>
 /// Messages between the web app and its desktop host (docs/00 D69), JSON over the web view's message channel. Web to host:
 /// <c>notify</c> (a notification: title, body, the page to open when clicked; <c>chat</c> when it can be answered in place, T-902), <c>badge</c> (unread count),
-/// <c>inCall</c> (whether a call is on, so the mute shortcut means something), <c>keepOnTop</c> (Ctrl+Shift+T: the window on top of
+/// <c>mic</c> (<c>on</c>: a call the person may speak in, and its microphone) and <c>micEnd</c> (no longer in it, T-1026), <c>keepOnTop</c> (Ctrl+Shift+T: the window on top of
 /// others, or no longer, T-410), <c>keepOnTopState</c> (ask for <c>keptOnTop</c>), <c>language</c> (the language the
-/// person chose, for the app's own words), <c>banners</c> (<c>corner</c> and <c>on</c> for compact: how notifications show, T-903). Host to web: <c>toggleMute</c>, <c>navigate</c>
+/// person chose, for the app's own words), <c>banners</c> (<c>corner</c> and <c>on</c> for compact: how notifications show, T-903). Host to web: <c>toggleMute</c>, <c>mic</c> (<c>on</c>: as chosen on the taskbar), <c>navigate</c>
 /// (a path on the server, from a <c>bluechat:</c> link or a clicked notification), <c>keptOnTop</c> (<c>on</c>: whether the window
 /// is pinned on top, T-469), <c>screenLocked</c> (Windows was locked, T-681), <c>reply</c> (<c>chat</c>, <c>body</c>: what the person
 /// wrote in a message's notification, T-902). An incoming call (T-945): <c>ring</c> (<c>title</c>, <c>body</c>, <c>call</c>, <c>buttons</c>: the words for

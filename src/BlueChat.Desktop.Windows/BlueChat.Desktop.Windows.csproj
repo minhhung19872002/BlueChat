@@ -3,7 +3,9 @@
        start with Windows, bluechat: links, a global mute shortcut and signed self-updates. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- With Windows' own API, for the microphone on the taskbar (TaskbarMic.cs). -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>BlueChat</AssemblyName>
     <RootNamespace>BlueChat.Desktop.Windows</RootNamespace>
@@ -17,4 +19,10 @@
     <ProjectReference Include="..\BlueChat.Desktop.Core\BlueChat.Desktop.Core.csproj" />
     <EmbeddedResource Include="release-key.pem" LogicalName="release-key.pem" />
   </ItemGroup>
+  <!-- WebView2 brings its WPF control along for this target; the app is Windows Forms. -->
+  <Target Name="WithoutWpfWebView" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
 </Project>

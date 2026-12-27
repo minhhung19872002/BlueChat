@@ -217,7 +217,9 @@ public sealed record CreateMeeting(
     bool Instant = false,
     string? AgendaHtml = null,
     string? Location = null,
-    bool AllDay = false)
+    bool AllDay = false,
+    // Everyone who reads the channel is invited in person too (T-1027).
+    bool InviteChannel = false)
     : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<CreatedMeetingDto>;
 
 /// <param name="Location">Where people meet (T-1006): null leaves it as it is, empty takes it away.</param>
@@ -284,6 +286,7 @@ public sealed class CreateMeetingValidator : MeetingInputValidator<CreateMeeting
     {
         // One channel, given whole (team and channel), or none.
         RuleFor(x => x).Must(x => (x.TeamId is null) == (x.ChannelId is null)).WithErrorCode("meeting_channel_invalid");
+        RuleFor(x => x).Must(x => !x.InviteChannel || x.ChannelId is not null).WithErrorCode("meeting_channel_invalid");
         RuleFor(x => x.AgendaHtml).MaximumLength(BlueChat.Infrastructure.Chat.MessageContent.MaxHtmlLength).WithErrorCode("note_invalid");
         RuleFor(x => x.Location).MaximumLength(MeetingRules.MaxLocation);
     }
@@ -438,6 +441,12 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 throw AppException.BadRequest("channel_meeting_private"); // "This feature isn't available in private channels."
             }
 
+            // Before the post is made, which a refusal must not leave behind.
+            if (request.InviteChannel)
+            {
+                request = request with { Invitees = await WithReadersAsync(request.Invitees, channelId, ct) };
+            }
+
             // The post goes through the channel's own rules (who may read and post, moderation, archived team).
             post = (await mediator.Send(new Teams.CreateChannelPost(teamId, channelId, Guid.NewGuid(), request.Title.Trim(), request.Title.Trim(), null), ct)).PostId;
         }
@@ -546,6 +555,25 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 db.ChangeTracker.Clear();
             }
         }
+    }
+
+    /// <summary>
+    /// "Send personal invites" (T-1027; Microsoft Support "Channel meetings in Microsoft Teams", read 2026-12-28): the people of this organisation
+    /// who read the channel, optional unless invited by name. A channel the organiser does not read gives nobody; its post is refused next.
+    /// </summary>
+    private async Task<IReadOnlyList<MeetingInviteeInput>> WithReadersAsync(IReadOnlyList<MeetingInviteeInput> invitees, Guid channelId, CancellationToken ct)
+    {
+        var me = currentUser.UserId;
+        if (await ChannelReaders.Readable(db, me).AsNoTracking().FirstOrDefaultAsync(c => c.Id == channelId, ct) is not { } channel)
+        {
+            return invitees;
+        }
+
+        var readers = ChannelReaders.UserIds(db, channel);
+        var named = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).ToHashSet();
+        var others = await db.Users.Where(u => readers.Contains(u.Id) && u.Id != me && u.Status == UserStatus.Active).Select(u => u.Id).ToListAsync(ct);
+        IReadOnlyList<MeetingInviteeInput> all = [.. invitees, .. others.Where(id => !named.Contains(id)).Select(id => new MeetingInviteeInput(id, null, false))];
+        return all.Count <= MeetingRules.MaxInvitees ? all : throw AppException.BadRequest("meeting_channel_too_large");
     }
 }
 

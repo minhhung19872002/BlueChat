@@ -1758,6 +1758,32 @@ describe("call view", () => {
     delete (window as unknown as { chrome?: unknown }).chrome;
   });
 
+  it("shows my microphone on Windows' taskbar and does what was chosen there, until I leave (T-1026)", () => {
+    vi.useFakeTimers();
+    const listeners: ((event: { data: unknown }) => void)[] = [];
+    const told: unknown[] = [];
+    (window as unknown as { chrome?: unknown }).chrome = { webview: { postMessage: (m: string) => told.push(JSON.parse(m)),
+      addEventListener: (_: string, l: (event: { data: unknown }) => void) => listeners.push(l),
+      removeEventListener: (_: string, l: (event: { data: unknown }) => void) => listeners.splice(listeners.indexOf(l), 1) } };
+    const mics = () => told.filter((m) => /^mic/.test((m as { type: string }).type));
+    const setMic = vi.fn();
+    const { unmount } = render(<CallView snapshot={{ ...snapshot, micOn: true }} connection={{ ...connection, setMic } as unknown as CallConnection}
+      callId="call-1" onHangUp={() => undefined} />);
+    expect(mics()).toEqual([{ type: "mic", on: true }]);
+    act(() => listeners.forEach((l) => l({ data: { type: "mic", on: true } })));
+    expect(setMic).not.toHaveBeenCalled();
+    act(() => listeners.forEach((l) => l({ data: { type: "mic", on: false } })));
+    expect(setMic).toHaveBeenCalledExactlyOnceWith(false);
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(mics()).toEqual([{ type: "mic", on: true }, { type: "mic", on: true }]);
+    act(() => listeners.forEach((l) => l({ data: { type: "mic", on: false } })));
+    unmount();
+    vi.advanceTimersByTime(600);
+    expect(mics().at(-1)).toEqual({ type: "micEnd" });
+    vi.useRealTimers();
+    delete (window as unknown as { chrome?: unknown }).chrome;
+  });
+
   it("focuses on shared content with no videos, for me only (T-683)", () => {
     vi.stubGlobal("MediaStream", class { constructor(public readonly tracks: unknown[]) {} });
     const track = {} as MediaStreamTrack;

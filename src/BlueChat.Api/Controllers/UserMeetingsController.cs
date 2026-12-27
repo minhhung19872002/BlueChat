@@ -22,7 +22,8 @@ public sealed class UserMeetingsController(IMediator mediator) : ControllerBase
     {
         await ActAsync(userId, ct);
         return ApiResponse.Ok(await mediator.Send(new CreateMeeting(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt, body.TimeZone ?? "",
-            body.Recurrence, body.Invitees ?? [], body.TeamId, body.ChannelId, AgendaHtml: body.AgendaHtml, Location: body.Location, AllDay: body.AllDay ?? false), ct));
+            body.Recurrence, body.Invitees ?? [], body.TeamId, body.ChannelId, AgendaHtml: body.AgendaHtml, Location: body.Location, AllDay: body.AllDay ?? false,
+            InviteChannel: body.InviteChannel), ct));
     }
 
     [HttpGet("{meetingId:guid}")]

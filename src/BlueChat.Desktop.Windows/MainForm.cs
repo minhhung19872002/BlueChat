@@ -198,6 +198,7 @@ internal sealed class MainForm : Form
         _recovery = new PageRecovery(_web, _server,
             browserEnded: () => { if (!_quitting && DateTime.UtcNow - started > TimeSpan.FromMinutes(1)) { Restart(); } },
             beforeRetry: async () => _signIn ??= await SignInOriginAsync());
+        core.ContentLoading += (_, _) => TaskbarMic.End(core); // a new document has no call yet
         await core.AddScriptToExecuteOnDocumentCreatedAsync(DrawnForm.Announcement);
         core.Navigate(new Uri(_server, _pendingPath ?? "/").ToString());
         _pendingPath = null;
@@ -422,6 +423,13 @@ internal sealed class MainForm : Form
             case { Type: "captureProtection", On: { } protect }:
                 SetCaptureProtected(this, protect);
                 break;
+            // The microphone of a call here, for the taskbar (T-1026).
+            case { Type: "mic", On: { } on } when _web.CoreWebView2 is { } page:
+                TaskbarMic.Show(page, on);
+                break;
+            case { Type: "micEnd" }:
+                TaskbarMic.End(_web.CoreWebView2);
+                break;
             // The web app's language, for the app's own words from the next start (tray menu, messages).
             case { Type: "language", Language: "en" or "vi" } message when message.Language != _settings.Language:
                 _settings = _settings with { Language = message.Language };
@@ -526,7 +534,8 @@ internal sealed class MainForm : Form
     {
         if (m.Msg == WindowsIntegration.HotkeyMessage && m.WParam == MuteShortcutId)
         {
-            _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("toggleMute").ToJson());
+            // The window with the call, which may be a popped-out one (T-1026).
+            (TaskbarMic.Page ?? _web.CoreWebView2)?.PostWebMessageAsJson(new BridgeMessage("toggleMute").ToJson());
         }
 
         if (m.Msg == TaskbarBadge.ButtonCreated)
@@ -548,6 +557,7 @@ internal sealed class MainForm : Form
             return;
         }
 
+        TaskbarMic.End(TaskbarMic.Page);
         WindowsIntegration.UnregisterShortcut(Handle, MuteShortcutId);
         _tray.Visible = false;
         base.OnFormClosing(e);
