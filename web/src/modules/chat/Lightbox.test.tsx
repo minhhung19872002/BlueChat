@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { fileObjectUrl } = vi.hoisted(() => ({ fileObjectUrl: vi.fn((id: string) => Promise.resolve(`blob:${id}`)) }));
 vi.mock("../../api/tus", () => ({ fileObjectUrl, uploadFile: vi.fn() }));
+vi.mock("../../api/client", () => ({ api: {}, ApiError: class ApiError extends Error {} }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(cleanup);
 const { ChatWorkspace } = await import("./ChatWorkspace");

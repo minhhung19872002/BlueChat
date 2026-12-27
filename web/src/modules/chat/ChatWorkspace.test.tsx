@@ -4,6 +4,7 @@ import { ChatWorkspace } from "./ChatWorkspace";
 import { useSession } from "../../store/session";
 
 vi.mock("../../api/tus", () => ({ fileObjectUrl: vi.fn() }));
+vi.mock("../../api/client", () => ({ api: {}, ApiError: class ApiError extends Error {} }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(cleanup);
 

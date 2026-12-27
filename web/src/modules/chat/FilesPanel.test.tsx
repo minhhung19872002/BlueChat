@@ -4,6 +4,7 @@ import { FilesPanel } from "./FilesPanel";
 import { ChatWorkspace } from "./ChatWorkspace";
 
 vi.mock("../../api/tus", () => ({ fileObjectUrl: vi.fn(() => new Promise(() => undefined)), conversationImageUrl: vi.fn(() => new Promise(() => undefined)) }));
+vi.mock("../../api/client", () => ({ api: {}, ApiError: class ApiError extends Error {} }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(cleanup);
 

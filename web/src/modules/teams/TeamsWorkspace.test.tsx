@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TeamsWorkspace } from "./TeamsWorkspace";
 
+vi.mock("../../api/client", () => ({ api: {}, ApiError: class ApiError extends Error {} }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 const { teamImageUrl } = vi.hoisted(() => ({ teamImageUrl: vi.fn(() => Promise.resolve("blob:team")) }));
 vi.mock("../../api/tus", () => ({ teamImageUrl }));
