@@ -27,6 +27,10 @@ function webview(): WebView | null {
 
 export const inDesktopApp = (): boolean => webview() !== null;
 
+/** Whether this page may open an empty window and draw into it (T-984): in a browser always, in the app since 1.11.0, which says so (DrawnForm.cs). */
+export const canDrawWindows = (): boolean =>
+  !inDesktopApp() || (window as unknown as { bluechatHost?: { drawnWindows?: unknown } }).bluechatHost?.drawnWindows === true;
+
 /** A notification of the app (shown only while its window is not in front); with `chat`, it can be answered in place (T-902). */
 export function notifyHost(title: string, body: string, path: string, chat?: string): void {
   webview()?.postMessage(JSON.stringify({ type: "notify", title, body, path, ...(chat ? { chat } : {}) }));

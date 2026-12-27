@@ -48,7 +48,8 @@ internal sealed class PopOutForm : Form
     }
 
     public PopOutForm(CoreWebView2Environment environment, Uri target, Uri server, Uri? signIn, Icon? icon, bool topMost,
-        Action<Uri> openPopOut, Action<Uri> openInMain, Action<Uri> openOutside)
+        Action<Uri> openPopOut, Action<Uri> openInMain, Action<Uri> openOutside, Action<CoreWebView2NewWindowRequestedEventArgs> openDrawn,
+        Action<Form, bool> protectCapture)
     {
         _opened = target.PathAndQuery;
         Text = "BlueChat";
@@ -78,8 +79,22 @@ internal sealed class PopOutForm : Form
                 openOutside(uri);
             };
             core.PermissionRequested += (_, e) => e.State = MainForm.PermissionFor(e, server);
+            // Of what a page tells the app, only this is about the window it is in (T-592, BUG-368): a call here, in a meeting that prevents captures.
+            core.WebMessageReceived += (_, e) =>
+            {
+                if (MainForm.Read(e, server) is { Type: "captureProtection", On: { } protect })
+                {
+                    protectCapture(this, protect);
+                }
+            };
             core.NewWindowRequested += (_, e) =>
             {
+                if (DrawnForm.IsAskedFor(core, e, server))
+                {
+                    openDrawn(e);
+                    return;
+                }
+
                 e.Handled = true;
                 if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri))
                 {
@@ -106,6 +121,7 @@ internal sealed class PopOutForm : Form
             // The browser process is the main window's too: that one starts the app again (BUG-181).
             var recovery = new PageRecovery(_web, server, browserEnded: Close);
             FormClosed += (_, _) => recovery.Dispose();
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(DrawnForm.Announcement);
             core.Navigate(target.ToString());
             _web.Focus();
         };

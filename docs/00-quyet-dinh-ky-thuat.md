@@ -3354,10 +3354,11 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   xếp và xin lớp như khi không có nội dung, vì ô của họ to hơn; các màn hình ở cửa sổ riêng vẫn tính vào số khe.
 - Mỗi người chia sẻ một cửa sổ. Người đó thôi chia sẻ (kể cả bị người khác thay) thì cửa sổ đóng, và lần chia sẻ sau bắt đầu ở cửa sổ họp. Mất mạng rồi
   nối lại thì cửa sổ giữ nguyên.
-- Bảo vệ nội dung: hình mờ (T-596) vẽ cả ở cửa sổ mới. Cuộc họp ngăn chụp màn hình (T-592) chỉ cho xem hình trong app Windows, mà ở đó không có nút này.
+- Bảo vệ nội dung: hình mờ (T-596) vẽ cả ở cửa sổ mới. Cuộc họp ngăn chụp màn hình (T-592) chỉ cho xem hình trong app Windows; cửa sổ riêng ở đó cũng được chống chụp.
   Người xem của sự kiện "chỉ nội dung" (T-502) không vì thế mà thấy người trình bày.
-- App Windows: `MainForm` và `PopOutForm` chỉ mở cửa sổ cho trang của máy chủ, một cửa sổ trống bị chặn. Muốn có ở đó phải trao cửa sổ mới cho WebView2
-  (`NewWindow`) và đặt chống chụp cho nó; không thử được ở đây nên nút được ẩn thay vì hiện mà không chạy.
+- App Windows (từ 1.11.0, 2026-12-27): trang của máy chủ xin cửa sổ trống thì app trao cho nó một cửa sổ (`DrawnForm`, `NewWindow` của WebView2). Cửa sổ này
+  không mở được trang nào, không được dùng micro, camera, và theo cùng luật chống chụp, ghim lên trên như các cửa sổ khác. App báo cho trang là mở được
+  (`window.bluechatHost.drawnWindows`); app cũ không báo nên nút ẩn.
 - Ẩn trên thiết bị chỉ có cảm ứng (`hover: none` và `pointer: coarse`).
 
 ## D153. Chat mới một bước, lần đầu dùng, web trên điện thoại (2026-12-26, T-993 đến T-996)

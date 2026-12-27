@@ -143,14 +143,19 @@ describe("shared content in its own window (T-984)", () => {
     expect(mute.defaultPrevented).toBe(true);
   });
 
-  it("is not offered on a phone or in the Windows app", () => {
+  it("is not offered on a phone or in a Windows app that cannot open it", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("coarse") }));
     const { unmount } = render(view());
     expect(screen.queryByRole("button", { name: /in a new window/ })).toBeNull();
     unmount();
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     vi.stubGlobal("chrome", { webview: { postMessage: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() } });
-    render(view());
+    const old = render(view());
     expect(screen.queryByRole("button", { name: /in a new window/ })).toBeNull();
+    old.unmount();
+    // Since 1.11.0 the app says that it can.
+    vi.stubGlobal("bluechatHost", { drawnWindows: true });
+    render(view());
+    expect(screen.getByRole("button", { name: /in a new window/ })).toBeTruthy();
   });
 });

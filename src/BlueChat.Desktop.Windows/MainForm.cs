@@ -88,7 +88,7 @@ internal sealed class MainForm : Form
     {
         TopMost = on;
         // Popped-out chats follow the main window (T-455).
-        foreach (var window in _popOuts.Where(window => !window.IsDisposed))
+        foreach (var window in _popOuts.Concat<Form>(_drawn).Where(window => !window.IsDisposed))
         {
             window.TopMost = on;
         }
@@ -154,6 +154,12 @@ internal sealed class MainForm : Form
         // Links that open a new window: the server's own pages here, everything else in the default browser.
         core.NewWindowRequested += (_, e) =>
         {
+            if (DrawnForm.IsAskedFor(core, e, _server))
+            {
+                OpenDrawn(e);
+                return;
+            }
+
             e.Handled = true;
             if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var target))
             {
@@ -192,6 +198,7 @@ internal sealed class MainForm : Form
         _recovery = new PageRecovery(_web, _server,
             browserEnded: () => { if (!_quitting && DateTime.UtcNow - started > TimeSpan.FromMinutes(1)) { Restart(); } },
             beforeRetry: async () => _signIn ??= await SignInOriginAsync());
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(DrawnForm.Announcement);
         core.Navigate(new Uri(_server, _pendingPath ?? "/").ToString());
         _pendingPath = null;
 
@@ -209,17 +216,51 @@ internal sealed class MainForm : Form
     private PageRecovery? _recovery;
     private readonly List<PopOutForm> _popOuts = [];
 
-    /// <summary>A meeting that prevents screen captures is open (T-592): this window and its pop-outs stay out of them.</summary>
-    private bool _captureProtected;
+    /// <summary>The windows with a meeting that prevents screen captures open (T-592): while there is one, every window stays out of them.</summary>
+    private readonly HashSet<Form> _protecting = [];
 
-    private void SetCaptureProtected(bool on)
+    /// <summary>The empty windows pages draw into (T-984, T-845).</summary>
+    private readonly List<DrawnForm> _drawn = [];
+
+    private void SetCaptureProtected(Form window, bool on)
     {
-        _captureProtected = on;
-        WindowsIntegration.ExcludeFromCapture(Handle, on);
-        foreach (var window in _popOuts.Where(w => !w.IsDisposed))
+        if (!(on ? _protecting.Add(window) : _protecting.Remove(window)))
         {
-            WindowsIntegration.ExcludeFromCapture(window.Handle, on);
+            return;
         }
+
+        foreach (var each in _popOuts.Concat<Form>(_drawn).Append(this).Where(w => !w.IsDisposed))
+        {
+            WindowsIntegration.ExcludeFromCapture(each.Handle, _protecting.Count > 0);
+        }
+    }
+
+    private void OpenDrawn(CoreWebView2NewWindowRequestedEventArgs e)
+    {
+        if (_environment is null)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        _ = DrawnForm.OpenAsync(_environment, e, Icon, TopMost,
+            opened: window =>
+            {
+                _drawn.Add(window);
+                window.FormClosed += (_, _) => _drawn.Remove(window);
+                WindowsIntegration.ExcludeFromCapture(window.Handle, _protecting.Count > 0);
+            },
+            openLink: uri =>
+            {
+                if (DesktopLinks.IsPopOut(uri, _server))
+                {
+                    OpenPopOut(uri);
+                }
+                else
+                {
+                    OpenOutside(uri);
+                }
+            });
     }
 
     /// <summary>
@@ -244,11 +285,17 @@ internal sealed class MainForm : Form
         var window = new PopOutForm(_environment, target, _server, _signIn, Icon, TopMost,
             openPopOut: OpenPopOut,
             openInMain: uri => { ShowWindow(); _web.CoreWebView2?.Navigate(uri.ToString()); },
-            openOutside: OpenOutside);
+            openOutside: OpenOutside,
+            openDrawn: OpenDrawn,
+            protectCapture: SetCaptureProtected);
         _popOuts.Add(window);
-        window.FormClosed += (_, _) => _popOuts.Remove(window);
+        window.FormClosed += (_, _) =>
+        {
+            _popOuts.Remove(window);
+            SetCaptureProtected(window, false);
+        };
         window.Show();
-        WindowsIntegration.ExcludeFromCapture(window.Handle, _captureProtected);
+        WindowsIntegration.ExcludeFromCapture(window.Handle, _protecting.Count > 0);
     }
 
     /// <summary>Web links and mail in the default browser or mail app; nothing else is started.</summary>
@@ -304,12 +351,12 @@ internal sealed class MainForm : Form
         }
     }
 
-    private void OnWebMessage(CoreWebView2WebMessageReceivedEventArgs e)
+    /// <summary>What a page says to the app: only the organisation's own pages speak to it.</summary>
+    internal static BridgeMessage? Read(CoreWebView2WebMessageReceivedEventArgs e, Uri server)
     {
-        // Only the organisation's own pages speak to the host.
-        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var source) || !DesktopLinks.IsInside(source, _server))
+        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var source) || !DesktopLinks.IsInside(source, server))
         {
-            return;
+            return null;
         }
 
         string json;
@@ -322,7 +369,12 @@ internal sealed class MainForm : Form
             json = e.WebMessageAsJson;
         }
 
-        switch (BridgeMessage.Parse(json))
+        return BridgeMessage.Parse(json);
+    }
+
+    private void OnWebMessage(CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        switch (Read(e, _server))
         {
             case { Type: "notify", Title: { } title } message:
                 // Shown when the window is not in front, as the web app shows its own toast otherwise.
@@ -368,7 +420,7 @@ internal sealed class MainForm : Form
             // A meeting that prevents screen captures (T-592; Microsoft Support "Prevent screen captures in Microsoft Teams meetings", read
             // 2026-12-15: "Screenshots show a black rectangle around the meeting window, including popouts"): on while the page is in it.
             case { Type: "captureProtection", On: { } protect }:
-                SetCaptureProtected(protect);
+                SetCaptureProtected(this, protect);
                 break;
             // The web app's language, for the app's own words from the next start (tray menu, messages).
             case { Type: "language", Language: "en" or "vi" } message when message.Language != _settings.Language:

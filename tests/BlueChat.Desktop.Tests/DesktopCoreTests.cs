@@ -53,6 +53,12 @@ public sealed class DesktopCoreTests
         DesktopLinks.IsPopOut(new Uri("https://chat.acme.test/chat?c=abc"), Server).Should().BeFalse();
         DesktopLinks.IsPopOut(new Uri("https://chat.acme.test/chat?c=abc&popout=10"), Server).Should().BeFalse();
         DesktopLinks.IsPopOut(new Uri("https://evil.test/chat?popout=1"), Server).Should().BeFalse();
+        // Shared content and RTT draw into an empty window (T-984); anything with an address is not one.
+        DesktopLinks.IsBlank("").Should().BeTrue();
+        DesktopLinks.IsBlank("about:blank").Should().BeTrue();
+        DesktopLinks.IsBlank("https://chat.acme.test/").Should().BeFalse();
+        DesktopLinks.IsBlank("about:blank#x").Should().BeFalse();
+        DesktopLinks.IsBlank("data:text/html,x").Should().BeFalse();
     }
 
     private static (ECDsa Key, UpdateManifest Manifest) Release(string version = "1.4.0", string platform = "windows-x64")

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import { RTT_IDLE_MS, RttPanel } from "./RttPanel";
 
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("real-time text (T-639)", () => {
   it("sends every keystroke, ends the message when I stop typing or press Enter, and shows others' text as they type", () => {
@@ -53,6 +53,17 @@ describe("RTT window and text style (T-845)", () => {
     act(() => listeners.pagehide?.());
     expect(screen.getByText("Hi there")).toBeTruthy();
     open.mockRestore();
+  });
+
+  it("offers no window of its own in a Windows app that cannot open it (BUG-367)", () => {
+    vi.stubGlobal("chrome", { webview: { postMessage: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() } });
+    const panel = <RttPanel feed={[]} drafts={{}} participants={[]} selfId="me" canType onType={vi.fn()} onClose={vi.fn()} />;
+    const old = render(panel);
+    expect(screen.queryByRole("button", { name: "Open RTT in a new window" })).toBeNull();
+    old.unmount();
+    vi.stubGlobal("bluechatHost", { drawnWindows: true });
+    render(panel);
+    expect(screen.getByRole("button", { name: "Open RTT in a new window" })).toBeTruthy();
   });
 
   it("keeps the chosen text size and colour on this device", () => {

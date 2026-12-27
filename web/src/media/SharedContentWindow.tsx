@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { inDesktopApp } from "../desktop/bridge";
+import { canDrawWindows } from "../desktop/bridge";
 import { openChildWindow, watchChildWindow, type ChildWindow } from "./childWindow";
 import { TrackVideo } from "./TrackVideo";
 import { useScreenZoom } from "./useScreenZoom";
@@ -16,12 +16,9 @@ export interface SharedWindow extends ChildWindow { sharer: string }
 /** Keys of the call that also work while the content's window is in front: mic, camera, hand, hang up, speaker, let people in. */
 const CALL_KEYS = ["KeyM", "KeyO", "KeyK", "KeyH", "KeyU", "KeyY"];
 
-/**
- * Not on a phone or tablet (no second window to put anywhere), nor in the Windows app, whose windows only open the server's own pages
- * (MainForm.cs, PopOutForm.cs: an empty window is refused).
- */
+/** Not on a phone or tablet (no second window to put anywhere), nor in a Windows app from before 1.11.0, which refuses an empty window. */
 export function canOpenSharedWindow(): boolean {
-  return !inDesktopApp() && !window.matchMedia?.("(hover: none) and (pointer: coarse)").matches;
+  return canDrawWindows() && !window.matchMedia?.("(hover: none) and (pointer: coarse)").matches;
 }
 
 /** The content windows open now, one per person sharing. They close with the share, the call and this page. */

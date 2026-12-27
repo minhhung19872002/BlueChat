@@ -47,6 +47,9 @@ public static class DesktopLinks
     public static bool IsInside(Uri target, Uri server) =>
         Uri.Compare(target, server, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
 
+    /// <summary>An empty window, for the page to draw into (T-984): it has no address, or <c>about:blank</c>.</summary>
+    public static bool IsBlank(string? address) => string.IsNullOrEmpty(address) || address == "about:blank";
+
     /// <summary>
     /// A chat popped out on its own (T-351, T-450): the server's page with <c>popout=1</c>, which gets a window of its own instead of
     /// replacing the main window's page.

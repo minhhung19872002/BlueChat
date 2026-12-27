@@ -31,7 +31,7 @@ rồi mới áp lên CSDL dev, 3662 tin nhắn, 314 nhóm và 266 cuộc họp c
 1. Sao lưu CSDL thật (máy chủ chưa có sao lưu tự động hằng đêm).
 2. Triển khai xong thì bấm "Kiểm tra có bị sửa không" ở Quản trị › Nhật ký kiểm toán. Nếu từng có tổ chức bị xoá trước BUG-350, chuỗi báo hỏng từ
    chỗ đó và không tự lành.
-3. App máy tính: `src/BlueChat.Desktop.Core` đã đổi (T-1000), cần phát hành 1.11.0; khoá ký chỉ có trên máy Windows.
+3. App máy tính: `src/BlueChat.Desktop.*` đã đổi (T-1000, T-984, BUG-367, BUG-368), cần phát hành 1.11.0; khoá ký chỉ có trên máy Windows.
 
 ## Chưa kiểm được
 Outlook, Gmail và máy chủ thư thật; camera, micro thật; 49 camera cùng lúc; mạng xấu; Firefox, Safari (Firefox của Playwright không khởi động được trên
@@ -45,7 +45,7 @@ máy này); cài và chia sẻ trên điện thoại thật; trình đọc màn 
 - Hiện lịch Outlook hoặc Google trong BlueChat: chờ Hung quyết.
 
 ## Mã còn trống
-T-1015, BUG-367, D158. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
+T-1015, BUG-369, D158. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
 
 ## Còn hiệu lực từ trước
 - `BlueID.AspNetCore` đang dùng 1.26.0, đã có bản mới hơn, chưa nâng.

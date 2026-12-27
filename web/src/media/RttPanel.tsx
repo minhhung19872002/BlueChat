@@ -2,6 +2,7 @@ import { CloseOutlined, ExportOutlined, SettingOutlined } from "@ant-design/icon
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { canDrawWindows } from "../desktop/bridge";
 import { openChildWindow, watchChildWindow, type ChildWindow } from "./childWindow";
 import { MAX_RTT_TEXT, type CallParticipant, type RttLine } from "./callConnection";
 
@@ -65,7 +66,7 @@ export function RttPanel({ feed, drafts, participants, selfId, canType, onType, 
       {popped
         ? <button type="button" aria-label={t("call.rttBack")} onClick={() => { popped.win.close(); setPopped(null); }}><CloseOutlined aria-hidden="true" /></button>
         : <>
-          <button type="button" aria-label={t("call.rttPopOut")} onClick={() => setPopped(openChildWindow("bc-rtt", t("call.rtt"), "bc-rtt-window", 420, 640))}><ExportOutlined aria-hidden="true" /></button>
+          {canDrawWindows() && <button type="button" aria-label={t("call.rttPopOut")} onClick={() => setPopped(openChildWindow("bc-rtt", t("call.rtt"), "bc-rtt-window", 420, 640))}><ExportOutlined aria-hidden="true" /></button>}
           <button type="button" aria-label={t("call.rttClose")} onClick={onClose}><CloseOutlined aria-hidden="true" /></button>
         </>}
     </header>
