@@ -11,6 +11,11 @@ import type { CallTicket } from "../../api/calls";
 import { enterExternalMeeting, ExternalMeeting } from "./ExternalMeeting";
 import type { CallConnection } from "../../media/callConnection";
 
+/** What is written and not sent, by where it goes: a post by its channel, a reply by its post. Never shown in another channel (BUG-362), and still
+ * there when the panel is opened again, until the page is closed. */
+const written = new Map<string, string>();
+export const forgetWritten = () => written.clear();
+
 /**
  * Shared channels of other organisations the person is in (T-073, docs/00 D92). The channel lives with its host: the person reads and
  * writes posts and replies there as themselves. The host's activity comes as "channel.external.activity" in the person's own organisation;
@@ -43,9 +48,22 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime, invites }
   }), [hostId, channelId, queryClient]);
   const members = useQuery({ queryKey: [...key, "members"], queryFn: () => externalChannelsApi.members(open!), enabled: open !== null });
   const nameOf = (id: string) => members.data?.find((m) => m.userId === id)?.displayName ?? t("teams.externalSomeone");
-  const [text, setText] = useState("");
-  const [replies, setReplies] = useState<Record<string, string>>({});
+  const [texts, setTexts] = useState<Record<string, string>>(() => Object.fromEntries(written));
+  const write = (place: string, change: (typed: string) => string) => {
+    written.set(place, change(written.get(place) ?? ""));
+    setTexts(Object.fromEntries(written));
+  };
   const [files, setFiles] = useState<Record<string, File | undefined>>({});
+  /** Sends what is written there. The box is free at once: what is typed meanwhile stays, and what could not be sent comes back (BUG-175). */
+  const sendFrom = (place: string, send: (value: string, fileIds: string[]) => Promise<unknown>) => {
+    const value = (written.get(place) ?? "").trim();
+    const file = files[place];
+    if (!value && !file) return;
+    write(place, () => "");
+    void run(withFile(file).then((ids) => send(value, ids))
+      .then(() => setFiles((all) => all[place] === file ? { ...all, [place]: undefined } : all),
+        (failure: unknown) => { write(place, (typed) => backInBox(value, typed)); throw failure; }));
+  };
   const [meeting, setMeeting] = useState<{ connection: CallConnection; ticket: CallTicket } | null>(null);
   const join = (c: ExternalChannel, postId: string) => void run(externalChannelsApi.joinMeeting(c, postId)
     .then((joined) => externalChannelsApi.ticket(c, joined.call.id)).then((ticket) => setMeeting({ connection: enterExternalMeeting(c, ticket), ticket })));
@@ -61,7 +79,7 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime, invites }
     <header><h2>{t("teams.externalTitle")}</h2><button type="button" onClick={onClose}>{t("people.close")}</button></header>
     {invites}
     <ul className="bc-external-channels">{channels.map((c) => <li key={`${c.hostId}:${c.channelId}`}>
-      <button type="button" data-unread={isNew(c) || undefined} aria-pressed={open?.channelId === c.channelId} onClick={() => setOpen(c)}>
+      <button type="button" data-unread={isNew(c) || undefined} aria-pressed={open?.channelId === c.channelId} onClick={() => { if (open?.channelId !== c.channelId) setFiles({}); setOpen(c); }}>
         # {c.channelName} <small>{c.teamName} · {t("teams.externalHost", { name: c.hostName })}</small>
         {unreadIn(c) > 0 && <span className="bc-team-badge" aria-label={t("teams.externalUnread", { count: unreadIn(c) })}>{unreadIn(c)}</span>}
         {isNew(c) && unreadIn(c) === 0 && <span className="bc-channel-unread" role="img" aria-label={t("teams.unreadMark")} />}</button>
@@ -77,34 +95,22 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime, invites }
         <ul>{p.replies.map((r) => <li key={r.id}><strong>{nameOf(r.senderId)}</strong> <ExternalMessage channel={open} postId={p.postId} message={r} run={run} /></li>)}</ul>
         <form onSubmit={(e) => {
           e.preventDefault();
-          const value = (replies[p.postId] ?? "").trim();
-          const file = files[p.postId];
-          if (!value && !file) return;
-          // Free at once: what is typed meanwhile stays, and what could not be sent comes back (BUG-175).
-          setReplies((all) => ({ ...all, [p.postId]: "" }));
-          void run(withFile(file).then((ids) => externalChannelsApi.reply(open, p.postId, value, ids))
-            .then(() => setFiles((all) => all[p.postId] === file ? { ...all, [p.postId]: undefined } : all),
-              (failure: unknown) => { setReplies((all) => ({ ...all, [p.postId]: backInBox(value, all[p.postId] ?? "") })); throw failure; }));
+          sendFrom(p.postId, (value, ids) => externalChannelsApi.reply(open, p.postId, value, ids));
         }}>
-          <input aria-label={t("teams.externalReply")} placeholder={t("teams.externalReply")} value={replies[p.postId] ?? ""}
-            onChange={(e) => setReplies((all) => ({ ...all, [p.postId]: e.target.value }))} />
+          <input aria-label={t("teams.externalReply")} placeholder={t("teams.externalReply")} value={texts[p.postId] ?? ""}
+            onChange={(e) => write(p.postId, () => e.target.value)} />
           <input type="file" aria-label={t("teams.externalAttach")} onChange={(e) => { const f = e.target.files?.[0]; setFiles((all) => ({ ...all, [p.postId]: f })); }} />
           <button type="submit">{t("teams.externalSend")}</button>
         </form>
       </li>)}</ol>
-      <form onSubmit={(e) => {
+      {/* A new form for each channel: a file chosen for one is not another's, nor kept. */}
+      <form key={open.channelId} onSubmit={(e) => {
         e.preventDefault();
-        const file = files[""];
-        const value = text.trim();
-        if (!value && !file) return;
-        setText("");
-        void run(withFile(file).then((ids) => externalChannelsApi.post(open, value, ids))
-          .then(() => setFiles((all) => all[""] === file ? { ...all, "": undefined } : all),
-            (failure: unknown) => { setText((typed) => backInBox(value, typed)); throw failure; }));
+        sendFrom(open.channelId, (value, ids) => externalChannelsApi.post(open, value, ids));
       }}>
-        <textarea aria-label={t("teams.externalNewPost")} placeholder={t("teams.externalNewPost")} value={text} onChange={(e) => setText(e.target.value)} />
-        <input type="file" aria-label={t("teams.externalAttach")} onChange={(e) => { const f = e.target.files?.[0]; setFiles((all) => ({ ...all, "": f })); }} />
-        <button type="submit" disabled={!text.trim() && !files[""]}>{t("teams.externalPost")}</button>
+        <textarea aria-label={t("teams.externalNewPost")} placeholder={t("teams.externalNewPost")} value={texts[open.channelId] ?? ""} onChange={(e) => write(open.channelId, () => e.target.value)} />
+        <input type="file" aria-label={t("teams.externalAttach")} onChange={(e) => { const f = e.target.files?.[0]; setFiles((all) => ({ ...all, [open.channelId]: f })); }} />
+        <button type="submit" disabled={!texts[open.channelId]?.trim() && !files[open.channelId]}>{t("teams.externalPost")}</button>
       </form>
     </div>}
   </section>;

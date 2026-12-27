@@ -14,9 +14,9 @@ vi.mock("./ExternalMeeting", () => ({
   ExternalMeeting: ({ onLeave }: { onLeave: () => void }) => <button type="button" onClick={onLeave}>in the room</button>,
 }));
 vi.mock("../../realtime/gateway", () => ({ onEvent: (h: typeof handler) => { handler = h; return () => { handler = null; }; } }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); external.unread.mockImplementation(async () => []); });
+afterEach(() => { cleanup(); forgetWritten(); vi.clearAllMocks(); external.unread.mockImplementation(async () => []); });
 
-const { ExternalChannelsPanel } = await import("./ExternalChannelsPanel");
+const { ExternalChannelsPanel, forgetWritten } = await import("./ExternalChannelsPanel");
 const joint = { hostId: "h1", hostName: "North", teamId: "t1", teamName: "Partners", channelId: "c1", channelName: "Joint work", meId: "u-ben" };
 const message = (id: string, senderId: string, bodyText: string) => ({ id, senderId, bodyText, sentAt: "2026-12-07T08:00:00Z", reactions: [], isDeleted: false,
   editedAt: null });
@@ -92,6 +92,36 @@ describe("channels of other organisations (D92)", () => {
     rerender(view([{ ...joint, unread: true }, { ...other, unread: false }]));
     expect(screen.getByLabelText("Unread posts")).toBeTruthy();
     expect(external.markRead).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps what is written for one organisation's channel out of another's, also when it cannot be sent (BUG-362)", async () => {
+    const other = { ...joint, hostId: "h2", hostName: "East", channelId: "c2", channelName: "Second" };
+    external.members.mockResolvedValue([]);
+    external.posts.mockResolvedValue([]);
+    let fail: (error: Error) => void = () => undefined;
+    external.post.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const show = () => render(<QueryClientProvider client={new QueryClient()}><ExternalChannelsPanel channels={[joint, other]} formatTime={() => "now"} onClose={() => undefined} /></QueryClientProvider>);
+    const box = () => screen.getByLabelText<HTMLTextAreaElement>("Start a post");
+    show();
+    fireEvent.click(screen.getByRole("button", { name: /Joint work/ }));
+    fireEvent.change(box(), { target: { value: "Only for North" } });
+    fireEvent.change(screen.getByLabelText("Attach a file"), { target: { files: [new File(["x"], "north.txt")] } });
+    fireEvent.click(screen.getByRole("button", { name: /Second/ }));
+    expect(box().value).toBe("");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Post" }).disabled).toBe(true);
+    // Back there, the text is; sent from there and refused after moving on, it comes back there.
+    fireEvent.click(screen.getByRole("button", { name: /Joint work/ }));
+    expect(box().value).toBe("Only for North");
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    await waitFor(() => expect(external.post).toHaveBeenCalledWith(joint, "Only for North", []));
+    fireEvent.click(screen.getByRole("button", { name: /Second/ }));
+    fail(new Error("offline"));
+    await screen.findByRole("alert");
+    expect(box().value).toBe("");
+    cleanup();
+    show();
+    fireEvent.click(screen.getByRole("button", { name: /Joint work/ }));
+    expect(box().value).toBe("Only for North");
   });
 
   it("attaches a file to a reply through the host and opens the channel's files (T-073)", async () => {
