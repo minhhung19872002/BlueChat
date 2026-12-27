@@ -15,13 +15,15 @@ const reply = vi.fn();
 const options = vi.fn();
 const questionsCsv = vi.fn();
 const reactToQuestion = vi.fn();
+const archiveQuestions = vi.fn();
 vi.mock("../api/meetings", async (original) => ({
   ...(await original<typeof import("../api/meetings")>()),
   meetingsApi: {
     questions: (id: string) => questions(id), ask: (id: string, text: string, anonymous?: boolean) => anonymous ? ask(id, text, true) : ask(id, text),
     options: (id: string) => options(id), vote: (id: string, on: boolean) => vote(id, on),
     moderateQuestion: (id: string, action: string) => moderateQuestion(id, action),
-    reply: (id: string, text: string, asOrganizer: boolean) => reply(id, text, asOrganizer),
+    reply: (id: string, text: string, asOrganizer: boolean, anonymous?: boolean) => anonymous ? reply(id, text, asOrganizer, true) : reply(id, text, asOrganizer),
+    archiveQuestions: (id: string) => archiveQuestions(id),
     questionsCsv: (id: string) => questionsCsv(id),
     reactToQuestion: (id: string, emoji: string, on: boolean) => reactToQuestion(id, emoji, on),
   },
@@ -191,6 +193,87 @@ describe("meeting Q&A", () => {
     cleanup();
     render(<QaPanel meetingId="m1" organizer onClose={() => undefined} />);
     expect(await screen.findByRole("button", { name: "Add a reaction" })).toBeTruthy();
+    options.mockResolvedValue({});
+  });
+
+  it("answers a question under review privately, and the person who asked answers back (T-1021)", async () => {
+    const privately = { id: "r1", authorId: "", authorName: "", asOrganizer: true, text: "Which day?", repliedAt: "2026-12-28T08:00:00Z", private: true };
+    questions.mockResolvedValue([q("q1", "Which room?", { state: 0 }), q("q22", "Layoffs?", { state: 0, anonymous: true })]);
+    reply.mockResolvedValue(q("q1", "Which room?", { state: 0, replies: [privately] }));
+    render(<QaPanel meetingId="m1" organizer onClose={() => undefined} />);
+    // Not to an anonymous question.
+    expect(await screen.findAllByRole("button", { name: "Reply privately" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Reply privately" }));
+    expect(screen.getByText(/Private replies are deleted if you publish the question/)).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Reply to: Which room?" }), { target: { value: "Which day?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText(/Organiser · Private/)).toBeTruthy();
+    expect(reply).toHaveBeenCalledWith("q1", "Which day?", false);
+    cleanup();
+
+    // The person who asked: nothing to answer until someone wrote to them.
+    questions.mockResolvedValue([q("q1", "Which room?", { state: 0, mine: true, replies: [privately] }), q("q22", "And when?", { state: 0, mine: true })]);
+    render(<QaPanel meetingId="m1" organizer={false} onClose={() => undefined} />);
+    expect(await screen.findAllByRole("button", { name: "Reply privately" })).toHaveLength(1);
+  });
+
+  it("archives questions, brings them back, and publishes a dismissed one later (T-1021)", async () => {
+    questions.mockResolvedValue([q("q1", "First?"), q("q22", "Second?"), q("q333", "Rude?", { state: 2 })]);
+    moderateQuestion.mockImplementation((id: string, action: string) => Promise.resolve(
+      action === "Publish" ? q(id, "Rude?") : q(id, "First?", { archived: action === "Archive" })));
+    archiveQuestions.mockResolvedValue([q("q22", "Second?", { archived: true })]);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<QaPanel meetingId="m1" organizer onClose={() => undefined} />);
+    const first = (await screen.findByText("First?")).closest("li") as HTMLElement;
+    fireEvent.click(within(first).getByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(screen.queryByText("First?")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Archive all" }));
+    expect(await screen.findByText("No questions yet.")).toBeTruthy();
+    expect(confirm).toHaveBeenCalledOnce();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Show" }), { target: { value: "archived" } });
+    expect(screen.getByText("Second?")).toBeTruthy();
+    const archived = screen.getByText("First?").closest("li") as HTMLElement;
+    expect(within(archived).queryByRole("button", { name: /Vote/ })).toBeNull();
+    fireEvent.click(within(archived).getByRole("button", { name: "Move back to questions" }));
+    await waitFor(() => expect(screen.queryByText("First?")).toBeNull());
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Show" }), { target: { value: "dismissed" } });
+    fireEvent.click(within(screen.getByText("Rude?").closest("li") as HTMLElement).getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("No dismissed questions.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Show" }), { target: { value: "feed" } });
+    expect(screen.getByText("First?")).toBeTruthy();
+    expect(screen.getByText("Rude?")).toBeTruthy();
+    confirm.mockRestore();
+  });
+
+  it("sorts by votes and replies anonymously where that is allowed (T-1021)", async () => {
+    options.mockResolvedValue({ qaAnonymousComments: true });
+    questions.mockResolvedValue([q("q1", "Open?", { votes: 1 }), q("q22", "Done?", { votes: 5, answered: true })]);
+    reply.mockResolvedValue(q("q1", "Open?", { replies: [{ id: "r1", authorId: "", authorName: "", asOrganizer: false, text: "Badly", repliedAt: "", anonymous: true, mine: true }] }));
+    render(<QaPanel meetingId="m1" organizer={false} onClose={() => undefined} />);
+    const order = () => screen.getAllByText(/\?$/).map((p) => p.textContent);
+    await screen.findByText("Open?");
+    expect(order()).toEqual(["Open?", "Done?"]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), { target: { value: "votes" } });
+    expect(order()).toEqual(["Done?", "Open?"]);
+    expect(screen.queryByRole("combobox", { name: "Show" })).toBeNull();
+    fireEvent.click(within(screen.getByText("Open?").closest("li") as HTMLElement).getByRole("button", { name: "Reply" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Reply anonymously" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Reply to: Open?" }), { target: { value: "Badly" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Anonymous (you)")).toBeTruthy();
+    expect(reply).toHaveBeenCalledWith("q1", "Badly", false, true);
+    options.mockResolvedValue({});
+  });
+
+  it("offers answering as organiser only to those running the meeting, not to a presenter who manages the Q&A (BUG-373)", async () => {
+    options.mockResolvedValue({ qaPresentersManage: true });
+    questions.mockResolvedValue([q("q1", "Open?")]);
+    render(<QaPanel meetingId="m1" organizer={false} presenter onClose={() => undefined} />);
+    expect(await screen.findByRole("button", { name: "Archive" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(screen.queryByRole("checkbox", { name: "Reply as organiser" })).toBeNull();
     options.mockResolvedValue({});
   });
 });

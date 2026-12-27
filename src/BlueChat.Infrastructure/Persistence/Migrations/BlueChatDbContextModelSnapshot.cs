@@ -5569,6 +5569,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("answered");
 
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
                     b.Property<Guid>("AuthorId")
                         .HasColumnType("uuid")
                         .HasColumnName("author_id");
@@ -5689,6 +5693,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("Anonymous")
+                        .HasColumnType("boolean")
+                        .HasColumnName("anonymous");
+
                     b.Property<bool>("AsOrganizer")
                         .HasColumnType("boolean")
                         .HasColumnName("as_organizer");
@@ -5708,6 +5716,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
+
+                    b.Property<bool>("Private")
+                        .HasColumnType("boolean")
+                        .HasColumnName("private");
 
                     b.Property<Guid>("QuestionId")
                         .HasColumnType("uuid")

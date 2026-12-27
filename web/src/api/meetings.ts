@@ -180,6 +180,8 @@ export interface MeetingOptions {
   qaPresentersManage?: boolean;
   /** People may ask anonymously (T-172, "Anonymous posts"). */
   qaAnonymousPosts?: boolean;
+  /** People may reply anonymously (T-1021, "Anonymous comments"). */
+  qaAnonymousComments?: boolean;
   /** The organiser turned the Q&A off: only those who manage it still use it; nothing is deleted (T-172). */
   qaOff?: boolean;
   /** Only those who manage the Q&A reply (T-656). */
@@ -223,10 +225,14 @@ export interface MeetingQuestion {
   mine?: boolean;
   /** Emojis on it (T-873), in the order first used. */
   reactions?: { emoji: string; count: number; mine: boolean }[];
+  /** Out of the feed, in the archived one (T-1021): only those who manage the Q&A get these. */
+  archived?: boolean;
 }
 
-/** A written answer; "as Organizer" (or a hidden name) carries no person. */
-export interface MeetingQuestionReply { id: string; authorId: string; authorName: string; asOrganizer: boolean; text: string; repliedAt: string }
+/** A written answer; "as Organizer" (or a hidden name) carries no person. `private`: written while the question waited for review (T-1021). */
+export interface MeetingQuestionReply {
+  id: string; authorId: string; authorName: string; asOrganizer: boolean; text: string; repliedAt: string; private?: boolean; anonymous?: boolean; mine?: boolean;
+}
 
 /** How to share a meeting (T-1000): the link carries its secret for those who may share it; the passcode is its organisers'. */
 export interface MeetingJoinInfo { joinCode: string; link: string; passcode: string | null; canRenew: boolean }
@@ -318,12 +324,14 @@ export const meetingsApi = {
   get: (id: string) => request<Meeting>("GET", `/api/v1/meetings/${id}`),
   questions: (id: string) => request<MeetingQuestion[]>("GET", `/api/v1/meetings/${id}/questions`),
   ask: (id: string, text: string, anonymous = false) => request<MeetingQuestion>("POST", `/api/v1/meetings/${id}/questions`, { text, anonymous }),
-  reply: (questionId: string, text: string, asOrganizer: boolean) =>
-    request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/replies`, { text, asOrganizer }),
+  reply: (questionId: string, text: string, asOrganizer: boolean, anonymous = false) =>
+    request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/replies`, { text, asOrganizer, anonymous }),
+  /** Every question in the feed goes to the archive (T-1021). */
+  archiveQuestions: (id: string) => request<MeetingQuestion[]>("POST", `/api/v1/meetings/${id}/questions/archive`),
   vote: (questionId: string, on: boolean) => request<MeetingQuestion>("PUT", `/api/v1/meetings/questions/${questionId}/vote`, { on }),
   reactToQuestion: (questionId: string, emoji: string, on: boolean) =>
     request<MeetingQuestion>("PUT", `/api/v1/meetings/questions/${questionId}/reaction`, { emoji, on }),
-  moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen") =>
+  moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen" | "Archive" | "Unarchive") =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),
   /** `rooms`: how many of the latest times it met to list (T-880, "Load more meetings"). */
   recap: (id: string, rooms?: number) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap${rooms ? `?rooms=${rooms}` : ""}`),
@@ -375,6 +383,11 @@ export const meetingsApi = {
   chooseBreakout: (id: string, roomId: string | null) => request<BreakoutState>("PUT", `/api/v1/meetings/${id}/breakouts/mine`, { roomId }),
   assignBreakout: (id: string, userId: string, roomId: string | null) =>
     request<BreakoutState>("PUT", `/api/v1/meetings/${id}/breakouts/assignments`, { userId, roomId }),
+  /** At random: everyone, or only those in no room yet (T-1022). */
+  shuffleBreakouts: (id: string, unassignedOnly: boolean) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/shuffle`, { unassignedOnly }),
+  /** Rooms and who goes where from a CSV file's text (T-1022). */
+  importBreakouts: (id: string, csv: string) =>
+    request<{ state: BreakoutState; placed: number; notInMeeting: string[] }>("POST", `/api/v1/meetings/${id}/breakouts/import`, { csv }),
   openBreakouts: (id: string, minutes: number | null) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/open`, { minutes }),
   closeBreakouts: (id: string) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/close`),
   setBreakoutManagers: (id: string, userIds: string[]) => request<BreakoutState>("PUT", `/api/v1/meetings/${id}/breakouts/managers`, { userIds }),

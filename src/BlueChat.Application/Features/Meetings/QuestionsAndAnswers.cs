@@ -13,20 +13,25 @@ namespace BlueChat.Application.Features.Meetings;
 /// <summary>A question in a meeting's Q&amp;A (T-172) as one of its people sees it.</summary>
 public sealed record MeetingQuestionDto(Guid Id, Guid AuthorId, string AuthorName, string Text, QuestionState State, bool Answered, int Votes,
     bool VotedByMe, DateTimeOffset AskedAt, IReadOnlyList<MeetingQuestionReplyDto>? Replies = null, bool Anonymous = false, bool Mine = false,
-    IReadOnlyList<QuestionReactionDto>? Reactions = null);
+    IReadOnlyList<QuestionReactionDto>? Reactions = null, bool Archived = false);
 
 /// <summary>An emoji on a question (T-873): how many people chose it and whether I did; who reacted is not shown.</summary>
 public sealed record QuestionReactionDto(string Emoji, int Count, bool Mine);
 
 /// <summary>A written answer under a question; "as Organizer" shows no person (AuthorId empty), like a hidden name.</summary>
-public sealed record MeetingQuestionReplyDto(Guid Id, Guid AuthorId, string AuthorName, bool AsOrganizer, string Text, DateTimeOffset RepliedAt);
+public sealed record MeetingQuestionReplyDto(Guid Id, Guid AuthorId, string AuthorName, bool AsOrganizer, string Text, DateTimeOffset RepliedAt,
+    bool Private = false, bool Anonymous = false, bool Mine = false);
 
 /// <summary>
 /// Answer a published question in writing (T-172). Microsoft Learn "Manage Q&amp;A for Teams meetings"
 /// (learn.microsoft.com/microsoftteams/manage-qna-for-teams, updated 2026-07-09, read 2026-12-06): moderators "can respond or
 /// post either as themselves or as Organizer". Anyone who sees the question may reply; only those running the meeting as Organizer.
+/// A question under review is answered privately (T-1021; Microsoft Support "Q&amp;A in Microsoft Teams", read 2026-12-28): "Private replies
+/// are only visible to moderators and the attendee who asked the question", who may "respond to private replies"; they "will be deleted if
+/// the question is published", "aren't available for anonymous posts", and "Moderators can't privately reply to dismissed questions".
+/// <c>Anonymous</c>: "Anonymous comments" on the same page; "a posted question or comment isn't associated with the attendee".
 /// </summary>
-public sealed record ReplyMeetingQuestion(Guid QuestionId, string Text, bool AsOrganizer) : IRequest<MeetingQuestionDto>;
+public sealed record ReplyMeetingQuestion(Guid QuestionId, string Text, bool AsOrganizer, bool Anonymous = false) : IRequest<MeetingQuestionDto>;
 
 public sealed class ReplyMeetingQuestionValidator : AbstractValidator<ReplyMeetingQuestion>
 {
@@ -51,7 +56,17 @@ public enum QuestionAction
     Dismiss,
     Answered,
     Reopen,
+
+    /// <summary>Out of the feed, into the archived one (T-1021), and back.</summary>
+    Archive,
+    Unarchive,
 }
+
+/// <summary>
+/// Every question in the feed goes to the archive (T-1021; Microsoft Support "Q&amp;A in Microsoft Teams", read 2026-12-28: "Archive questions
+/// in recurring meetings or events with Q&amp;A to keep the main feed relevant and up to date", "Archive all"). Questions under review stay.
+/// </summary>
+public sealed record ArchiveMeetingQuestions(Guid MeetingId) : IRequest<IReadOnlyList<MeetingQuestionDto>>;
 
 /// <summary>The organiser moderates (T-172): publish a question waiting for review, dismiss one, mark it answered or not.</summary>
 public sealed record ModerateMeetingQuestion(Guid QuestionId, QuestionAction Action) : IRequest<MeetingQuestionDto>;
@@ -125,7 +140,27 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
             throw AppException.NotFound("question_not_found");
         }
 
+        // Archived: out of everyone's feed but that of those who manage the Q&A (T-1021).
+        if (question.ArchivedAt is not null && !await ManagesAsync(meeting, currentUser.UserId, ct))
+        {
+            throw AppException.NotFound("question_not_found");
+        }
+
         return (question, meeting);
+    }
+
+    /// <summary>Votes, reactions and public replies are for questions in the feed.</summary>
+    public static void RequireInFeed(MeetingQuestion question)
+    {
+        if (question.State != QuestionState.Published)
+        {
+            throw AppException.Conflict("question_not_published");
+        }
+
+        if (question.ArchivedAt is not null)
+        {
+            throw AppException.Conflict("question_archived");
+        }
     }
 
     public async Task<IReadOnlyList<MeetingQuestionDto>> DtosAsync(Meeting meeting, IReadOnlyList<MeetingQuestion> questions, CancellationToken ct)
@@ -142,13 +177,17 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
         var names = await db.Users.AsNoTracking().Where(u => authors.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         // The meeting option "hide attendee names" also hides who asked, except from the organiser and the author.
         var hide = MeetingOptionsDto.Read(meeting.Options).HideAttendeeNames && !Organizers.Includes(meeting, currentUser.UserId);
+        var manages = await ManagesAsync(meeting, currentUser.UserId, ct);
+        // Private replies (T-1021): never under a published question, also when one was being written as it was published.
+        bool Seen(MeetingQuestion q, MeetingQuestionReply r) => r.QuestionId == q.Id
+            && (!r.Private || (q.State != QuestionState.Published && (manages || q.AuthorId == currentUser.UserId)));
         // Hidden means by id too: an id could be looked up in the directory (BUG-079).
         // A reply by someone running the meeting stays named (they are known to everyone), unless sent "as Organizer".
         MeetingQuestionReplyDto Reply(MeetingQuestionReply r)
         {
-            var hidden = r.AsOrganizer || (hide && r.AuthorId != currentUser.UserId && !Organizers.Includes(meeting, r.AuthorId));
+            var hidden = r.AsOrganizer || r.Anonymous || (hide && r.AuthorId != currentUser.UserId && !Organizers.Includes(meeting, r.AuthorId));
             return new MeetingQuestionReplyDto(r.Id, hidden ? Guid.Empty : r.AuthorId, hidden ? "" : names.GetValueOrDefault(r.AuthorId, ""), r.AsOrganizer,
-                r.Text, r.CreatedAt);
+                r.Text, r.CreatedAt, r.Private, r.Anonymous, r.AuthorId == currentUser.UserId);
         }
 
         // An anonymous question shows nobody, to everyone, organisers included; its author is told only that it is theirs.
@@ -156,8 +195,8 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
         return questions.Select(q => new MeetingQuestionDto(q.Id, Hidden(q) ? Guid.Empty : q.AuthorId,
             Hidden(q) ? "" : names.GetValueOrDefault(q.AuthorId, ""), q.Text, q.State, q.Answered,
             votes.Count(v => v.QuestionId == q.Id), votes.Any(v => v.QuestionId == q.Id && v.UserId == currentUser.UserId), q.CreatedAt,
-            replies.Where(r => r.QuestionId == q.Id).Take(MaxReplies).Select(Reply).ToList(), q.Anonymous, q.AuthorId == currentUser.UserId,
-            Reactions(q.Id))).ToList();
+            replies.Where(r => Seen(q, r)).Take(MaxReplies).Select(Reply).ToList(), q.Anonymous, q.AuthorId == currentUser.UserId,
+            Reactions(q.Id), q.ArchivedAt is not null)).ToList();
     }
 
     public async Task<MeetingQuestionDto> DtoAsync(Meeting meeting, MeetingQuestion question, CancellationToken ct) =>
@@ -178,7 +217,8 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
 /// <summary>
 /// The meeting's questions and answers as a CSV file (T-172). Microsoft Learn "Manage Q&amp;A for Teams meetings" (updated 2026-07-09,
 /// read 2026-12-07): organizers and co-organizers can "export the event's questions and answers to a CSV file". Every question,
-/// pending and dismissed ones included; an anonymous question names nobody, as everywhere else.
+/// pending, dismissed and archived ones included; an anonymous question names nobody, as everywhere else. "The report download includes
+/// private replies" (Microsoft Support "Q&amp;A in Microsoft Teams", read 2026-12-28), in a column of their own (T-1021).
 /// </summary>
 public sealed record ExportMeetingQuestions(Guid MeetingId) : IRequest<string>;
 
@@ -195,13 +235,16 @@ public sealed class ExportMeetingQuestionsHandler(BlueChatDbContext db, ICurrent
 
         var list = await db.MeetingQuestions.AsNoTracking().Where(q => q.MeetingId == meeting.Id).OrderBy(q => q.CreatedAt).ThenBy(q => q.Id).ToListAsync(ct);
         var csv = new System.Text.StringBuilder("﻿");
-        csv.Append("Question,Asked by,Asked at,State,Answered,Votes,Replies\r\n");
+        csv.Append("Question,Asked by,Asked at,State,Answered,Votes,Replies,Private replies,Archived\r\n");
+        static string Written(IEnumerable<MeetingQuestionReplyDto> replies) =>
+            string.Join(" | ", replies.Select(r => (r.AsOrganizer ? "Organizer" : r.Anonymous ? "Anonymous" : r.AuthorName) + ": " + r.Text));
         foreach (var q in await questions.DtosAsync(meeting, list, ct))
         {
-            var replies = string.Join(" | ", (q.Replies ?? []).Select(r => (r.AsOrganizer ? "Organizer" : r.AuthorName) + ": " + r.Text));
+            var replies = (q.Replies ?? []).ToLookup(r => r.Private);
             csv.Append(Calls.CsvCells.Text(q.Text)).Append(',').Append(Calls.CsvCells.Text(q.Anonymous ? "Anonymous" : q.AuthorName)).Append(',')
                 .Append(Calls.CsvCells.Time(q.AskedAt)).Append(',').Append(q.State).Append(',').Append(q.Answered ? "Yes" : "No").Append(',')
-                .Append(q.Votes.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append(Calls.CsvCells.Text(replies)).Append("\r\n");
+                .Append(q.Votes.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append(Calls.CsvCells.Text(Written(replies[false])))
+                .Append(',').Append(Calls.CsvCells.Text(Written(replies[true]))).Append(',').Append(q.Archived ? "Yes" : "No").Append("\r\n");
         }
 
         return csv.ToString();
@@ -218,7 +261,7 @@ public sealed class GetMeetingQuestionsHandler(BlueChatDbContext db, ICurrentUse
         var me = currentUser.UserId;
         var organizer = await questions.ManagesAsync(meeting, me, ct);
         var list = await db.MeetingQuestions.AsNoTracking().Where(q => q.MeetingId == meeting.Id
-                && (organizer || q.State == QuestionState.Published || q.AuthorId == me))
+                && (organizer || (q.ArchivedAt == null && (q.State == QuestionState.Published || q.AuthorId == me))))
             // The newest 500, oldest first (a flood of old questions cannot hide new ones; BUG-086).
             .OrderByDescending(q => q.CreatedAt).Take(500).OrderBy(q => q.CreatedAt).ToListAsync(ct);
         return await questions.DtosAsync(meeting, list, ct);
@@ -276,11 +319,7 @@ public sealed class VoteMeetingQuestionHandler(BlueChatDbContext db, ICurrentUse
     public async Task<MeetingQuestionDto> Handle(VoteMeetingQuestion request, CancellationToken ct)
     {
         var (question, meeting) = await questions.RequireAsync(request.QuestionId, ct);
-        if (question.State != QuestionState.Published)
-        {
-            throw AppException.Conflict("question_not_published");
-        }
-
+        MeetingQuestions.RequireInFeed(question);
         // Votes and reactions left to those who manage the Q&A (T-874).
         if (MeetingOptionsDto.Read(meeting.Options).QaVotesOff && !await questions.ManagesAsync(meeting, currentUser.UserId, ct))
         {
@@ -311,7 +350,33 @@ public sealed class VoteMeetingQuestionHandler(BlueChatDbContext db, ICurrentUse
     }
 }
 
-public sealed class ModerateMeetingQuestionHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingQuestions questions)
+public sealed class ArchiveMeetingQuestionsHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, MeetingQuestions questions,
+    TimeProvider clock) : IRequestHandler<ArchiveMeetingQuestions, IReadOnlyList<MeetingQuestionDto>>
+{
+    public async Task<IReadOnlyList<MeetingQuestionDto>> Handle(ArchiveMeetingQuestions request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        await questions.RequireOnAsync(meeting, ct);
+        if (!await questions.ManagesAsync(meeting, currentUser.UserId, ct))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        var feed = await db.MeetingQuestions.Where(q => q.MeetingId == meeting.Id && q.State == QuestionState.Published && q.ArchivedAt == null)
+            .OrderBy(q => q.CreatedAt).ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        foreach (var question in feed)
+        {
+            question.ArchivedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await questions.PublishAsync(meeting, ct);
+        return await questions.DtosAsync(meeting, feed, ct);
+    }
+}
+
+public sealed class ModerateMeetingQuestionHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingQuestions questions, TimeProvider clock)
     : IRequestHandler<ModerateMeetingQuestion, MeetingQuestionDto>
 {
     public async Task<MeetingQuestionDto> Handle(ModerateMeetingQuestion request, CancellationToken ct)
@@ -322,10 +387,29 @@ public sealed class ModerateMeetingQuestionHandler(BlueChatDbContext db, ICurren
             throw AppException.Forbidden("meeting_organizer_only");
         }
 
+        // An archived question comes back to the feed before anything else is done with it.
+        if (question.ArchivedAt is not null && request.Action != QuestionAction.Unarchive)
+        {
+            throw AppException.Conflict("question_archived");
+        }
+
         switch (request.Action)
         {
             case QuestionAction.Publish:
                 question.State = QuestionState.Published;
+                // "Private replies will be deleted if the question is published." (rows are never hard-deleted)
+                foreach (var reply in await db.MeetingQuestionReplies.Where(r => r.QuestionId == question.Id && r.Private).ToListAsync(ct))
+                {
+                    reply.DeletedAt = clock.GetUtcNow();
+                }
+
+                break;
+            case QuestionAction.Archive:
+                MeetingQuestions.RequireInFeed(question);
+                question.ArchivedAt = clock.GetUtcNow();
+                break;
+            case QuestionAction.Unarchive:
+                question.ArchivedAt = null;
                 break;
             case QuestionAction.Dismiss:
                 question.State = QuestionState.Dismissed;
@@ -350,9 +434,25 @@ public sealed class ReplyMeetingQuestionHandler(BlueChatDbContext db, ICurrentUs
     public async Task<MeetingQuestionDto> Handle(ReplyMeetingQuestion request, CancellationToken ct)
     {
         var (question, meeting) = await questions.RequireAsync(request.QuestionId, ct);
-        if (question.State != QuestionState.Published)
+        var manages = await questions.ManagesAsync(meeting, currentUser.UserId, ct);
+        var isPrivate = question.State == QuestionState.Pending;
+        if (!isPrivate)
         {
+            MeetingQuestions.RequireInFeed(question);
+        }
+        else if (question.Anonymous)
+        {
+            throw AppException.Conflict("question_private_anonymous");
+        }
+        else if (!manages && !await db.MeetingQuestionReplies.AnyAsync(r => r.QuestionId == question.Id && r.Private && r.AuthorId != currentUser.UserId, ct))
+        {
+            // The person who asked answers a private reply; they do not start one.
             throw AppException.Conflict("question_not_published");
+        }
+
+        if (request.Anonymous && (isPrivate || request.AsOrganizer || !MeetingOptionsDto.Read(meeting.Options).QaAnonymousComments))
+        {
+            throw AppException.BadRequest("qa_anonymous_comments_off");
         }
 
         if (request.AsOrganizer && !Organizers.Includes(meeting, currentUser.UserId))
@@ -361,7 +461,7 @@ public sealed class ReplyMeetingQuestionHandler(BlueChatDbContext db, ICurrentUs
         }
 
         // Replies off (T-656): those who manage the Q&A still answer.
-        if (MeetingOptionsDto.Read(meeting.Options).QaRepliesOff && !await questions.ManagesAsync(meeting, currentUser.UserId, ct))
+        if (!isPrivate && !manages && MeetingOptionsDto.Read(meeting.Options).QaRepliesOff)
         {
             throw AppException.Forbidden("question_replies_off");
         }
@@ -374,6 +474,7 @@ public sealed class ReplyMeetingQuestionHandler(BlueChatDbContext db, ICurrentUs
         db.MeetingQuestionReplies.Add(new MeetingQuestionReply
         {
             QuestionId = question.Id, AuthorId = currentUser.UserId, Text = request.Text.Trim(), AsOrganizer = request.AsOrganizer,
+            Private = isPrivate, Anonymous = request.Anonymous,
         });
         await db.SaveChangesAsync(ct);
         await questions.PublishAsync(meeting, ct);
@@ -401,11 +502,7 @@ public sealed class ReactMeetingQuestionHandler(BlueChatDbContext db, ICurrentUs
     public async Task<MeetingQuestionDto> Handle(ReactMeetingQuestion request, CancellationToken ct)
     {
         var (question, meeting) = await questions.RequireAsync(request.QuestionId, ct);
-        if (question.State != QuestionState.Published)
-        {
-            throw AppException.Conflict("question_not_published");
-        }
-
+        MeetingQuestions.RequireInFeed(question);
         // Votes and reactions left to those who manage the Q&A (T-874).
         if (MeetingOptionsDto.Read(meeting.Options).QaVotesOff && !await questions.ManagesAsync(meeting, currentUser.UserId, ct))
         {

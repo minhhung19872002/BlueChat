@@ -121,10 +121,81 @@ public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, Me
     /// to 1,000"; T-331, docs/00 D117).</summary>
     public const int MaxMeetingSize = 1000;
 
-    /// <summary>A new, closed room numbered <paramref name="number"/>: its own chat and meeting (T-168, T-712).</summary>
-    public BreakoutRoom NewRoom(Meeting meeting, int number, bool selfSelect, DateTimeOffset now)
+    /// <summary>Refuses where a meeting may have no breakout rooms.</summary>
+    public async Task RequireAllowedAsync(Meeting meeting, CancellationToken ct)
     {
-        var title = RoomTitle(meeting.Title, number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (meeting.Type == MeetingType.Breakout)
+        {
+            throw AppException.BadRequest("breakout_in_breakout");
+        }
+
+        // "Breakout rooms" are not available in an end-to-end encrypted meeting (T-791).
+        if (MeetingOptionsDto.Read(meeting.Options).EndToEndEncryption)
+        {
+            throw AppException.Forbidden("call_end_to_end");
+        }
+
+        // Not where the organiser's meeting policy turns them off (T-615).
+        if (!await AllowedAsync(meeting, ct))
+        {
+            throw AppException.Forbidden("breakouts_disabled");
+        }
+
+        // Not in a town hall (an event for large audiences), nor in a meeting already above the size rooms allow (T-331).
+        if (meeting.Type == MeetingType.TownHall)
+        {
+            throw AppException.BadRequest("breakout_in_town_hall");
+        }
+
+        if (await db.Calls.Where(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended)
+                .SelectMany(c => db.CallParticipants.Where(p => p.CallId == c.Id && p.Response == CallResponse.Joined)).CountAsync(ct) > MaxMeetingSize)
+        {
+            throw AppException.BadRequest("breakout_meeting_too_large");
+        }
+    }
+
+    /// <summary>Who may be placed in rooms, in the order they came: the people in the meeting's room now; before the meeting (T-715: rooms made
+    /// from the calendar), its invitees, the people of its chat. Not those who run the rooms.</summary>
+    public async Task<IReadOnlyList<Guid>> PresentAsync(Meeting meeting, CancellationToken ct)
+    {
+        var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended, ct);
+        var present = call is not null
+            ? await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined).OrderBy(p => p.JoinedAt)
+                .Select(p => p.UserId).ToListAsync(ct)
+            : await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == meeting.ConversationId && m.LeftAt == null)
+                .OrderBy(m => m.JoinedAt).ThenBy(m => m.UserId).Select(m => m.UserId).ToListAsync(ct);
+        return present.Where(id => !Manages(meeting, id)).ToList();
+    }
+
+    /// <summary>Puts several people in rooms at once (T-1022), out of the ones they were in.</summary>
+    public async Task PlaceAsync(Meeting meeting, IReadOnlyDictionary<Guid, BreakoutRoom> placed, CancellationToken ct)
+    {
+        var people = placed.Keys.ToList();
+        var before = await db.BreakoutAssignments.AsNoTracking().Where(a => a.MeetingId == meeting.Id && people.Contains(a.UserId)).ToListAsync(ct);
+        var moved = placed.Where(p => before.All(a => a.UserId != p.Key || a.RoomId != p.Value.Id)).ToList();
+        var movers = moved.Select(p => p.Key).ToList();
+        var now = clock.GetUtcNow();
+        await db.BreakoutAssignments.Where(a => a.MeetingId == meeting.Id && movers.Contains(a.UserId)).ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
+        foreach (var (userId, room) in moved)
+        {
+            db.BreakoutAssignments.Add(new BreakoutAssignment { MeetingId = meeting.Id, RoomId = room.Id, UserId = userId });
+        }
+
+        await db.SaveChangesAsync(ct);
+        foreach (var room in await db.BreakoutRooms.Where(r => r.MeetingId == meeting.Id).ToListAsync(ct))
+        {
+            await SyncMembersAsync(meeting, room, ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await PublishAsync(meeting, null, ct);
+    }
+
+    /// <summary>A new, closed room numbered <paramref name="number"/>: its own chat and meeting (T-168, T-712).</summary>
+    public BreakoutRoom NewRoom(Meeting meeting, int number, bool selfSelect, DateTimeOffset now, string? name = null)
+    {
+        name ??= number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var title = RoomTitle(meeting.Title, name);
         var chat = new Conversation { Type = ConversationType.Meeting, Title = title };
         db.Conversations.Add(chat);
         var child = new Meeting
@@ -139,7 +210,7 @@ public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, Me
             }, MeetingOptionsDto.Json),
         };
         db.Meetings.Add(child);
-        var room = new BreakoutRoom { MeetingId = meeting.Id, RoomMeetingId = child.Id, Number = number, Name = $"{number}", SelfSelect = selfSelect };
+        var room = new BreakoutRoom { MeetingId = meeting.Id, RoomMeetingId = child.Id, Number = number, Name = name, SelfSelect = selfSelect };
         db.BreakoutRooms.Add(room);
         return room;
     }
@@ -268,35 +339,7 @@ public sealed class CreateBreakoutsHandler(BlueChatDbContext db, Breakouts break
     public async Task<BreakoutStateDto> Handle(CreateBreakouts request, CancellationToken ct)
     {
         var meeting = await breakouts.RequireRunAsync(request.MeetingId, ct);
-        if (meeting.Type == MeetingType.Breakout)
-        {
-            throw AppException.BadRequest("breakout_in_breakout");
-        }
-
-        // "Breakout rooms" are not available in an end-to-end encrypted meeting (T-791).
-        if (MeetingOptionsDto.Read(meeting.Options).EndToEndEncryption)
-        {
-            throw AppException.Forbidden("call_end_to_end");
-        }
-
-        // Not where the organiser's meeting policy turns them off (T-615).
-        if (!await breakouts.AllowedAsync(meeting, ct))
-        {
-            throw AppException.Forbidden("breakouts_disabled");
-        }
-
-        // Not in a town hall (an event for large audiences), nor in a meeting already above the size rooms allow (T-331).
-        if (meeting.Type == MeetingType.TownHall)
-        {
-            throw AppException.BadRequest("breakout_in_town_hall");
-        }
-
-        if (await db.Calls.Where(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended)
-                .SelectMany(c => db.CallParticipants.Where(p => p.CallId == c.Id && p.Response == CallResponse.Joined)).CountAsync(ct) > Breakouts.MaxMeetingSize)
-        {
-            throw AppException.BadRequest("breakout_meeting_too_large");
-        }
-
+        await breakouts.RequireAllowedAsync(meeting, ct);
         if (await db.BreakoutRooms.AnyAsync(r => r.MeetingId == meeting.Id && r.Open, ct))
         {
             throw AppException.Conflict("breakouts_open");
@@ -316,16 +359,10 @@ public sealed class CreateBreakoutsHandler(BlueChatDbContext db, Breakouts break
         // People choose for themselves: nobody is placed beforehand.
         if (request.Automatic && !request.SelfSelect)
         {
-            // The people in the meeting's room now, except those who run it, spread evenly in the order they came. Before the meeting
-            // (T-715: rooms made from the calendar), its invitees: the people of its chat.
-            var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended, ct);
-            var present = call is not null
-                ? await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined).OrderBy(p => p.JoinedAt)
-                    .Select(p => p.UserId).ToListAsync(ct)
-                : await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == meeting.ConversationId && m.LeftAt == null)
-                    .OrderBy(m => m.JoinedAt).ThenBy(m => m.UserId).Select(m => m.UserId).ToListAsync(ct);
+            // Except those who run it, spread evenly in the order they came.
+            var present = await breakouts.PresentAsync(meeting, ct);
             var index = 0;
-            foreach (var userId in present.Where(id => !Breakouts.Manages(meeting, id)))
+            foreach (var userId in present)
             {
                 db.BreakoutAssignments.Add(new BreakoutAssignment { MeetingId = meeting.Id, RoomId = rooms[index++ % rooms.Count].Id, UserId = userId });
             }

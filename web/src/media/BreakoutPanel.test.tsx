@@ -22,6 +22,8 @@ const setBreakoutManagers = vi.fn();
 const takeBreakoutControl = vi.fn();
 const deleteBreakout = vi.fn();
 const chooseBreakout = vi.fn();
+const shuffleBreakouts = vi.fn();
+const importBreakouts = vi.fn();
 vi.mock("../api/meetings", async (original) => ({
   ...(await original<typeof import("../api/meetings")>()),
   meetingsApi: {
@@ -31,6 +33,7 @@ vi.mock("../api/meetings", async (original) => ({
     chooseBreakout: (...a: unknown[]) => chooseBreakout(...a), addBreakout: (...a: unknown[]) => addBreakout(...a),
     deleteBreakout: (...a: unknown[]) => deleteBreakout(...a), setBreakoutAutoMove: (...a: unknown[]) => setBreakoutAutoMove(...a),
     setBreakoutManagers: (...a: unknown[]) => setBreakoutManagers(...a), takeBreakoutControl: (...a: unknown[]) => takeBreakoutControl(...a),
+    shuffleBreakouts: (...a: unknown[]) => shuffleBreakouts(...a), importBreakouts: (...a: unknown[]) => importBreakouts(...a),
   },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
@@ -240,5 +243,34 @@ describe("breakout rooms turned off by the organiser's meeting policy (T-615)", 
     render(<BreakoutPanel meetingId="m1" call={call} inConversation="main" onSwitch={() => undefined} onClose={() => undefined} />);
     expect(await screen.findByText("Breakout rooms are turned off for this meeting by its organiser's meeting policy.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Create rooms" })).toBeNull();
+  });
+});
+
+describe("placing people in breakout rooms (T-1022)", () => {
+  const state = (an: boolean): BreakoutState => { const s = rooms(false); return { ...s, rooms: s.rooms.map((r, i) => ({ ...r, people: an && i === 0 ? [{ userId: "an", displayName: "An" }] : [] })) }; };
+
+  it("shuffles everyone, or only those without a room once some have one", async () => {
+    breakouts.mockResolvedValue(state(false));
+    shuffleBreakouts.mockResolvedValue(state(true));
+    render(<BreakoutPanel meetingId="m1" call={call} onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Shuffle everyone" }));
+    expect(shuffleBreakouts).toHaveBeenCalledWith("m1", false);
+    fireEvent.click(await screen.findByRole("button", { name: "Shuffle only people without a room" }));
+    expect(shuffleBreakouts).toHaveBeenLastCalledWith("m1", true);
+  });
+
+  it("makes rooms from a CSV file and says who isn't in the meeting, or what is wrong with the file", async () => {
+    breakouts.mockResolvedValue({ ...rooms(false), rooms: [] });
+    importBreakouts.mockResolvedValueOnce({ state: state(true), placed: 1, notInMeeting: ["em@x.test"] });
+    render(<BreakoutPanel meetingId="m1" call={call} onClose={() => undefined} />);
+    expect(await screen.findByRole("button", { name: "Import from CSV" })).toBeTruthy();
+    const pick = (text: string) => fireEvent.change(screen.getByTestId("breakout-csv"), { target: { files: [{ name: "rooms.csv", text: () => Promise.resolve(text) }] } });
+    pick("Sales,an@x.test");
+    expect((await screen.findByRole("status")).textContent).toBe("People placed in rooms: 1. Not in this meeting: em@x.test");
+    expect(importBreakouts).toHaveBeenCalledWith("m1", "Sales,an@x.test");
+    const { ApiError } = await import("../api/errors");
+    importBreakouts.mockRejectedValueOnce(Object.assign(Object.create(ApiError.prototype) as Error, { message: "The file needs a room name." }));
+    pick("x");
+    expect((await screen.findByRole("alert")).textContent).toBe("The file needs a room name.");
   });
 });

@@ -28,13 +28,122 @@ public sealed class MeetingQaTests(StackFixture stack)
 
     // Hidden attendee names need chosen presenters (T-507): none are chosen then, so everyone invited attends.
     private static object Options(bool moderated, bool hideNames = false, bool anonymous = false, bool off = false, bool repliesOff = false, bool questionsOff = false,
-        bool votesOff = false) => new
+        bool votesOff = false, bool anonymousComments = false) => new
     {
         lobbyBypass = "Organization", presenters = hideNames ? "Specific" : "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
         chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = hideNames, allowForwarding = true,
         qaModerated = moderated, qaAnonymousPosts = anonymous, qaOff = off, qaRepliesOff = repliesOff, qaQuestionsOff = questionsOff,
-        qaVotesOff = votesOff,
+        qaVotesOff = votesOff, qaAnonymousComments = anonymousComments,
     };
+
+    private static async Task<Guid> MeetingAsync(Person organiser, params Person[] invited) =>
+        (await DataAsync(await organiser.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Town", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = invited.Select(p => new { userId = p.Id, required = true }).ToArray(),
+        }))).GetProperty("meeting").GetProperty("id").GetGuid();
+
+    private static async Task<JsonElement> AskAsync(Person who, Guid meeting, string text, bool anonymous = false) =>
+        await DataAsync(await who.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text, anonymous }));
+
+    private static Task<HttpResponseMessage> ReplyAsync(Person who, JsonElement question, string text, bool asOrganizer = false, bool anonymous = false) =>
+        who.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question.GetProperty("id").GetGuid()}/replies", new { text, asOrganizer, anonymous });
+
+    private static Task<HttpResponseMessage> ModerateAsync(Person who, JsonElement question, string action) =>
+        who.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question.GetProperty("id").GetGuid()}/moderate", new { action });
+
+    private static List<string?> Replies(JsonElement question) =>
+        question.GetProperty("replies").EnumerateArray().Select(r => r.GetProperty("text").GetString()).ToList();
+
+    [Fact]
+    public async Task A_question_under_review_is_answered_privately_until_it_is_published()
+    {
+        // T-1021: "Private replies are only visible to moderators and the attendee who asked the question."
+        var tenant = "qv-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var meeting = await MeetingAsync(org, an, binh);
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: true, anonymous: true, anonymousComments: true)));
+        var question = await AskAsync(an, meeting, "Which room?");
+
+        // The person who asked does not start a private conversation; nobody else knows of the question.
+        await RefusedAsync(await ReplyAsync(an, question, "Hello?"), HttpStatusCode.Conflict, "question_not_published");
+        await RefusedAsync(await ReplyAsync(binh, question, "B12"), HttpStatusCode.NotFound, "question_not_found");
+        await RefusedAsync(await ReplyAsync(org, question, "x", anonymous: true), HttpStatusCode.BadRequest, "qa_anonymous_comments_off");
+        var answered = await DataAsync(await ReplyAsync(org, question, "Which day do you mean?", asOrganizer: true));
+        answered.GetProperty("state").GetInt32().Should().Be((int)QuestionState.Pending);
+        answered.GetProperty("replies")[0].GetProperty("private").GetBoolean().Should().BeTrue();
+        await DataAsync(await ReplyAsync(an, question, "Friday"));
+        Replies((await ListAsync(org, meeting)).Single()).Should().Equal("Which day do you mean?", "Friday");
+        Replies((await ListAsync(an, meeting)).Single()).Should().Equal("Which day do you mean?", "Friday");
+        (await ListAsync(binh, meeting)).Should().BeEmpty();
+        var csv = await org.Client.GetStringAsync($"/api/v1/meetings/{meeting}/questions/export");
+        csv.Should().Contain("Private replies,Archived").And.Contain("Organizer: Which day do you mean? | An: Friday");
+
+        // Published: the private replies are gone, for good.
+        Replies(await DataAsync(await ModerateAsync(org, question, "Publish"))).Should().BeEmpty();
+        Replies((await ListAsync(an, meeting)).Single()).Should().BeEmpty();
+        Replies(await DataAsync(await ModerateAsync(org, question, "Dismiss"))).Should().BeEmpty();
+        await RefusedAsync(await ReplyAsync(org, question, "x"), HttpStatusCode.Conflict, "question_not_published");
+
+        // "Private replies aren't available for anonymous posts."
+        var unnamed = await AskAsync(an, meeting, "Layoffs?", anonymous: true);
+        await RefusedAsync(await ReplyAsync(org, unnamed, "x"), HttpStatusCode.Conflict, "question_private_anonymous");
+    }
+
+    [Fact]
+    public async Task Questions_are_archived_one_or_all_and_come_back()
+    {
+        // T-1021: "When a question is archived, it's moved to the archived feed."
+        var tenant = "qz-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var meeting = await MeetingAsync(org, an);
+        var first = await AskAsync(an, meeting, "First?");
+        await AskAsync(an, meeting, "Second?");
+        await RefusedAsync(await ModerateAsync(an, first, "Archive"), HttpStatusCode.Forbidden, "meeting_organizer_only");
+        await RefusedAsync(await an.Client.PostAsync($"/api/v1/meetings/{meeting}/questions/archive", null), HttpStatusCode.Forbidden, "meeting_organizer_only");
+        (await DataAsync(await ModerateAsync(org, first, "Archive"))).GetProperty("archived").GetBoolean().Should().BeTrue();
+
+        (await ListAsync(an, meeting)).Select(q => q.GetProperty("text").GetString()).Should().Equal("Second?");
+        await RefusedAsync(await ReplyAsync(an, first, "x"), HttpStatusCode.NotFound, "question_not_found");
+        await RefusedAsync(await ReplyAsync(org, first, "x"), HttpStatusCode.Conflict, "question_archived");
+        await RefusedAsync(await ModerateAsync(org, first, "Answered"), HttpStatusCode.Conflict, "question_archived");
+        (await ListAsync(org, meeting)).Should().HaveCount(2);
+
+        // Those under review are not in the feed: "Archive all" leaves them.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: true)));
+        await AskAsync(an, meeting, "Third?");
+        (await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{meeting}/questions/archive", null))).GetArrayLength().Should().Be(1);
+        (await ListAsync(an, meeting)).Select(q => q.GetProperty("text").GetString()).Should().Equal("Third?");
+
+        await DataAsync(await ModerateAsync(org, first, "Unarchive"));
+        (await ListAsync(an, meeting)).Select(q => q.GetProperty("text").GetString()).Should().Equal("First?", "Third?");
+    }
+
+    [Fact]
+    public async Task Replies_are_anonymous_when_the_organiser_allows_it_and_stay_so()
+    {
+        // T-1021: "A posted question or comment isn't associated with the attendee."
+        var tenant = "qn-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var meeting = await MeetingAsync(org, an);
+        var question = await AskAsync(org, meeting, "How is it going?");
+        await RefusedAsync(await ReplyAsync(an, question, "Badly", anonymous: true), HttpStatusCode.BadRequest, "qa_anonymous_comments_off");
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: false, anonymousComments: true)));
+        await DataAsync(await ReplyAsync(an, question, "Badly", anonymous: true));
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: false)));
+
+        var seen = (await ListAsync(org, meeting)).Single().GetProperty("replies")[0];
+        seen.GetProperty("authorId").GetGuid().Should().Be(Guid.Empty);
+        seen.GetProperty("authorName").GetString().Should().BeEmpty();
+        seen.GetProperty("anonymous").GetBoolean().Should().BeTrue();
+        seen.GetProperty("mine").GetBoolean().Should().BeFalse();
+        (await ListAsync(an, meeting)).Single().GetProperty("replies")[0].GetProperty("mine").GetBoolean().Should().BeTrue();
+        (await org.Client.GetStringAsync($"/api/v1/meetings/{meeting}/questions/export")).Should().Contain("Anonymous: Badly").And.NotContain("An: Badly");
+    }
 
     [Fact]
     public async Task People_react_to_a_question_with_emojis_one_of_each_and_take_them_back()
@@ -281,8 +390,8 @@ public sealed class MeetingQaTests(StackFixture stack)
         var export = await org.Client.GetAsync($"/api/v1/meetings/{meeting}/questions/export");
         export.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");
         var lines = (await export.Content.ReadAsStringAsync()).TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        lines[0].Should().Be("Question,Asked by,Asked at,State,Answered,Votes,Replies");
-        lines[1].Should().StartWith("When?,An,").And.EndWith(",Published,No,0,\"Bo: Friday, I think | Organizer: Friday 10:00\"");
+        lines[0].Should().Be("Question,Asked by,Asked at,State,Answered,Votes,Replies,Private replies,Archived");
+        lines[1].Should().StartWith("When?,An,").And.EndWith(",Published,No,0,\"Bo: Friday, I think | Organizer: Friday 10:00\",,No");
         lines[2].Should().StartWith("\"'=HYPERLINK(\"\"x\"\")\",Bo,");
     }
 

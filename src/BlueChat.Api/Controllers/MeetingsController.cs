@@ -238,6 +238,20 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<BreakoutStateDto>> Assign(Guid meetingId, AssignBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AssignBreakout(meetingId, body.UserId, body.RoomId), ct));
 
+    public sealed record ShuffleBody(bool UnassignedOnly);
+
+    /// <summary>Spreads people over the rooms at random: everyone, or those in no room yet (T-1022).</summary>
+    [HttpPost("{meetingId:guid}/breakouts/shuffle")]
+    public async Task<ApiResponse<BreakoutStateDto>> ShuffleBreakouts(Guid meetingId, ShuffleBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ShuffleBreakouts(meetingId, body.UnassignedOnly), ct));
+
+    public sealed record ImportBreakoutsBody(string Csv);
+
+    /// <summary>Rooms and who goes where, from the text of a CSV file with room names and email addresses (T-1022).</summary>
+    [HttpPost("{meetingId:guid}/breakouts/import")]
+    public async Task<ApiResponse<BreakoutImportDto>> ImportBreakouts(Guid meetingId, ImportBreakoutsBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ImportBreakouts(meetingId, body.Csv), ct));
+
     public sealed record ChooseRoomBody(Guid? RoomId);
 
     /// <summary>Joins or switches to an open room by oneself, or goes back to the main meeting (no room), when people choose (T-168).</summary>
@@ -326,12 +340,17 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingQuestionDto>> React(Guid questionId, ReactBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ReactMeetingQuestion(questionId, body.Emoji, body.On), ct));
 
-    public sealed record ReplyBody(string Text, bool AsOrganizer = false);
+    public sealed record ReplyBody(string Text, bool AsOrganizer = false, bool Anonymous = false);
 
     /// <summary>A written answer under a published question (T-172).</summary>
     [HttpPost("questions/{questionId:guid}/replies")]
     public async Task<ApiResponse<MeetingQuestionDto>> Reply(Guid questionId, ReplyBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new ReplyMeetingQuestion(questionId, body.Text, body.AsOrganizer), ct));
+        ApiResponse.Ok(await mediator.Send(new ReplyMeetingQuestion(questionId, body.Text, body.AsOrganizer, body.Anonymous), ct));
+
+    /// <summary>Every question in the feed goes to the archive (T-1021).</summary>
+    [HttpPost("{meetingId:guid}/questions/archive")]
+    public async Task<ApiResponse<IReadOnlyList<MeetingQuestionDto>>> ArchiveQuestions(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ArchiveMeetingQuestions(meetingId), ct));
 
     public sealed record ModerateBody(QuestionAction Action);
 

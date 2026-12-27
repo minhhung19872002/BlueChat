@@ -19,9 +19,9 @@ public sealed class BreakoutRoomTests(StackFixture stack)
 {
     private sealed record Person(HttpClient Client, Guid Id);
 
-    private async Task<Person> PersonAsync(string tenant, string name)
+    private async Task<Person> PersonAsync(string tenant, string name, string? email = null)
     {
-        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)), "en");
+        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name, email)), "en");
         return new Person(client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
     }
 
@@ -227,6 +227,80 @@ public sealed class BreakoutRoomTests(StackFixture stack)
         // "Attendance reports don't include data from deleted breakout rooms."
         RoomsOf(await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{main}/attendance")), chi.Id).Should().BeEmpty();
     }
+
+    private static Dictionary<string, List<string?>> Placed(JsonElement state) => state.GetProperty("rooms").EnumerateArray().ToDictionary(
+        r => r.GetProperty("name").GetString()!, r => r.GetProperty("people").EnumerateArray().Select(p => p.GetProperty("displayName").GetString()).Order().ToList());
+
+    [Fact]
+    public async Task People_are_shuffled_all_or_only_those_without_a_room_and_a_csv_file_makes_rooms_and_fills_them()
+    {
+        // T-1022 (Microsoft Support "Assign people to breakout rooms in Microsoft Teams", read 2026-12-28).
+        var tenant = "bs-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser", $"org@{tenant}.test");
+        var people = new List<Person>();
+        foreach (var name in new[] { "An", "Binh", "Chi", "Dung" })
+        {
+            people.Add(await PersonAsync(tenant, name, $"{name.ToLowerInvariant()}@{tenant}.test"));
+        }
+
+        var stranger = await PersonAsync(tenant, "Em", $"em@{tenant}.test");
+        var id = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Workshop", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = people.Select(p => new { userId = p.Id, required = true }).ToArray(),
+        }))).GetProperty("meeting").GetProperty("id").GetGuid();
+        var path = $"/api/v1/meetings/{id}/breakouts";
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"{path}/shuffle", new { unassignedOnly = false }), HttpStatusCode.NotFound, "breakout_not_found");
+        var first = (await DataAsync(await org.Client.PostAsJsonAsync(path, new { count = 2, automatic = false }))).GetProperty("rooms")[0].GetProperty("id").GetGuid();
+        await RefusedAsync(await people[0].Client.PostAsJsonAsync($"{path}/shuffle", new { unassignedOnly = false }), HttpStatusCode.Forbidden, "meeting_organizer_only");
+
+        // An and Binh are in room 1 and stay there: the other two fill room 2.
+        foreach (var person in people.Take(2))
+        {
+            await DataAsync(await org.Client.PutAsJsonAsync($"{path}/assignments", new { userId = person.Id, roomId = first }));
+        }
+
+        var rest = Placed(await DataAsync(await org.Client.PostAsJsonAsync($"{path}/shuffle", new { unassignedOnly = true })));
+        rest["1"].Should().Equal("An", "Binh");
+        rest["2"].Should().Equal("Chi", "Dung");
+        // Everyone: again two and two, whoever they are.
+        Placed(await DataAsync(await org.Client.PostAsJsonAsync($"{path}/shuffle", new { unassignedOnly = false }))).Values.Should().OnlyContain(r => r.Count == 2);
+
+        async Task<string> EmailAsync(Person who)
+        {
+            var tenantId = (await DataAsync(await who.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+            var (scope, db) = stack.Db(tenantId);
+            await using (scope)
+            {
+                return (await db.Users.Where(u => u.Id == who.Id).Select(u => u.Email).SingleAsync())!;
+            }
+        }
+
+        var import = $"{path}/import";
+        await RefusedAsync(await org.Client.PostAsJsonAsync(import, new { csv = "Room;Email\r\nSales;nobody" }), HttpStatusCode.BadRequest, "breakout_csv_invalid");
+        var csv = $"Room name,Email\r\n\"Sales, north\",{(await EmailAsync(people[0])).ToUpperInvariant()}\r\n\"Sales, north\",{await EmailAsync(people[1])}\r\n"
+            + $"2,{await EmailAsync(people[2])}\r\nSupport,{await EmailAsync(stranger)}\r\nSupport,{await EmailAsync(org)}\r\n";
+        await RefusedAsync(await people[0].Client.PostAsJsonAsync(import, new { csv }), HttpStatusCode.Forbidden, "meeting_organizer_only");
+        var result = await DataAsync(await org.Client.PostAsJsonAsync(import, new { csv }));
+        result.GetProperty("placed").GetInt32().Should().Be(3);
+        result.GetProperty("notInMeeting").EnumerateArray().Select(e => e.GetString()).Should()
+            .Equal((await EmailAsync(stranger)).ToLowerInvariant(), (await EmailAsync(org)).ToLowerInvariant());
+        var rooms = Placed(result.GetProperty("state"));
+        rooms.Keys.Should().Equal("1", "2", "Sales, north", "Support");
+        rooms["Sales, north"].Should().Equal("An", "Binh");
+        rooms["2"].Should().Contain("Chi");
+        rooms["Support"].Should().BeEmpty();
+        // An's own view: that room, whose chat they are in.
+        (await DataAsync(await people[0].Client.GetAsync(path))).GetProperty("rooms")[0].GetProperty("name").GetString().Should().Be("Sales, north");
+    }
+
+    [Theory]
+    [InlineData("a@x.test;Sales\nB@x.test;\"Sup;port\"", "Sales:a@x.test|Sup;port:b@x.test")]
+    [InlineData("\uFEFFName\tEmail\tRoom\nAn\ta@x.test\t1", "An:a@x.test")]
+    [InlineData("Room,Email\nOne,a@x.test\nTwo,a@x.test\n,b@x.test\nThree,", "Two:a@x.test")]
+    [InlineData("just text", "")]
+    public void Breakout_csv_files_are_read_whatever_the_separator_and_order(string csv, string expected) =>
+        string.Join('|', BlueChat.Application.Features.Meetings.BreakoutCsv.Read(csv).Select(r => $"{r.Room}:{r.Email}")).Should().Be(expected);
 
     [Fact]
     public async Task Rooms_are_added_one_at_a_time_and_a_closed_room_is_deleted_with_its_assignments()

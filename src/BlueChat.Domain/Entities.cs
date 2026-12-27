@@ -2672,6 +2672,9 @@ public sealed class MeetingQuestion : Entity
 
     /// <summary>Posted anonymously (T-172): nobody is shown who asked, organisers included; only the author sees it is theirs.</summary>
     public bool Anonymous { get; set; }
+
+    /// <summary>Taken out of the feed by those who manage the Q&amp;A (T-1021); null: in the feed.</summary>
+    public DateTimeOffset? ArchivedAt { get; set; }
 }
 
 /// <summary>meeting.question_votes: one person's vote for a question (one per person, T-172).</summary>
@@ -2751,6 +2754,12 @@ public sealed class MeetingQuestionReply : Entity
 
     /// <summary>Someone running the meeting answered "as Organizer" rather than under their own name.</summary>
     public bool AsOrganizer { get; set; }
+
+    /// <summary>Written while the question waited for review (T-1021): between those who manage the Q&amp;A and the person who asked.</summary>
+    public bool Private { get; set; }
+
+    /// <summary>Posted anonymously (T-1021): nobody is shown who wrote it, organisers included.</summary>
+    public bool Anonymous { get; set; }
 }
 
 public enum RecordingStatus

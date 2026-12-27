@@ -1,7 +1,8 @@
 import { dateFormat } from "../format";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CallResponse, CallRole, type CallInfo } from "../api/calls";
+import { ApiError } from "../api/errors";
 import { meetingsApi, type BreakoutState } from "../api/meetings";
 import { onEvent } from "../realtime/gateway";
 
@@ -31,6 +32,10 @@ export function BreakoutPanel({ meetingId, call, invitees = [], inConversation =
   const [minutes, setMinutes] = useState("");
   const [text, setText] = useState("");
   const [failed, setFailed] = useState(false);
+  // What a CSV file did (T-1022): how many were placed, and the addresses of nobody in the meeting.
+  const [imported, setImported] = useState<{ placed: number; notInMeeting: string[] } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -43,7 +48,18 @@ export function BreakoutPanel({ meetingId, call, invitees = [], inConversation =
     return () => { live = false; off(); window.removeEventListener("bc:connected", load); };
   }, [meetingId]);
 
-  const act = (promise: Promise<BreakoutState>) => { setFailed(false); void promise.then(setState).catch(() => setFailed(true)); };
+  const act = (promise: Promise<BreakoutState>) => { setFailed(false); setProblem(null); setImported(null); void promise.then(setState).catch(() => setFailed(true)); };
+  const importCsv = async (file: File) => {
+    setFailed(false); setProblem(null); setImported(null);
+    try {
+      const result = await meetingsApi.importBreakouts(meetingId, await file.text());
+      setState(result.state);
+      setImported(result);
+    } catch (error) {
+      setProblem(error instanceof ApiError && error.message ? error.message : t("qa.failed"));
+    }
+  };
+  const importButton = <button type="button" onClick={() => fileInput.current?.click()}>{t("breakout.importCsv")}</button>;
   const rooms = state?.rooms ?? [];
   const open = rooms.some((r) => r.open);
   // The people of the meeting's room now; those who run it stay out of the rooms.
@@ -87,6 +103,8 @@ export function BreakoutPanel({ meetingId, call, invitees = [], inConversation =
           <label><input type="radio" name="bc-breakout-mode" checked={mode === "manual"} onChange={() => setMode("manual")} />{t("breakout.manual")}</label>
           <label><input type="radio" name="bc-breakout-mode" checked={mode === "choose"} onChange={() => setMode("choose")} />{t("breakout.selfSelect")}</label>
           <button type="submit" className="bc-primary">{t("breakout.create")}</button>
+          {importButton}
+          <small className="bc-call-breakout-note">{t("breakout.importHelp")}</small>
         </form>}
         {rooms.length > 0 && <>
           {state?.selfSelect && <p className="bc-call-breakout-note">{t("breakout.peopleChoose")}</p>}
@@ -113,6 +131,12 @@ export function BreakoutPanel({ meetingId, call, invitees = [], inConversation =
           {state && onSwitch && inConversation !== state.mainConversationId && <button type="button" onClick={() => onSwitch(state.mainConversationId, true)}>{t("breakout.backToMain")}</button>}
           {people.length > 0 && <fieldset className="bc-call-breakout-assign">
             <legend>{t("breakout.assign")}</legend>
+            {!state?.selfSelect && <div className="bc-call-breakout-shuffle">
+              <button type="button" onClick={() => act(meetingsApi.shuffleBreakouts(meetingId, false))}>{t("breakout.shuffleAll")}</button>
+              {people.some((p) => assigned.has(p.userId)) && people.some((p) => !assigned.has(p.userId)) && <button type="button"
+                onClick={() => act(meetingsApi.shuffleBreakouts(meetingId, true))}>{t("breakout.shuffleUnassigned")}</button>}
+              {importButton}
+            </div>}
             {people.map((p) => (
               <label key={p.userId}>{p.displayName ?? ""}
                 <select value={assigned.get(p.userId) ?? ""} onChange={(e) => act(meetingsApi.assignBreakout(meetingId, p.userId, e.target.value || null))}>
@@ -138,6 +162,11 @@ export function BreakoutPanel({ meetingId, call, invitees = [], inConversation =
           </>}
         </>}
         </fieldset>
+        <input ref={fileInput} type="file" accept=".csv,text/csv" hidden data-testid="breakout-csv"
+          onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void importCsv(file); }} />
+        {imported && <p role="status">{t("breakout.imported", { count: imported.placed })}
+          {imported.notInMeeting.length > 0 && <> {t("breakout.importedUnknown", { emails: imported.notInMeeting.join(", ") })}</>}</p>}
+        {problem && <p role="alert">{problem}</p>}
         {failed && <p role="alert">{t("qa.failed")}</p>}
       </div>
     </aside>

@@ -1566,6 +1566,9 @@ public sealed record MeetingOptionsDto
     /// questions anonymous.</summary>
     public bool QaAnonymousPosts { get; init; }
 
+    /// <summary>People may reply to a Q&amp;A question anonymously (T-1021, "Anonymous comments"); earlier ones stay anonymous when it is turned off.</summary>
+    public bool QaAnonymousComments { get; init; }
+
     /// <summary>Presenters manage the Q&amp;A too (Learn "Manage Q&amp;A for Teams meetings": organisers "can allow presenters to manage
     /// the Q&amp;A sessions").</summary>
     public bool QaPresentersManage { get; init; }

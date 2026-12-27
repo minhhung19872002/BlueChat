@@ -512,6 +512,9 @@
 /* Q&A beside the call (T-172): same frame as the call's chat. */
 .bc-call-qa { grid-template-rows: auto minmax(0, 1fr) auto auto; }
 .bc-call-qa-list { overflow: auto; display: grid; gap: 0.75rem; align-content: start; }
+.bc-call-qa-list .bc-call-qa-view { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.bc-call-qa-view select { min-inline-size: 0; max-inline-size: 100%; padding: 0.25rem 0.4rem; border-radius: 0.4rem; }
+.bc-call-qa-reply > small { flex: 1 1 100%; }
 .bc-call-qa-list h3 { margin: 0 0 0.35rem; font-size: 0.85rem; opacity: 0.85; }
 .bc-call-qa-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
 .bc-call-qa-list li { padding: 0.5rem; border-radius: 0.5rem; background: #24344f; display: grid; gap: 0.25rem; }
@@ -523,9 +526,9 @@
 .bc-call-qa-list button[aria-pressed="true"] { background: #2f6fde; color: #fff; }
 
 /* Breakout rooms (T-168–T-170): the organiser's panel, and an announcement to the rooms. */
-.bc-call-breakouts-body { overflow: auto; display: grid; gap: 0.75rem; align-content: start; }
+.bc-call-breakouts-body { overflow: auto; overflow-wrap: anywhere; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; align-content: start; }
 /* Breakout room managers (T-714): who is in control, and the controls greyed out until I take it. */
-.bc-call-breakout-run { border: 0; margin: 0; padding: 0; min-inline-size: 0; display: grid; gap: 0.75rem; }
+.bc-call-breakout-run { border: 0; margin: 0; padding: 0; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 .bc-call-breakout-run:disabled { opacity: 0.6; }
 .bc-call-breakout-control { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
 .bc-call-breakout-managers { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; border-radius: 0.4rem; }
@@ -534,8 +537,11 @@
 .bc-call-breakout-rooms { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
 .bc-call-breakout-rooms li { padding: 0.4rem 0.5rem; border-radius: 0.5rem; background: #24344f; display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
 .bc-call-breakout-rooms li span { flex-basis: 100%; font-size: 0.85rem; opacity: 0.85; }
-.bc-call-breakout-assign { display: grid; gap: 0.3rem; border: 0; padding: 0; margin: 0; }
+.bc-call-breakout-assign select { min-inline-size: 0; max-inline-size: 60%; flex: 0 1 auto; }
+.bc-call-breakout-assign { min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; border: 0; padding: 0; margin: 0; }
 .bc-call-breakout-assign label { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; }
+.bc-call-breakout-shuffle { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.bc-call-breakouts-body small.bc-call-breakout-note { flex: 1 1 100%; opacity: 0.85; }
 .bc-call-breakouts button { border: 0; border-radius: 0.4rem; padding: 0.3rem 0.7rem; cursor: pointer; }
 /* The same panel as a dialog in the calendar stands on a light surface (BUG-247): its colours and its buttons are the dialog's. */
 .bc-meeting-dialog.bc-call-breakouts header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
