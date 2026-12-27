@@ -28,11 +28,13 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime, invites }
   const unread = useQuery({ queryKey: ["external-activity", hosts.map((c) => c.hostId).join(",")],
     queryFn: async () => (await Promise.all(hosts.map((c) => externalChannelsApi.unread(c).catch(() => [])))).flat(), refetchInterval: 60_000 });
   const unreadIn = (c: ExternalChannel) => (unread.data ?? []).filter((item) => item.channelId === c.channelId).length;
+  // Bold with a dot for something new there (T-954), as one's own organisation's channels; not the one being read.
+  const isNew = (c: ExternalChannel) => Boolean(c.unread) && open?.channelId !== c.channelId;
   const hostId = open?.hostId; const channelId = open?.channelId;
   useEffect(() => {
-    if (!open || !unread.data?.some((item) => item.channelId === open.channelId)) return;
-    void externalChannelsApi.markRead(open).then(() => queryClient.invalidateQueries({ queryKey: ["external-activity"] }), () => undefined);
-  }, [open, unread.data, queryClient]);
+    if (!open || !(unread.data?.some((item) => item.channelId === open.channelId) || channels.some((c) => c.hostId === open.hostId && c.channelId === open.channelId && c.unread))) return;
+    void externalChannelsApi.markRead(open).then(() => Promise.all(["external-activity", "external-channels"].map((name) => queryClient.invalidateQueries({ queryKey: [name] }))), () => undefined);
+  }, [open, unread.data, channels, queryClient]);
   useEffect(() => onEvent((event) => {
     if (event.type === "activity.external") { void queryClient.invalidateQueries({ queryKey: ["external-activity"] }); return; }
     if (event.type !== "channel.external.activity") return;
@@ -59,9 +61,10 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime, invites }
     <header><h2>{t("teams.externalTitle")}</h2><button type="button" onClick={onClose}>{t("people.close")}</button></header>
     {invites}
     <ul className="bc-external-channels">{channels.map((c) => <li key={`${c.hostId}:${c.channelId}`}>
-      <button type="button" aria-pressed={open?.channelId === c.channelId} onClick={() => setOpen(c)}>
+      <button type="button" data-unread={isNew(c) || undefined} aria-pressed={open?.channelId === c.channelId} onClick={() => setOpen(c)}>
         # {c.channelName} <small>{c.teamName} · {t("teams.externalHost", { name: c.hostName })}</small>
-        {unreadIn(c) > 0 && <span className="bc-team-badge" aria-label={t("teams.externalUnread", { count: unreadIn(c) })}>{unreadIn(c)}</span>}</button>
+        {unreadIn(c) > 0 && <span className="bc-team-badge" aria-label={t("teams.externalUnread", { count: unreadIn(c) })}>{unreadIn(c)}</span>}
+        {isNew(c) && unreadIn(c) === 0 && <span className="bc-channel-unread" role="img" aria-label={t("teams.unreadMark")} />}</button>
     </li>)}</ul>
     {error && <p role="alert">{error}</p>}
     {open && <div aria-label={open.channelName}>

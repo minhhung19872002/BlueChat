@@ -164,6 +164,7 @@
 .bc-channel-unread, .bc-channel-mention { flex: none; margin-inline-start: auto; }
 .bc-channel-unread { inline-size: 0.5rem; block-size: 0.5rem; border-radius: 50%; background: var(--bc-primary); }
 .bc-channel-mention { display: grid; place-items: center; inline-size: 1.25rem; block-size: 1.25rem; border-radius: 50%; background: var(--bc-danger); color: var(--bc-onPrimary); font-size: 0.75rem; font-weight: 700; line-height: 1; }
+.bc-external-channels button[data-unread] { font-weight: 700; } .bc-external-channels .bc-channel-unread { display: inline-block; margin-inline-start: 0.5rem; }
 /* The posts the person follows, above the teams (T-955). */
 .bc-followed { margin-block-start: 0.6rem; } .bc-followed ul { list-style: none; margin: 0; padding: 0; }
 .bc-followed-heading, .bc-followed li > button:first-child { display: flex; align-items: center; gap: 0.65rem; inline-size: 100%; padding: 0.4rem 0.6rem; border: 0; border-radius: 0.65rem; background: transparent; color: var(--bc-text); font: inherit; text-align: start; cursor: pointer; }

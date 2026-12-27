@@ -76,6 +76,24 @@ describe("channels of other organisations (D92)", () => {
     await waitFor(() => expect(external.markRead).toHaveBeenCalledWith(other));
   });
 
+  it("marks a channel with something new until it is opened, and keeps it read while it is open (T-954)", async () => {
+    const other = { ...joint, channelId: "c2", channelName: "Second", unread: true };
+    external.members.mockResolvedValue([]);
+    external.posts.mockResolvedValue([]);
+    external.markRead.mockResolvedValue({});
+    const client = new QueryClient();
+    const view = (channels: typeof other[]) => <QueryClientProvider client={client}><ExternalChannelsPanel channels={channels} formatTime={() => "now"} onClose={() => undefined} /></QueryClientProvider>;
+    const { rerender } = render(view([{ ...joint, unread: false }, other]));
+    expect(screen.getAllByLabelText("Unread posts")).toHaveLength(1);
+    expect(external.markRead).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Second/ }));
+    await waitFor(() => expect(external.markRead).toHaveBeenCalledWith(other));
+    expect(screen.queryByLabelText("Unread posts")).toBeNull();
+    rerender(view([{ ...joint, unread: true }, { ...other, unread: false }]));
+    expect(screen.getByLabelText("Unread posts")).toBeTruthy();
+    expect(external.markRead).toHaveBeenCalledTimes(1);
+  });
+
   it("attaches a file to a reply through the host and opens the channel's files (T-073)", async () => {
     external.members.mockResolvedValue([]);
     external.posts.mockResolvedValue([{ postId: "p1", subject: null, replyCount: 0, lastActivityAt: "", replies: [],

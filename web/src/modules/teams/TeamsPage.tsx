@@ -219,6 +219,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const openChannel = useRef<{ channelId?: string; reload: (postId: string) => Promise<void> }>({ reload: async () => undefined });
   useEffect(() => onEvent((event: UserEvent) => {
     if (event.type === "team.changed") void refresh();
+    // A channel of another organisation has something new (T-954).
+    if (event.type === "channel.external.activity") void queryClient.invalidateQueries({ queryKey: ["external-channels"], exact: true });
     if (event.type === "channel.read") {
       // Read in another window or on another device (T-954): null for every channel.
       const channelId = (event.payload as { channelId?: string | null }).channelId ?? null;
@@ -932,7 +934,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       <button type="button" title={t("teams.markAllReadHint")} aria-keyshortcuts="Shift+Enter" onClick={() => void markAllChannelActivityRead().catch(() => undefined)}>
         <CheckOutlined aria-hidden="true" />{t("teams.markAllRead")}</button>
       {externalCount > 0 && <button type="button" onClick={() => { setPanel(null); setShowExternal(true); }}>
-        {t("teams.externalOpen", { count: externalCount })}</button>}
+        {t("teams.externalOpen", { count: externalCount })}
+        {!showExternal && externalChannels.data?.some((c) => c.unread) && <span className="bc-channel-unread" role="img" aria-label={t("teams.unreadMark")} />}</button>}
     </>} />
     {pollDialog}
   </PersonCardProvider>;

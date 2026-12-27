@@ -4,7 +4,9 @@ import type { CallTicket } from "./calls";
 import type { ActivityEntry, ChannelPost, ChatMessage, PrivateChannelMember } from "./types";
 
 /** A shared channel of another organisation the person is in (T-073, D92); `meId` is the person there, whose messages are theirs. */
-export interface ExternalChannel { hostId: string; hostName: string; teamId: string; teamName: string; channelId: string; channelName: string; meId: string }
+export interface ExternalChannel { hostId: string; hostName: string; teamId: string; teamName: string; channelId: string; channelName: string; meId: string;
+  /** Something new from others since the last visit (T-954). */
+  unread?: boolean }
 
 /** A team of another organisation a channel is shared with; status 0 active, 1 invited (its owner answers), 2 accepted (approve it). */
 export interface ExternalTeamShare { id: string; organisation: string; ownerName: string; teamName: string | null; status: number; expiresAt: string | null }

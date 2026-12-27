@@ -13,7 +13,9 @@ namespace BlueChat.Application.Features.Teams;
 public static class ChannelUnread
 {
     /// <summary>The channels with something from others since the person's last visit; before the first visit, since they joined.</summary>
-    public static async Task<HashSet<Guid>> OfAsync(BlueChatDbContext db, Guid me, IReadOnlyCollection<Guid> channelIds, CancellationToken ct)
+    /// <param name="elsewhere">The channels are another organisation's and <paramref name="me"/> the person's stand-in there: the caller has checked
+    /// that they are in them, as the usual filter by organisation does not apply.</param>
+    public static async Task<HashSet<Guid>> OfAsync(BlueChatDbContext db, Guid me, IReadOnlyCollection<Guid> channelIds, CancellationToken ct, bool elsewhere = false)
     {
         if (channelIds.Count == 0)
         {
@@ -25,11 +27,12 @@ public static class ChannelUnread
             channel.Id,
             channel.Layout,
             // No date at all (read only through a share, never opened): nothing is marked until the first visit.
-            Since = db.ChannelPreferences.Where(item => item.UserId == me && item.ChannelId == channel.Id).Select(item => item.LastVisitedAt).FirstOrDefault()
-                ?? db.ChannelMembers.Where(item => item.UserId == me && item.ChannelId == channel.Id).Select(item => (DateTimeOffset?)item.CreatedAt).FirstOrDefault()
-                ?? db.TeamMembers.Where(item => item.UserId == me && item.TeamId == channel.TeamId).Select(item => (DateTimeOffset?)item.CreatedAt).FirstOrDefault(),
+            Since = db.ChannelPreferences.Where(item => item.UserId == me && item.ChannelId == channel.Id && item.DeletedAt == null).Select(item => item.LastVisitedAt).FirstOrDefault()
+                ?? db.ChannelMembers.Where(item => item.UserId == me && item.ChannelId == channel.Id && item.DeletedAt == null).Select(item => (DateTimeOffset?)item.CreatedAt).FirstOrDefault()
+                ?? db.TeamMembers.Where(item => item.UserId == me && item.TeamId == channel.TeamId && item.DeletedAt == null).Select(item => (DateTimeOffset?)item.CreatedAt).FirstOrDefault(),
         });
-        return (await since.Where(channel => db.Conversations.Any(post => post.ChannelId == channel.Id && post.LastMessageAt > channel.Since
+        return (await (elsewhere ? since.IgnoreQueryFilters() : since).Where(channel => db.Conversations.Any(post => post.ChannelId == channel.Id
+                && post.DeletedAt == null && post.LastMessageAt > channel.Since
                 && db.Messages.Any(message => message.ConversationId == post.Id && message.SenderId != me && message.DeletedAt == null
                     && message.Kind != MessageKind.System && message.CreatedAt > channel.Since
                     && (message.Sequence == 1 || channel.Layout == ChannelLayout.Posts))))

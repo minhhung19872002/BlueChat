@@ -16,8 +16,10 @@ public sealed record AddExternalChannelMember(Guid TeamId, Guid ChannelId, strin
 public sealed record GetExternalChannels : IRequest<IReadOnlyList<ExternalChannelDto>>;
 
 /// <param name="HostId">The host organisation, which the client names in <c>X-BlueChat-Host</c> to work in the channel.</param>
-/// <summary><c>MeId</c>: the person there (their stand-in in the host organisation), whose messages are theirs to edit or delete.</summary>
-public sealed record ExternalChannelDto(Guid HostId, string HostName, Guid TeamId, string TeamName, Guid ChannelId, string ChannelName, Guid MeId);
+/// <summary><c>MeId</c>: the person there (their stand-in in the host organisation), whose messages are theirs to edit or delete.
+/// <c>Unread</c>: something from others since their last visit (T-954).</summary>
+public sealed record ExternalChannelDto(Guid HostId, string HostName, Guid TeamId, string TeamName, Guid ChannelId, string ChannelName, Guid MeId,
+    bool Unread = false);
 
 public sealed class AddExternalChannelMemberValidator : AbstractValidator<AddExternalChannelMember>
 {
@@ -146,7 +148,13 @@ public sealed class GetExternalChannelsHandler(BlueChatDbContext db, ICurrentUse
             allowed[tid] = (await access.BetweenAsync(mine, tid, ct))?.DirectOutbound == true;
         }
 
-        return rows.Where(r => allowed[r.HostTid])
-            .Select(r => new ExternalChannelDto(r.HostId, r.HostName, r.TeamId, r.TeamName, r.ChannelId, r.ChannelName, r.MeId)).ToList();
+        var open = rows.Where(r => allowed[r.HostTid]).ToList();
+        var unread = new HashSet<Guid>();
+        foreach (var there in open.GroupBy(r => r.MeId, r => r.ChannelId))
+        {
+            unread.UnionWith(await ChannelUnread.OfAsync(db, there.Key, there.ToList(), ct, elsewhere: true));
+        }
+
+        return open.Select(r => new ExternalChannelDto(r.HostId, r.HostName, r.TeamId, r.TeamName, r.ChannelId, r.ChannelName, r.MeId, unread.Contains(r.ChannelId))).ToList();
     }
 }

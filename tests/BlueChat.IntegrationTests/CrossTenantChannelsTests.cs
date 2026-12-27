@@ -144,9 +144,16 @@ public sealed class CrossTenantChannelsTests(StackFixture stack)
         activity.TenantId.Should().Be((await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid());
         (activity.Payload.GetProperty("hostId").GetGuid(), activity.Payload.GetProperty("channelId").GetGuid()).Should().Be((northId, shared));
         var postId = post.GetProperty("postId").GetGuid();
+        // T-954: something new there marks the channel in his list until he visits it; what he writes himself does not.
+        async Task<bool> UnreadAsync() => (await DataAsync(await ben.GetAsync("/api/v1/external-channels"))).EnumerateArray().Single().GetProperty("unread").GetBoolean();
+        listed.GetProperty("unread").GetBoolean().Should().BeFalse();
+        (await UnreadAsync()).Should().BeTrue();
+        (await benHost.PostAsync($"/api/v1/activity/channels/{shared}/read", null)).EnsureSuccessStatusCode();
+        (await UnreadAsync()).Should().BeFalse();
         (await benHost.GetStringAsync(posts)).Should().Contain("Welcome, partners");
         var thanks = await DataAsync(await benHost.PostAsJsonAsync($"{posts}/{postId}/replies", new { clientMessageId = Guid.NewGuid(), text = "Thanks from South" }));
         (await ann.GetStringAsync(posts)).Should().Contain("Thanks from South");
+        (await UnreadAsync()).Should().BeFalse();
         // His own there, as the list says: he edits it, and reacts to Ann's post.
         thanks.GetProperty("senderId").GetGuid().Should().Be(listed.GetProperty("meId").GetGuid());
         (await DataAsync(await benHost.PutAsJsonAsync($"{posts}/{postId}/messages/{thanks.GetProperty("id").GetGuid()}", new { text = "Many thanks from South" })))
