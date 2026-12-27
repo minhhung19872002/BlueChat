@@ -117,7 +117,7 @@ const rows = [
     // One occurrence can be cancelled alone.
     a.once('dialog', (d) => d.accept());
     await item(a, titles.weekly).getByRole('button', { name: 'Tuỳ chọn khác', expanded: false }).click(); // T-947
-    await item(a, titles.weekly).getByRole('button', { name: 'Huỷ buổi này' }).click();
+    await item(a, titles.weekly).getByRole('button', { name: 'Huỷ buổi này', exact: true }).click();
     await until(async () => (await meetingNamed(a, titles.weekly)).filter((m) => !m.cancelled).length === 2, 'one cancelled');
   } },
   { id: 'T-142', title: 'Họp trong kênh', async check(x) {

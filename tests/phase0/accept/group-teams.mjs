@@ -47,7 +47,9 @@ const rows = [
   { id: 'P-CHAT-24', title: 'Nhóm cộng tác của BlueID có một nhóm trong BlueChat, theo tên, người và chủ của nó', shot: true, async check(x) {
     const { a, b } = x;
     const team = await until(() => teamNamed(a, x.name), 'the group has its team', wait);
-    if (team.managedByGroup !== true || !(await teamNamed(b, x.name))?.managedByGroup) throw new Error('the team does not say that a group manages it');
+    // B may come with the next round, when the first one ran between adding the owner and adding B.
+    const theirs = await until(() => teamNamed(b, x.name), 'B has the team', wait);
+    if (team.managedByGroup !== true || theirs.managedByGroup !== true) throw new Error('the team does not say that a group manages it');
     const members = (await api(a, 'GET', `/api/v1/teams/${team.id}/members`)).body.data;
     if (members.length !== 2) throw new Error(`${members.length} people in the team`);
     const refused = await api(a, 'PUT', `/api/v1/teams/${team.id}`, { name: 'Tên khác', description: null, visibility: team.visibility });
