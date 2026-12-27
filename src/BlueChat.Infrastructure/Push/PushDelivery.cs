@@ -259,16 +259,22 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         var activity = message.ActivityId is { } id
             ? await db.ActivityItems.IgnoreQueryFilters().Where(item => item.Id == id).Select(item => new { item.Kind, item.TeamId, item.ChannelId, item.ConversationId, item.MeetingId, item.Detail, item.Preview }).FirstOrDefaultAsync(ct)
             : null;
-        var kind = message.Kind switch
+        (string Key, string Detail) words = message.Kind switch
         {
-            PushKind.Call => "call",
-            PushKind.UrgentReminder => "urgent",
-            PushKind.Reminder => "reminder",
-            _ when activity is not null && Activity.NoteMention.Is(activity.Kind, activity.MeetingId) => "notemention",
-            _ => (activity?.Kind.ToString() ?? "Message").ToLowerInvariant(),
+            PushKind.Call => ("push.call", ""),
+            PushKind.UrgentReminder => ("push.urgent", ""),
+            PushKind.Reminder => ("push.reminder", ""),
+            _ when activity is not null => Activity.ActivityWords.Of(activity.Kind, activity.MeetingId, activity.Detail),
+            _ => ("push.message", ""),
         };
+        // Someone invited by e-mail who proposes another time (T-1010) is known by the address the entry carries.
+        if (activity is { Kind: ActivityKind.MeetingResponse, Preview: { } address } && message.ActorId is null)
+        {
+            actor = address;
+        }
+
         // An app's notification (T-090) names the app and its reason; other entries ignore the second value.
-        var title = string.Format(culture, JsonStringLocalizerFactory.Get($"push.{kind}", culture), actor, activity?.Detail ?? "");
+        var title = string.Format(culture, JsonStringLocalizerFactory.Get(words.Key, culture), actor, words.Detail);
         // Which chat of several people it comes from (T-940), as in the app; a group nobody named adds nothing.
         var chatId = text?.ConversationId ?? (message.Kind == PushKind.Call ? message.ConversationId : null);
         var place = chatId is null ? null : await db.Conversations.IgnoreQueryFilters()

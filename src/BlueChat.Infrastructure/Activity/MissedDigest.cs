@@ -53,9 +53,36 @@ public static class NoteMention
 {
     public static bool Is(ActivityKind kind, Guid? meetingId) => kind == ActivityKind.Mention && meetingId is not null;
 
-    public static string TextKey(ActivityKind kind, Guid? meetingId) => Is(kind, meetingId) ? "push.notemention" : $"push.{kind.ToString().ToLowerInvariant()}";
 
     public static string? Path(ActivityKind kind, Guid? meetingId) => Is(kind, meetingId) ? $"/calendar?notes={meetingId}" : null;
+}
+
+/// <summary>How pushes and emails say a feed entry: the text's key, and the second value in it (BUG-358).</summary>
+public static class ActivityWords
+{
+    public static (string Key, string Detail) Of(ActivityKind kind, Guid? meetingId, string? detail)
+    {
+        if (NoteMention.Is(kind, meetingId))
+        {
+            return ("push.notemention", detail ?? "");
+        }
+
+        // An answer to an invitation keeps which one before the title: "3|Planning".
+        if (kind == ActivityKind.MeetingResponse && detail?.Split('|', 2) is [var answer, var title])
+        {
+            return (answer switch
+            {
+                "1" => "push.meetingresponse.accepted",
+                "2" => "push.meetingresponse.tentative",
+                "3" => "push.meetingresponse.declined",
+                "4" => "push.meetingresponse.followed",
+                "5" => "push.meetingresponse.proposed",
+                _ => "push.meetingresponse",
+            }, title);
+        }
+
+        return ($"push.{kind.ToString().ToLowerInvariant()}", detail ?? "");
+    }
 }
 
 /// <summary>"Missed activity emails" (T-097). Microsoft Support (change-how-often-you-receive-missed-activity-emails,
@@ -186,8 +213,9 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
         var files = await Chat.MessageViews.FileNamesAsync(db, shown.Where(item => item.Text is "" && item.MessageId is not null).Select(item => item.MessageId!.Value).ToList(), ct);
         foreach (var item in shown)
         {
-            var actor = item.Actor ?? (item.ActorId is null ? "" : T("chat.hiddenAttendee"));
-            var line = string.Format(culture, T(NoteMention.TextKey(item.Kind, item.MeetingId)), actor, item.Detail ?? "");
+            var actor = item.Actor ?? (item.ActorId is null ? (item.Kind == ActivityKind.MeetingResponse ? item.Preview : null) ?? "" : T("chat.hiddenAttendee"));
+            var words = ActivityWords.Of(item.Kind, item.MeetingId, item.Detail);
+            var line = string.Format(culture, T(words.Key), actor, words.Detail);
             var place = NoteMention.Is(item.Kind, item.MeetingId) ? null : item.Channel is not null ? $"{item.Team} · {item.Channel}" : item.Chat ?? item.Team;
             var shownText = item.Text is null || item.ConversationId is not { } chat ? item.Text
                 : await Chat.MentionMasking.TextForAsync(senderMasks, chat, item.Text, item.Html ?? "", item.Mentions, userId, T("chat.hiddenAttendee"), ct);

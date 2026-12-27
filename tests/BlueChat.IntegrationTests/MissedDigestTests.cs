@@ -88,6 +88,45 @@ public sealed class MissedDigestTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Another_time_proposed_by_someone_invited_by_email_is_named_by_their_address()
+    {
+        // T-1010: they have no name here, and the entry carries their address.
+        var address = $"org.{Guid.NewGuid():N}@acme.test";
+        var tenant = "md-" + Guid.NewGuid().ToString("N")[..10];
+        var organiser = await PersonAsync(tenant, "Ann", address);
+        var ben = await PersonAsync(tenant, "Ben", null);
+        // The entry is shown to people of its chat, as a meeting's is.
+        var chat = (await StackFixture.DataAsync(await organiser.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Persistence.BlueChatDbContext>();
+            var tenantId = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(
+                Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.Users).Where(u => u.Id == organiser.Id).Select(u => u.TenantId));
+            db.ActivityItems.Add(new BlueChat.Domain.ActivityItem { TenantId = tenantId, UserId = organiser.Id, Kind = BlueChat.Domain.ActivityKind.MeetingResponse,
+                ConversationId = chat, Detail = "5|Planning", Preview = "guest@partner.test" });
+            await db.SaveChangesAsync();
+        }
+
+        await RunAsync(DateTimeOffset.UtcNow.AddMinutes(20));
+        var mail = (await InboxAsync(address)).Should().ContainSingle().Subject;
+        (await MessageAsync(mail.GetProperty("ID").GetString()!)).GetProperty("Text").GetString().Should().Contain("- guest@partner.test proposed another time for: Planning");
+    }
+
+    [Fact]
+    public void Every_kind_of_entry_has_words_in_pushes_and_emails()
+    {
+        // BUG-358: a kind without them showed its key.
+        foreach (var language in new[] { "en", "vi" })
+        {
+            var culture = System.Globalization.CultureInfo.GetCultureInfo(language);
+            var keys = Enum.GetValues<BlueChat.Domain.ActivityKind>().Select(kind => ActivityWords.Of(kind, null, "x").Key)
+                .Concat(Enumerable.Range(1, ActivityFeed.ProposedAnswer).Select(answer => ActivityWords.Of(BlueChat.Domain.ActivityKind.MeetingResponse, null, $"{answer}|x").Key))
+                .Append(ActivityWords.Of(BlueChat.Domain.ActivityKind.Mention, Guid.NewGuid(), "x").Key);
+            keys.Should().OnlyContain(key => BlueChat.Infrastructure.Localization.JsonStringLocalizerFactory.Get(key, culture) != key);
+        }
+    }
+
+    [Fact]
     public async Task Everyone_waiting_gets_a_turn_page_after_page()
     {
         var tenant = "md-" + Guid.NewGuid().ToString("N")[..10];
