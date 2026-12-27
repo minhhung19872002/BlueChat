@@ -1,5 +1,6 @@
 import { request } from "./client";
 import type { CallInfo } from "./calls";
+import type { GuestChatMessage } from "./guest";
 
 /** A meeting of another organisation the person is invited to (T-239); `meId` is the person there. Response: 0 none, 1 accepted,
  * 2 tentative, 3 declined. */
@@ -18,4 +19,9 @@ export const externalMeetingsApi = {
   respond: (m: ExternalMeeting, response: 1 | 2 | 3) => request<unknown>("POST", `/api/v1/meetings/${m.meetingId}/response`, { response }, host(m)),
   /** Starts the meeting's call, or joins the one going on. */
   join: (m: ExternalMeeting) => request<CallInfo>("POST", `/api/v1/chats/${m.conversationId}/calls`, { video: false }, host(m)),
+  /** The meeting's chat while I am in it (T-1015): what is new or changed since `after`, and writing there. */
+  chat: (hostId: string, callId: string, after: number) =>
+    request<{ messages: GuestChatMessage[]; cursor: number }>("GET", `/api/v1/calls/${callId}/outsider-chat?after=${after}`, undefined, { "X-BlueChat-Host": hostId }),
+  say: (hostId: string, callId: string, clientMessageId: string, text: string) =>
+    request<GuestChatMessage>("POST", `/api/v1/calls/${callId}/outsider-chat`, { clientMessageId, text }, { "X-BlueChat-Host": hostId }),
 };

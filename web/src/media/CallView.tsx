@@ -556,7 +556,7 @@ function CallFace({ person, name }: { person: CallParticipant | undefined; name:
 }
 
 export function CallView({ snapshot: given, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
-  speaker: chosenSpeaker = "", noAudio: joinedWithoutAudio = false, breakoutOf = null, branded = [], watermark = null, cartCaptions = false, lobbyChat = true, viewOnly: fullMeeting = false, guestCode = null, onSwitch, onHangUp }: {
+  speaker: chosenSpeaker = "", noAudio: joinedWithoutAudio = false, breakoutOf = null, branded = [], watermark = null, cartCaptions = false, lobbyChat = true, viewOnly: fullMeeting = false, guestCode = null, chatHost = null, onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
   permissions?: number; me?: string; meetingId?: string | null; speaker?: string;
   /** Joined with "Don't use audio" (T-700): the call is silent until I unmute. */
@@ -575,6 +575,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   viewOnly?: boolean;
   /** I am here without an account and the meeting's chat is open to me (T-1001): the code I joined by. */
   guestCode?: string | null;
+  /** The organisation whose meeting this is, when I am in it from another one and it gives me the chat (T-1015). */
+  chatHost?: string | null;
   onSwitch?: (conversationId: string, parentMeeting: string | null) => void; onHangUp: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -1031,7 +1033,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // "When someone sends a new message, a red dot will appear on" the chat button (T-930), until the chat is opened.
   const [chatNews, setChatNews] = useState(false);
   const [guestChatOff, setGuestChatOff] = useState(false);
-  const guestChats = guestCode !== null && !guestChatOff && !fullMeeting;
+  const guestChats = (guestCode !== null || chatHost !== null) && !guestChatOff && !fullMeeting;
   useEffect(() => {
     setChatNews(false);
     if (chatting || !conversationId) return;
@@ -1674,7 +1676,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {pollsOpen && townHallPolls.length > 0 && <TownHallPollsPanel polls={townHallPolls} onClose={() => setPollsOpen(false)} />}
       {commentsOpen && <CommentsPanel comments={snapshot.comments ?? []} selfId={connection.selfId} canWrite={canComment}
         onSend={(text) => connection.comment(text)} onClose={() => setCommentsOpen(false)} />}
-      {guestChats && <GuestChat code={guestCode} callId={callId} open={chatting} onClose={() => setChatting(false)} onNews={() => setChatNews(true)}
+      {guestChats && <GuestChat code={guestCode} hostId={chatHost} callId={callId} open={chatting} onClose={() => setChatting(false)} onNews={() => setChatNews(true)}
         onOff={() => { setGuestChatOff(true); setChatting(false); }} />}
       {!chatting && bubbles && conversationId && <ChatBubbles conversationId={conversationId} me={me} onOpen={() => setChatting(true)} />}
       {chatting && conversationId && <CallChat conversationId={conversationId} meetingId={meetingId} runsMeeting={runsMeeting(role)} onClose={() => setChatting(false)}

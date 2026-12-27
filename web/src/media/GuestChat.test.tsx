@@ -5,6 +5,8 @@ import { ApiError } from "../api/client";
 vi.mock("react-i18next", async (original) => ({ ...await original<object>(), useTranslation: () => ({ t: (key: string, values?: { names?: string }) => values?.names ? `${key}:${values.names}` : key, i18n: { language: "en" } }) }));
 const { guestChat, guestSend } = vi.hoisted(() => ({ guestChat: vi.fn(), guestSend: vi.fn() }));
 vi.mock("../api/guest", () => ({ guestChat, guestSend }));
+const outside = vi.hoisted(() => ({ chat: vi.fn(), say: vi.fn() }));
+vi.mock("../api/externalMeetings", () => ({ externalMeetingsApi: outside }));
 const { GuestChat } = await import("./GuestChat");
 
 const message = (id: string, sequence: number, text: string, more = {}) => ({ id, sequence, senderName: "Olga", mine: false, guest: false, text, files: [],
@@ -28,6 +30,22 @@ describe("a guest's meeting chat (T-1001)", () => {
     expect(guestChat).toHaveBeenLastCalledWith("abc", "c1", 7);
     expect(screen.queryByText("Hello")).toBeNull();
     expect(screen.getAllByRole("listitem")[0]?.textContent).toContain("Hello all");
+  });
+
+  it("goes through the meeting's organisation for someone of another one (T-1015)", async () => {
+    outside.chat.mockResolvedValue({ messages: [message("1", 1, "Welcome")], cursor: 4 });
+    outside.say.mockResolvedValue(message("2", 2, "Thanks", { mine: true }));
+    render(<GuestChat hostId="north" callId="c1" open {...calls()} />);
+    await settle();
+    expect(screen.getByText("Welcome")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Thanks" } });
+    fireEvent.click(screen.getByRole("button", { name: "call.lobbyChatSend" }));
+    await settle();
+    expect(outside.say).toHaveBeenCalledWith("north", "c1", expect.any(String), "Thanks");
+    expect(screen.getByText("Thanks")).toBeTruthy();
+    await settle(3_000);
+    expect(outside.chat).toHaveBeenLastCalledWith("north", "c1", 4);
+    expect(guestChat).not.toHaveBeenCalled();
   });
 
   it("marks news while closed, and tells when the chat was taken away", async () => {

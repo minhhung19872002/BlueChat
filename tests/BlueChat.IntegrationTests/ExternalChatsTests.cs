@@ -715,7 +715,32 @@ public sealed class ExternalChatsTests(StackFixture stack)
         var callId = call.GetProperty("id").GetGuid();
         (await DataAsync(await benHost.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("participant").GetString()
             .Should().Be(mine.GetProperty("meId").GetGuid().ToString("N"));
-        // Nothing else of the meeting through the host: not its chat, not its options.
+        // The meeting's chat while he is in it (T-1015): what was written since he was invited, and he writes back as himself.
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{conversationId}/messages", new { clientMessageId = Guid.NewGuid(), text = "Welcome, Ben" }));
+        var chatPath = $"/api/v1/calls/{callId}/outsider-chat";
+        var page = await DataAsync(await benHost.GetAsync(chatPath));
+        page.GetProperty("messages").EnumerateArray().Select(m => (m.GetProperty("senderName").GetString(), m.GetProperty("text").GetString(), m.GetProperty("mine").GetBoolean()))
+            .Should().Equal(("Ann", "Welcome, Ben", false));
+        var message = new { clientMessageId = Guid.NewGuid(), text = " Hello <b>all</b> " };
+        var written = await DataAsync(await benHost.PostAsJsonAsync(chatPath, message));
+        (await DataAsync(await benHost.PostAsJsonAsync(chatPath, message))).GetProperty("id").GetGuid().Should().Be(written.GetProperty("id").GetGuid(), "sent again after a lost answer");
+        (written.GetProperty("mine").GetBoolean(), written.GetProperty("guest").GetBoolean(), written.GetProperty("text").GetString()).Should().Be((true, false, "Hello <b>all</b>"));
+        var atAnns = (await DataAsync(await ann.GetAsync($"/api/v1/chats/{conversationId}/messages?limit=20"))).GetProperty("messages").EnumerateArray()
+            .Single(m => m.GetProperty("id").GetGuid() == written.GetProperty("id").GetGuid());
+        atAnns.GetProperty("senderId").GetGuid().Should().Be(mine.GetProperty("meId").GetGuid());
+        (await DataAsync(await benHost.GetAsync($"{chatPath}?after={page.GetProperty("cursor").GetInt64()}"))).GetProperty("messages").GetArrayLength().Should().Be(1);
+        // Only for people of other organisations: Ann has the chat itself. And only through the host.
+        (await ann.GetAsync(chatPath)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ben.GetAsync(chatPath)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Chat turned off in the meeting's options: no more of it.
+        var options = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>((await DataAsync(await ann.GetAsync($"/api/v1/meetings/{meetingId}/options"))).GetRawText())!;
+        options["chat"] = JsonSerializer.SerializeToElement((int)BlueChat.Application.Features.Meetings.MeetingChat.Off);
+        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/options", options));
+        (await benHost.GetAsync(chatPath)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await benHost.PostAsJsonAsync(chatPath, new { clientMessageId = Guid.NewGuid(), text = "?" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Nothing else of the meeting through the host: not its chat's own routes, not its options.
         (await benHost.GetAsync($"/api/v1/chats/{conversationId}/messages")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await benHost.GetAsync($"/api/v1/meetings/{meetingId}/options")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 

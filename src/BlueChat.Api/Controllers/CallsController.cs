@@ -368,6 +368,15 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<GuestChatMessageDto>> GuestSend(Guid callId, GuestMessageBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SendGuestMessage(Request.Headers[GuestPasses.Header].FirstOrDefault(), callId, body.ClientMessageId, body.Text ?? ""), ct));
 
+    /// <summary>The chat of a meeting for a person of another organisation who is in it (T-1015), through its organisation.</summary>
+    [HttpGet("calls/{callId:guid}/outsider-chat")]
+    public async Task<ApiResponse<GuestChatDto>> OutsiderChat(Guid callId, CancellationToken ct, [FromQuery] long after = 0) =>
+        ApiResponse.Ok(await mediator.Send(new GetOutsiderChat(callId, after), ct));
+
+    [HttpPost("calls/{callId:guid}/outsider-chat")]
+    public async Task<ApiResponse<GuestChatMessageDto>> OutsiderSend(Guid callId, GuestMessageBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SendOutsiderMessage(callId, body.ClientMessageId, body.Text ?? ""), ct));
+
     /// <summary>The same from a guest without an account (T-242), by their pass in the X-BC-Guest header.</summary>
     [AllowAnonymous]
     [HttpPost("guest/calls/{callId:guid}/quality")]

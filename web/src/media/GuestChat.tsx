@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { backInBox } from "../api/backInBox";
 import { ApiError } from "../api/client";
+import { externalMeetingsApi } from "../api/externalMeetings";
 import { guestChat, guestSend, type GuestChatMessage } from "../api/guest";
 import { dateFormat } from "../format";
 
@@ -16,9 +17,10 @@ function merged(shown: GuestChatMessage[], arrived: GuestChatMessage[]): GuestCh
 
 /**
  * The meeting's chat for someone without an account (T-1001): what is written while they are in the meeting, and a box for plain text.
+ * Also for someone of another organisation, in the meeting through its organisation `hostId` (T-1015).
  * It stays mounted while closed, so that `onNews` can mark the chat button. `onOff`: an organiser or the organisation took the chat away.
  */
-export function GuestChat({ code, callId, open, onClose, onNews, onOff }: { code: string; callId: string; open: boolean; onClose: () => void;
+export function GuestChat({ code, hostId, callId, open, onClose, onNews, onOff }: { code?: string | null; hostId?: string | null; callId: string; open: boolean; onClose: () => void;
   onNews: () => void; onOff: () => void }) {
   const { t, i18n } = useTranslation();
   const [messages, setMessages] = useState<GuestChatMessage[]>([]);
@@ -36,7 +38,7 @@ export function GuestChat({ code, callId, open, onClose, onNews, onOff }: { code
     let timer = 0;
     const ask = async () => {
       try {
-        const page = await guestChat(code, callId, cursor.current);
+        const page = await (hostId ? externalMeetingsApi.chat(hostId, callId, cursor.current) : guestChat(code ?? "", callId, cursor.current));
         if (!live) return;
         cursor.current = page.cursor;
         if (page.messages.length > 0) {
@@ -52,7 +54,7 @@ export function GuestChat({ code, callId, open, onClose, onNews, onOff }: { code
     };
     void ask();
     return () => { live = false; window.clearTimeout(timer); };
-  }, [code, callId, open]);
+  }, [code, hostId, callId, open]);
 
   const newest = messages[messages.length - 1]?.id;
   useEffect(() => { if (open && list.current) list.current.scrollTop = list.current.scrollHeight; }, [newest, open]);
@@ -65,7 +67,7 @@ export function GuestChat({ code, callId, open, onClose, onNews, onOff }: { code
     unsent.current = message;
     setError(null);
     setText(""); // free at once: what is typed meanwhile stays (BUG-175)
-    void guestSend(code, callId, message.id, body).then((stored) => {
+    void (hostId ? externalMeetingsApi.say(hostId, callId, message.id, body) : guestSend(code ?? "", callId, message.id, body)).then((stored) => {
       if (unsent.current === message) unsent.current = null;
       setMessages((shown) => merged(shown, [stored]));
     }).catch((failure: unknown) => {

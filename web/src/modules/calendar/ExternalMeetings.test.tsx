@@ -10,8 +10,8 @@ vi.mock("../../api/externalMeetings", () => ({ externalMeetingsApi: meetings }))
 vi.mock("../../api/externalChannels", () => ({ externalChannelsApi: channels }));
 vi.mock("../teams/ExternalMeeting", () => ({
   enterExternalMeeting: enter,
-  ExternalMeeting: ({ ticket, suspectedOrganizer }: { ticket: { callId: string }; suspectedOrganizer?: string | null }) =>
-    <p>{`in room ${ticket.callId}${suspectedOrganizer ? `, warned about ${suspectedOrganizer}` : ""}`}</p>,
+  ExternalMeeting: ({ ticket, suspectedOrganizer, chatHost }: { ticket: { callId: string }; suspectedOrganizer?: string | null; chatHost?: string | null }) =>
+    <p>{`in room ${ticket.callId}${suspectedOrganizer ? `, warned about ${suspectedOrganizer}` : ""}`}<i>{`chat of ${chatHost}`}</i></p>,
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -34,6 +34,7 @@ describe("meetings of other organisations in the calendar (T-239)", () => {
     await waitFor(() => expect(meetings.respond).toHaveBeenCalledWith(sync, 1));
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     expect(await screen.findByText("in room call1")).toBeTruthy();
+    expect(screen.getByText("chat of h1")).toBeTruthy();
     expect(meetings.join).toHaveBeenCalledWith(sync);
     expect(channels.ticket).toHaveBeenCalledWith(sync, "call1");
   });

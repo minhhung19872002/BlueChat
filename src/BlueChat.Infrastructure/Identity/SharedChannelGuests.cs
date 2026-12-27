@@ -38,6 +38,10 @@ public static partial class SharedChannelGuests
     [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/(ticket|quality|decline)/?$")]
     private static partial Regex Calls();
 
+    /// <summary>The chat of a meeting they are in (T-1015): read and write there, only while in it.</summary>
+    [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/outsider-chat/?$")]
+    private static partial Regex CallChat();
+
     [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/?$")]
     private static partial Regex Call();
 
@@ -54,8 +58,8 @@ public static partial class SharedChannelGuests
     /// <summary>A call's own routes, and a scheduled meeting's: also open to a person of an external chat or meeting (external access, not
     /// direct connect, T-239).</summary>
     public static bool IsCallPath(string method, PathString path) => path.Value is { } value
-        && ((HttpMethods.IsPost(method) && (Calls().IsMatch(value) || MeetingResponse().IsMatch(value) || ChatCall().IsMatch(value)))
-            || (HttpMethods.IsGet(method) && (Call().IsMatch(value) || Meeting().IsMatch(value))));
+        && ((HttpMethods.IsPost(method) && (Calls().IsMatch(value) || MeetingResponse().IsMatch(value) || ChatCall().IsMatch(value) || CallChat().IsMatch(value)))
+            || (HttpMethods.IsGet(method) && (Call().IsMatch(value) || Meeting().IsMatch(value) || CallChat().IsMatch(value))));
 
     /// <summary>The invited owner of a team of their organisation answers the invite, choosing one of their teams there.</summary>
     [GeneratedRegex(@"^/api/v1/teams/[0-9a-fA-F-]{36}/channels/[0-9a-fA-F-]{36}/external-shares/[0-9a-fA-F-]{36}/(accept|decline)/?$")]

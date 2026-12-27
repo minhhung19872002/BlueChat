@@ -22,6 +22,7 @@ public static class ApplicationServices
         services.AddScoped<ChatListEvents>();
         services.AddScoped<BlueChat.Application.Features.Files.FilesZipWriter>();
         services.AddScoped<BlueChat.Application.Features.Calls.GuestChats>();
+        services.AddScoped<BlueChat.Application.Features.Calls.OutsiderChats>();
         services.AddScoped<BlueChat.Application.Features.Teams.TeamAccess>();
         services.AddScoped<BlueChat.Application.Features.Teams.OrgWideTeams>();
         services.AddScoped<BlueChat.Infrastructure.Identity.IDirectoryListener>(sp => sp.GetRequiredService<BlueChat.Application.Features.Teams.OrgWideTeams>());
