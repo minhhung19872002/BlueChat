@@ -193,6 +193,8 @@
 button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer; padding: 0; margin-inline-start: auto; }
 .bc-forward-pick { font-size: 0.75rem; color: var(--bc-textMuted); display: inline-flex; gap: 0.3rem; align-items: center; }
 .bc-forward-bar { flex-wrap: wrap; }
+.bc-forward-bar > .bc-people-picker { flex: 1 1 100%; order: 1; }
+.bc-forward-bar .bc-people-results { max-block-size: 30vh; overflow-y: auto; }
 .bc-forward-bar input, .bc-forward-bar select { border: 1px solid var(--bc-border); border-radius: 0.4rem; padding: 0.3rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }
 .bc-link-preview-image { max-inline-size: 100%; max-block-size: 12rem; object-fit: cover; border-radius: 0.3rem; }
 .bc-emoji-picker { display: grid; gap: 0.4rem; inline-size: min(22rem, 100%); padding: 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); color: var(--bc-text); }

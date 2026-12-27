@@ -1596,6 +1596,7 @@
     "goToPinned": "Tới tin đã ghim",
     "readBy": "Đã đọc: {names}",
     "readByNone": "Chưa ai đọc.",
+    "forwardPeople": "Người khác, tìm theo tên…",
     "forwardPick": "Chuyển tiếp",
     "forwardCount": "Đã chọn {count}/{max}",
     "forwardNote": "Thêm ghi chú (không bắt buộc)",

@@ -1596,6 +1596,7 @@
     "goToPinned": "Go to the pinned message",
     "readBy": "Read by {names}",
     "readByNone": "Nobody has read it yet.",
+    "forwardPeople": "People by name…",
     "forwardPick": "Forward",
     "forwardCount": "{count} of {max} chosen",
     "forwardNote": "Add a note (optional)",
