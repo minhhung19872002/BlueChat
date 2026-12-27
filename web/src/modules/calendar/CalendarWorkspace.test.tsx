@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MyPresence } from "../../api/presence";
+import { keepMyPresence } from "../../presence/myPresence";
 import "../../i18n";
 
 const list = vi.fn();
@@ -583,6 +585,22 @@ describe("calendar", () => {
     cleanup();
     renderCalendar();
     expect(screen.getByRole("button", { name: "Work week" }).getAttribute("aria-pressed")).toBe("true");
+    vi.useRealTimers();
+  });
+
+  it("has the days I work in the work week (T-361)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-05T03:00:00Z") });
+    list.mockResolvedValue([]);
+    localStorage.setItem("bc.calendar.view", "workweek");
+    renderCalendar();
+    // Saturday, before my work days are known.
+    expect(await screen.findByRole("region", { name: /Monday, December 7, 2026/ })).toBeTruthy();
+    act(() => { keepMyPresence({ workDays: 0b1111100 } as MyPresence); });
+    expect(await screen.findByRole("region", { name: /Saturday, December 5, 2026/ })).toBeTruthy();
+    const days = within(screen.getByRole("group", { name: "Choose a day" })).getAllByRole("button");
+    expect(days.map((day) => day.getAttribute("aria-label")!.split(",")[0])).toEqual(["Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]);
+    act(() => { keepMyPresence({ workDays: null } as MyPresence); });
+    expect(await screen.findByRole("region", { name: /Monday, December 7, 2026/ })).toBeTruthy();
     vi.useRealTimers();
   });
 

@@ -3,12 +3,25 @@ import type { MyPresence } from "../api/presence";
 /** Availability.DoNotDisturb; this module is loaded by api/presence, so it takes only types from it. */
 const DO_NOT_DISTURB = 2;
 let mine: MyPresence | null = null;
+const watching = new Set<() => void>();
 
 /** The newest answer about my own presence, from whatever asked or changed it. */
 export function keepMyPresence(presence: MyPresence): MyPresence {
   mine = presence;
+  watching.forEach((changed) => changed());
   return presence;
 }
+
+export function watchMyPresence(changed: () => void): () => void {
+  watching.add(changed);
+  return () => { watching.delete(changed); };
+}
+
+/** Monday to Friday, for whoever has set no work hours; days are bits, Sunday bit 0. */
+export const USUAL_WORK_DAYS = 0b0111110;
+
+/** The days I work (T-482), as last answered. */
+export const myWorkDays = (): number => mine?.workDays || USUAL_WORK_DAYS;
 
 /**
  * Do not disturb (T-891): "they still receive chat messages, but banner notifications aren't displayed"; people on my priority access list

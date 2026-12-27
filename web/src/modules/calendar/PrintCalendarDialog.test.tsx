@@ -71,6 +71,8 @@ describe("print calendar (T-563)", () => {
     const wed = new Date("2026-12-02T00:00:00Z");
     expect(printDays("day", wed, wed)).toHaveLength(1);
     expect(printDays("workWeek", wed, wed)[0]!.toISOString().slice(0, 10)).toBe("2026-11-30");
+    expect(printDays("workWeek", wed, wed)).toHaveLength(5);
+    expect(printDays("workWeek", wed, wed, 0b1000001).map((day) => day.toISOString().slice(0, 10))).toEqual(["2026-12-05", "2026-12-06"]);
     expect(printDays("week", wed, wed)).toHaveLength(7);
     expect(printDays("month", wed, wed)).toHaveLength(31);
     expect(printDays("agenda", wed, new Date("2026-12-04T00:00:00Z"))).toHaveLength(3);

@@ -6,18 +6,19 @@ import { useTranslation } from "react-i18next";
 import { dateTimeFormat } from "../../dateFormats";
 import { calendarsApi, type SharedEvent } from "../../api/calendars";
 import { meetingsApi } from "../../api/meetings";
-import { addDays, addMonths, civilDayOf, monthGrid, sameDay, startOfWeek, zonedInstant } from "./calendarDates";
+import { myWorkDays, USUAL_WORK_DAYS } from "../../presence/myPresence";
+import { addDays, addMonths, civilDayOf, isWorkday, monthGrid, sameDay, startOfWeek, zonedInstant } from "./calendarDates";
 
 /** What to print (T-568): a list of the chosen days, or one day, work week, week or month from the first chosen day. */
 export const PRINT_VIEWS = ["agenda", "day", "workWeek", "week", "month"] as const;
 export type PrintView = (typeof PRINT_VIEWS)[number];
 
-/** The days a view prints, from the first chosen day (the agenda prints first..last). */
-export function printDays(view: PrintView, first: Date, last: Date): Date[] {
-  const [from, count] = view === "day" ? [first, 1] : view === "workWeek" ? [startOfWeek(first, 1), 5] : view === "week" ? [startOfWeek(first, 1), 7]
+/** The days a view prints, from the first chosen day (the agenda prints first..last); a work week has the days I work (T-361). */
+export function printDays(view: PrintView, first: Date, last: Date, workDays = USUAL_WORK_DAYS): Date[] {
+  const [from, count] = view === "day" ? [first, 1] : view === "week" || view === "workWeek" ? [startOfWeek(first, 1), 7]
     : view === "month" ? [new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), 1)), 0] : [first, Math.round((last.getTime() - first.getTime()) / 86_400_000) + 1];
   const days = view === "month" ? Math.round((addMonths(from, 1).getTime() - from.getTime()) / 86_400_000) : count;
-  return Array.from({ length: days }, (_, i) => addDays(from, i));
+  return Array.from({ length: days }, (_, i) => addDays(from, i)).filter((day) => view !== "workWeek" || isWorkday(day, workDays));
 }
 
 interface Row { at: string; end: string; title: string; owner: string | null; details: string | null; allDay?: boolean; zone?: string | null }
@@ -58,7 +59,7 @@ export function PrintCalendarDialog({ from, to, timeZone, onClose }: { from: Dat
     const chosen = new Date(`${start}T00:00:00Z`);
     const chosenLast = view === "agenda" ? new Date(`${end}T00:00:00Z`) : chosen;
     if (Number.isNaN(chosen.getTime()) || Number.isNaN(chosenLast.getTime()) || chosenLast < chosen || hours[1] <= hours[0]) { setFailed(true); return; }
-    const printed = printDays(view, chosen, chosenLast);
+    const printed = printDays(view, chosen, chosenLast, myWorkDays());
     const [first, last] = [printed[0]!, printed[printed.length - 1]!];
     const [rangeFrom, rangeTo] = [zonedInstant(first, 0, timeZone), zonedInstant(addDays(last, 1), 0, timeZone)];
     try {

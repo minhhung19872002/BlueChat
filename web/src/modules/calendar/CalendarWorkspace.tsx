@@ -1,17 +1,18 @@
 import { MoreOutlined, CalendarOutlined, DownOutlined, LeftOutlined, PlusOutlined, RightOutlined, UpOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Children, useState, useEffect, useRef, type ReactNode } from "react";
+import { Children, useState, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { dateTimeFormat } from "../../dateFormats";
 import { useCalls } from "../../media/CallProvider";
+import { myWorkDays, watchMyPresence } from "../../presence/myPresence";
 import { MEETING_CATEGORIES, MeetingResponse, meetingsApi, type Meeting, recapMeeting } from "../../api/meetings";
 import { holidaysApi, holidaysOn } from "../../api/holidays";
 import { localeWeekStart } from "../../format";
 import { describeRepeat } from "./repeat";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
-import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant, addMonths, monthGrid } from "./calendarDates";
+import { addDays, civilDayOf, civilToday, isWorkday, sameDay, startOfWeek, zonedInstant, addMonths, monthGrid } from "./calendarDates";
 import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
 import { BreakoutPanel } from "../../media/BreakoutPanel";
 import { ForwardMeetingDialog } from "./ForwardMeetingDialog";
@@ -64,12 +65,6 @@ import { PersonalTemplatesDialog } from "./PersonalTemplates";
 type CalendarView = "day" | "workweek" | "week" | "month" | "days";
 interface SavedView { name: string; view: CalendarView; dayCount: number; hiddenKinds: EventKind[]; showDeclined: boolean }
 
-/** Monday to Friday (T-361), the work week view; days are civil dates at UTC midnight. */
-function isWorkday(day: Date): boolean {
-  const weekday = day.getUTCDay();
-  return weekday >= 1 && weekday <= 5;
-}
-
 /** Calendars side by side, each under its owner's name (T-958); scrolling one up or down scrolls them all. One alone stands as it is. */
 function SideBySide({ names, children }: { names: string[]; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -94,7 +89,7 @@ export function CalendarWorkspace() {
   const configuredWeekStart = useSession((s) => s.settings.weekStart);
   const today = civilToday(new Date(), timeZone);
   const [selection, setSelection] = useState(() => civilToday(new Date(), timeZone));
-  /** Week (the default), work week (Monday to Friday, T-361) or month (T-145), kept on this device. */
+  /** Week (the default), work week (the days I work, T-361) or month (T-145), kept on this device. */
   const [view, setViewState] = useState<CalendarView>(() => {
     const kept = localStorage.getItem("bc.calendar.view");
     return kept === "day" || kept === "workweek" || kept === "month" || kept === "days" ? kept : "week";
@@ -122,10 +117,23 @@ export function CalendarWorkspace() {
   useEffect(() => {
     if (view === "days" && (selection < daysStart || selection >= addDays(daysStart, dayCount))) setDaysStart(selection);
   }, [view, selection, daysStart, dayCount]);
-  // The work week has no Saturday or Sunday: a weekend day chosen there moves on to the Monday after it.
+  // The work week has only the days I work: another day chosen there moves on to the next one of them, and back once my work days, read after
+  // this page opened, turn out to have it.
+  const workDays = useSyncExternalStore(watchMyPresence, myWorkDays);
+  const moved = useRef<{ from: Date; to: Date } | null>(null);
   useEffect(() => {
-    if (view === "workweek" && !isWorkday(selection)) setSelection((day) => addDays(day, day.getUTCDay() === 0 ? 1 : 2));
-  }, [selection, view]);
+    if (view !== "workweek") return;
+    const back = moved.current;
+    if (back && isWorkday(back.from, workDays)) {
+      moved.current = null;
+      if (sameDay(selection, back.to)) { setSelection(back.from); return; }
+    }
+    if (isWorkday(selection, workDays)) return;
+    let to = addDays(selection, 1);
+    while (!isWorkday(to, workDays)) to = addDays(to, 1);
+    moved.current = { from: selection, to };
+    setSelection(to);
+  }, [selection, view, workDays]);
   // "Your templates" (T-753).
   const [managingTemplates, setManagingTemplates] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -214,10 +222,10 @@ export function CalendarWorkspace() {
     return day.getTime() === civilDayOf(at, timeZone).getTime() ? pattern : t("meeting.repeatInZone", { pattern, zone: m.timeZone });
   };
 
-  // The days the week strip shows: all seven, or Monday to Friday in the work week.
+  // The days the week strip shows: all seven, or those I work in the work week.
   const shown = view === "day" ? [selection]
     : view === "days" ? Array.from({ length: dayCount }, (_, index) => addDays(daysStart, index))
-    : Array.from({ length: 7 }, (_, index) => addDays(week, index)).filter((day) => view !== "workweek" || isWorkday(day));
+    : Array.from({ length: 7 }, (_, index) => addDays(week, index)).filter((day) => view !== "workweek" || isWorkday(day, workDays));
   // How far the arrows move: a day, the run of days, a week or a month.
   const step = (direction: 1 | -1) => {
     if (view === "days") {

@@ -32,6 +32,11 @@ export function monthGrid(day: Date, firstDay: number): Date[] {
   return days;
 }
 
+/** Whether a civil day is among these work days (bits, Sunday bit 0). */
+export function isWorkday(day: Date, workDays: number): boolean {
+  return (workDays & (1 << day.getUTCDay())) !== 0;
+}
+
 export function sameDay(a: Date, b: Date): boolean {
   return a.getTime() === b.getTime();
 }
