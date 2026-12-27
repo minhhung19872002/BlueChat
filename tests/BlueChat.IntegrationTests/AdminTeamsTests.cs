@@ -15,9 +15,9 @@ public sealed class AdminTeamsTests(StackFixture stack)
 {
     private sealed record Person(HttpClient Client, Guid Id);
 
-    private async Task<Person> PersonAsync(string tenant, string name, string[]? roles = null)
+    private async Task<Person> PersonAsync(string tenant, string name, string[]? roles = null, string? email = null)
     {
-        var user = TestUser.New(tenant, name);
+        var user = TestUser.New(tenant, name, email);
         var client = stack.Client(stack.BlueId.Token(roles is null ? user : user with { Roles = roles }), "en");
         return new Person(client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
     }
@@ -72,8 +72,8 @@ public sealed class AdminTeamsTests(StackFixture stack)
         // an expired team is soft deleted and can be restored.
         var tenant = "expiry-" + Guid.NewGuid().ToString("N")[..10];
         var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
-        var bob = await PersonAsync(tenant, "Bob");
-        var cat = await PersonAsync(tenant, "Cat");
+        var bob = await PersonAsync(tenant, "Bob", email: $"bob@{tenant}.test");
+        var cat = await PersonAsync(tenant, "Cat", email: $"cat@{tenant}.test");
         var tenantId = (await DataAsync(await admin.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
         var created = await DataAsync(await bob.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Short lived", firstChannelName = "General", memberIds = new[] { cat.Id } }));
         var teamId = created.GetProperty("id").GetGuid();
@@ -96,6 +96,22 @@ public sealed class AdminTeamsTests(StackFixture stack)
         notices.Should().ContainSingle().Which.GetProperty("detail").GetString().Should().Be("10");
         (await DataAsync(await cat.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
             .Should().NotContain(item => item.GetProperty("kind").GetInt32() == (int)ActivityKind.TeamExpiring, "only owners are told");
+
+        // And mailed once; the other member is not.
+        async Task<List<string?>> MailsAsync(string who)
+        {
+            using var http = new HttpClient { BaseAddress = stack.MailApi };
+            return (await http.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={Uri.EscapeDataString($"to:{who}@{tenant}.test")}")).GetProperty("messages").EnumerateArray()
+                .Select(m => m.GetProperty("Subject").GetString()).Where(subject => subject!.Contains("expire", StringComparison.Ordinal)).ToList();
+        }
+
+        for (var i = 0; i < 100 && (await MailsAsync("bob")).Count == 0; i++)
+        {
+            await Task.Delay(100);
+        }
+
+        (await MailsAsync("bob")).Should().Equal("The team Short lived is about to expire");
+        (await MailsAsync("cat")).Should().BeEmpty();
 
         // A member's channel visit renews it.
         await DataAsync(await cat.Client.PostAsync($"/api/v1/activity/channels/{channelId}/read", null));

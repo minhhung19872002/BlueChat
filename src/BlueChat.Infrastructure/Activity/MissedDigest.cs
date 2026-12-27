@@ -284,7 +284,8 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
         return value switch { "off" => null, "daily" => TimeSpan.FromDays(1), _ => TimeSpan.FromHours(1) };
     }
 
-    private static string? Language(string? settingsJson) => Property(settingsJson, "language");
+    /// <summary>The language someone chose in their settings; null: their organisation's.</summary>
+    public static string? Language(string? settingsJson) => Property(settingsJson, "language");
 
     private static string? Property(string? json, string name)
     {

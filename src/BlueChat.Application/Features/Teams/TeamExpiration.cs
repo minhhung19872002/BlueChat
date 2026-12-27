@@ -1,9 +1,14 @@
+using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Activity;
 using BlueChat.Infrastructure.Audit;
 using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Configuration;
 using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Localization;
+using BlueChat.Infrastructure.Mail;
 using BlueChat.Infrastructure.Persistence;
 using BlueChat.Infrastructure.Realtime;
 using FluentValidation;
@@ -168,7 +173,8 @@ public sealed class TeamExpirySweep(BlueChatDbContext db, IServiceScopeFactory s
 }
 
 /// <summary>One team of <see cref="TeamExpirySweep"/>, in its own scope (the job acts as one of the team's people).</summary>
-public sealed class TeamExpiryStep(BlueChatDbContext db, JobIdentity identity, ActivityFeed activity, IUserEventPublisher events, AuditWriter audit)
+public sealed class TeamExpiryStep(BlueChatDbContext db, JobIdentity identity, ActivityFeed activity, IUserEventPublisher events, AuditWriter audit,
+    BcSettings settings, TimeProvider clock, ILogger<TeamExpiryStep> log)
 {
     public async Task<bool> RunAsync(Guid tenantId, Guid teamId, int days, DateTimeOffset? since, DateTimeOffset now, CancellationToken ct)
     {
@@ -229,9 +235,48 @@ public sealed class TeamExpiryStep(BlueChatDbContext db, JobIdentity identity, A
         else
         {
             await activity.PublishAsync(ct);
+            await MailAsync(tenantId, team, owners, expires, ct);
         }
 
         return true;
+    }
+
+    /// <summary>"If the group was created via Teams, the group owner will receive an email and a notification to renew through the activity section."
+    /// (Microsoft Learn "Microsoft 365 group expiration policy", updated 2026-03-13, read 2026-12-27.) A mail that does not go is logged: the
+    /// notification is there.</summary>
+    private async Task MailAsync(Guid tenantId, Team team, List<Guid> owners, DateTimeOffset expires, CancellationToken ct)
+    {
+        if (settings.Smtp is null)
+        {
+            return;
+        }
+
+        var people = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(user => user.TenantId == tenantId && owners.Contains(user.Id)
+                && user.DeletedAt == null && user.Status == UserStatus.Active && user.Email != null && user.Email != "")
+            .Select(user => new
+            {
+                user.Id, user.Email,
+                Settings = db.UserSettings.IgnoreQueryFilters().Where(item => item.TenantId == tenantId && item.UserId == user.Id && item.DeletedAt == null)
+                    .Select(item => item.Settings).FirstOrDefault(),
+            }).ToListAsync(ct);
+        var usual = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(tenant => tenant.Id == tenantId).Select(tenant => tenant.DefaultLocale).FirstOrDefaultAsync(ct) ?? "en";
+        var url = $"{settings.WebUrl}/teams?team={team.Id}";
+        foreach (var owner in people)
+        {
+            var culture = CultureInfo.GetCultureInfo(MissedDigest.Language(owner.Settings) ?? usual);
+            string Say(string key) => string.Format(culture, JsonStringLocalizerFactory.Get(key, culture), team.Name, expires.ToString("D", culture));
+            var body = Say("team.expiryMail.body");
+            try
+            {
+                await new SmtpSender(settings.Smtp, clock).SendAsync(new MailMessage(owner.Email!, Say("team.expiryMail.subject"), $"{body}\r\n\r\n{url}\r\n",
+                    $"<!doctype html><html><body style=\"font-family:system-ui,sans-serif\"><p>{WebUtility.HtmlEncode(body)}</p>"
+                    + $"<p><a href=\"{WebUtility.HtmlEncode(url)}\">{WebUtility.HtmlEncode(Say("team.expiryMail.open"))}</a></p></body></html>"), ct);
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                log.LogWarning(error, "The expiry mail for team {Team} was not sent to {Owner}", team.Id, owner.Id);
+            }
+        }
     }
 }
 
