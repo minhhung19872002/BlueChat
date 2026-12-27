@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Popconfirm } from "antd";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,8 +15,16 @@ import "./EventsPage.css";
 /** Meeting types the Events app holds (Domain MeetingType): webinars and town halls. */
 export const EVENT_TYPES = { webinar: 4, townHall: 5 } as const;
 const DAY = 86_400_000;
-/** What one listing covers: the meetings API answers at most 62 days, so the month behind and the month ahead. */
+/** What the page starts with: the meetings API answers at most 62 days, so the month behind and the month ahead. */
 export const WINDOW_DAYS = 31;
+
+/** The spans to ask for, in days from now: the first one, then 62 more days for each time earlier or later events were asked for. */
+export function eventSpans(earlier: number, later: number): [number, number][] {
+  const step = 2 * WINDOW_DAYS;
+  return [[-WINDOW_DAYS, WINDOW_DAYS],
+    ...Array.from({ length: earlier }, (_, i): [number, number] => [-WINDOW_DAYS - step * (i + 1), -WINDOW_DAYS - step * i]),
+    ...Array.from({ length: later }, (_, i): [number, number] => [WINDOW_DAYS + step * i, WINDOW_DAYS + step * (i + 1)])];
+}
 
 export const isEvent = (m: Meeting) => m.type === EVENT_TYPES.webinar || m.type === EVENT_TYPES.townHall;
 /** Mine to manage: I organise it or I am on its staff (co-organiser or presenter, T-497). */
@@ -38,15 +46,21 @@ export default function EventsPage() {
   const [creating, setCreating] = useState<"webinar" | "townHall" | null>(null);
   const queryClient = useQueryClient();
   const now = useMemo(() => new Date(), []);
-  const events = useQuery({
-    queryKey: ["events", now.toISOString()],
-    queryFn: () => meetingsApi.list(new Date(now.getTime() - WINDOW_DAYS * DAY), new Date(now.getTime() + WINDOW_DAYS * DAY)),
-  });
+  const [earlier, setEarlier] = useState(0);
+  const [later, setLater] = useState(0);
+  const at = (days: number) => new Date(now.getTime() + days * DAY);
+  const spans = eventSpans(earlier, later);
+  const parts = useQueries({ queries: spans.map(([from, to]) => ({
+    queryKey: ["events", now.toISOString(), from, to],
+    queryFn: () => meetingsApi.list(at(from), at(to)),
+  })) });
+  const loadingMore = parts.slice(1).some((part) => part.isLoading);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["events"] });
   // "explore new events" (T-863): the organisation's published webinars I am not in yet.
   const discoverable = useQuery({ queryKey: ["events", "discover"], queryFn: webinarsApi.discover, enabled: tab === "discover", staleTime: 60_000 });
 
-  const all = (events.data ?? []).filter(isEvent);
+  // One running across the edge of two spans is in both.
+  const all = [...new Map(parts.flatMap((part) => part.data ?? []).filter(isEvent).map((m) => [`${m.id}-${m.occurrenceStart ?? ""}`, m])).values()];
   const mine = all.filter((m) => manages(m, me?.userId));
   const invited = all.filter((m) => !manages(m, me?.userId) && !m.cancelled);
   // "Until an event is published, it will remain a draft" (T-860): drafts first, under their own heading.
@@ -55,6 +69,7 @@ export default function EventsPage() {
   const upcoming = shown.filter((m) => new Date(m.endAt) >= now).sort((a, b) => a.startAt.localeCompare(b.startAt));
   const past = shown.filter((m) => new Date(m.endAt) < now).sort((a, b) => b.startAt.localeCompare(a.startAt));
   const when = (m: Meeting) => dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(m.startAt));
+  const day = dateTimeFormat(i18n.language, { dateStyle: "medium", timeZone });
   const cancel = async (m: Meeting) => { await meetingsApi.cancel(m.id); refresh(); };
   const [failed, setFailed] = useState<string | null>(null);
   // "More options > Save as template" (T-862): "Add a template name and description so you can identify it later."
@@ -120,7 +135,7 @@ export default function EventsPage() {
       <button type="button" role="tab" aria-selected={tab === "discover"} onClick={() => setTab("discover")}>{t("events.discover")}</button>
     </div>
     <div role="tabpanel">
-      {events.isLoading ? <p>{t("events.loading")}</p> : events.isError ? <p role="alert">{t("events.failed")}</p> : <>
+      {parts[0]!.isLoading ? <p>{t("events.loading")}</p> : parts.some((part) => part.isError) ? <p role="alert">{t("events.failed")}</p> : <>
         {failed && <p role="alert">{failed}</p>}
         {savedTemplate && <p role="status">{t("events.templateSaved", { name: savedTemplate })}</p>}
         {templateOf && <form className="bc-event-template" aria-label={t("events.saveAsTemplate")} onSubmit={(event) => { event.preventDefault(); saveTemplate(); }}>
@@ -140,7 +155,9 @@ export default function EventsPage() {
         </form>}
         {drafts.length > 0 && list(t("events.drafts"), drafts, false)}
         {list(t("events.upcoming"), upcoming, false)}
+        <button type="button" className="bc-events-more" disabled={loadingMore} onClick={() => setLater((n) => n + 1)}>{t("events.showLater")}</button>
         {list(t("events.past"), past, true)}
+        <button type="button" className="bc-events-more" disabled={loadingMore} onClick={() => setEarlier((n) => n + 1)}>{t("events.showEarlier")}</button>
         {tab === "discover" && (() => {
           const known = new Set(all.map((m) => m.id));
           const more = (discoverable.data ?? []).filter((item) => !known.has(item.meetingId));
@@ -156,7 +173,8 @@ export default function EventsPage() {
               </li>)}</ul>}
           </section>;
         })()}
-        <p className="bc-event-none">{t("events.window", { days: WINDOW_DAYS })}</p>
+        <p className="bc-event-none">{loadingMore ? t("events.loading") : t("events.window", {
+          from: day.format(at(-WINDOW_DAYS * (1 + 2 * earlier))), to: day.format(at(WINDOW_DAYS * (1 + 2 * later))) })}</p>
       </>}
     </div>
     {creating === "webinar" && <NewWebinarDialog day={now} timeZone={timeZone} onClose={() => setCreating(null)} onCreated={refresh} />}

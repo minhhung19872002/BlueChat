@@ -4576,7 +4576,9 @@
     "cancelConfirm": "Huỷ \"{title}\"? Mọi người được mời sẽ được báo.",
     "loading": "Đang tải sự kiện…",
     "failed": "Không tải được sự kiện. Hãy tải lại trang rồi thử lại.",
-    "window": "Đang hiện sự kiện từ {days} ngày trước tới {days} ngày tới; sự kiện xa hơn xem trên Lịch."
+    "window": "Đang hiện sự kiện từ {from} đến {to}.",
+    "showLater": "Xem sự kiện xa hơn",
+    "showEarlier": "Xem sự kiện cũ hơn"
   },
   "webinar": {
     "mailSender": "Tên người gửi",

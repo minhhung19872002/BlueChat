@@ -32,6 +32,22 @@ const meeting = (id: string, type: number, days: number, extra: Record<string, u
 });
 
 describe("Events (T-834)", () => {
+  it("reaches events further ahead and further back, 62 days at a time", async () => {
+    const far = [meeting("Spring fair", 4, 60, { organizerId: "me" }), meeting("Now", 4, 3, { organizerId: "me" }), meeting("Last autumn", 5, -80, { organizerId: "me" })];
+    // As the API: what overlaps the span; the running one stands in each span asked for.
+    list.mockImplementation(async (from: Date, to: Date) => far.filter((m) => m.title === "Now" || (new Date(m.startAt) < to && new Date(m.endAt) > from)));
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Now");
+    expect(screen.queryByText("Spring fair")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show later events" }));
+    await screen.findByText("Spring fair");
+    expect(screen.queryByText("Last autumn")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show earlier events" }));
+    await screen.findByText("Last autumn");
+    expect(screen.getAllByText("Now")).toHaveLength(1);
+    for (const [from, to] of list.mock.calls as [Date, Date][]) expect(Math.round((to.getTime() - from.getTime()) / 86_400_000)).toBe(62);
+  });
+
   it("adds external presenters to a town hall of mine that is still to come (T-864)", async () => {
     list.mockResolvedValue([meeting("Launch", 4, 3, { organizerId: "me" }), meeting("Next hall", 5, 2, { organizerId: "me" }), meeting("Old hall", 5, -2, { organizerId: "me" }),
       meeting("Off hall", 5, 4, { organizerId: "me", cancelled: true })]);

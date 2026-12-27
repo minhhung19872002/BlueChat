@@ -4576,7 +4576,9 @@
     "cancelConfirm": "Cancel \"{title}\"? Everyone invited is told.",
     "loading": "Loading events…",
     "failed": "Events couldn't be loaded. Reload the page and try again.",
-    "window": "Showing events from {days} days back to {days} days ahead; older and later ones are on your calendar."
+    "window": "Showing events from {from} to {to}.",
+    "showLater": "Show later events",
+    "showEarlier": "Show earlier events"
   },
   "webinar": {
     "mailSender": "Sender name",
