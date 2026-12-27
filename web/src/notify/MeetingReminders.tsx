@@ -1,5 +1,5 @@
 import { notification } from "antd";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { MeetingResponse, meetingsApi, type Meeting } from "../api/meetings";
@@ -41,6 +41,15 @@ export function MeetingReminders() {
   const timeZone = useSession((state) => state.settings.timeZone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const sound = useSession((state) => state.settings.callSounds ?? true);
   const chime = useSession((state) => state.settings.notificationSounds?.meetings);
+  // Someone in the meeting needs no reminder of it, and on a phone it lay over the call's menu (BUG-364).
+  const shown = useRef(new Map<string, string>());
+  const inCall = useActiveCall((state) => state.conversationId);
+  useEffect(() => {
+    const key = inCall && shown.current.get(inCall);
+    if (!key) return;
+    notification.destroy(key);
+    shown.current.delete(inCall);
+  }, [inCall]);
   useEffect(() => {
     let live = true;
     let meetings: Meeting[] = [];
@@ -67,6 +76,7 @@ export function MeetingReminders() {
         notifyHost(m.title, description, "/calendar");
         if (inDesktopApp()) continue;
         if (sound) notifySound(chime);
+        if (m.conversationId) shown.current.set(m.conversationId, `reminder:${key}`);
         notification.open({ key: `reminder:${key}`, message: m.title, description, duration: 0,
           actions: <button type="button" onClick={() => { notification.destroy(`reminder:${key}`); navigate("/calendar"); }}>{t("notify.openCalendar")}</button> });
       }

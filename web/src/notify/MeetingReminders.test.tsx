@@ -9,6 +9,7 @@ const list = vi.hoisted(() => vi.fn());
 vi.mock("../api/meetings", async (original) => ({ ...(await original<typeof import("../api/meetings")>()), meetingsApi: { list: (from: Date, to: Date) => list(from, to) } }));
 const session = vi.hoisted(() => ({ settings: { timeZone: "UTC", callSounds: false } as Record<string, unknown> }));
 vi.mock("../store/session", () => ({ useSession: (select: (s: unknown) => unknown) => select(session) }));
+const { useActiveCall } = await import("../media/activeCall");
 const { MeetingReminders, dueReminders } = await import("./MeetingReminders");
 
 const now = new Date("2027-03-01T08:50:00Z").getTime();
@@ -50,6 +51,21 @@ describe("reminders before a meeting (T-1005)", () => {
     render(app);
     await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
     expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it("go once I am in that meeting, not when I am in another (BUG-364)", async () => {
+    const open = vi.spyOn(notification, "open").mockImplementation(() => undefined);
+    const destroy = vi.spyOn(notification, "destroy").mockImplementation(() => undefined);
+    list.mockResolvedValue([meeting()]);
+    render(<MemoryRouter><MeetingReminders /></MemoryRouter>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(open).toHaveBeenCalled();
+    act(() => useActiveCall.getState().set("c2"));
+    expect(destroy).not.toHaveBeenCalled();
+    act(() => useActiveCall.getState().set("c1"));
+    expect(destroy).toHaveBeenCalledWith("reminder:m1:2027-03-01T09:00:00Z");
+    act(() => useActiveCall.getState().set(null));
+    open.mockRestore(); destroy.mockRestore();
   });
 
   it("say nothing for a meeting moved since the calendar was read", async () => {
