@@ -663,6 +663,7 @@
     "pick": "Chọn {name}",
     "pickAll": "Chọn tất cả",
     "picked": "Đã chọn {count}",
+    "pickAtMost": "Mỗi lần tối đa {count} tệp.",
     "pickClear": "Bỏ chọn",
     "pickBar": "Tệp và thư mục đã chọn",
     "moveSelected": "Di chuyển đến…",

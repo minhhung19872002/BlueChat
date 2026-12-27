@@ -16,14 +16,16 @@ namespace BlueChat.Application.Features.Files;
 /// <summary>
 /// Several files and folders of a channel's Files tab as one ZIP (T-1004; Microsoft Support "Download files and folders from OneDrive or
 /// SharePoint", read 2026-12-27: "your browser will start downloading a .zip file containing all the files and folders you selected").
+/// Without a channel: files sent in chats, each one the person can read; the page names the ZIP after the chat.
 /// Answers what goes in it, everything checked, so that a refusal comes before the first byte.
 /// </summary>
-public sealed record GetFilesZip(Guid TeamId, Guid ChannelId, IReadOnlyList<Guid> FileIds, IReadOnlyList<Guid> FolderIds) : IRequest<FilesZip>;
+public sealed record GetFilesZip(Guid? TeamId, Guid? ChannelId, IReadOnlyList<Guid> FileIds, IReadOnlyList<Guid> FolderIds) : IRequest<FilesZip>;
 
 public sealed record FilesZipEntry(string Path, string ObjectKey, DateTimeOffset At);
 
 /// <param name="EmptyFolders">Folders with nothing in them, each ending in "/": they are in the ZIP too.</param>
-public sealed record FilesZip(string Name, IReadOnlyList<FilesZipEntry> Files, IReadOnlyList<string> EmptyFolders);
+/// <param name="Name">None for files of chats.</param>
+public sealed record FilesZip(string? Name, IReadOnlyList<FilesZipEntry> Files, IReadOnlyList<string> EmptyFolders);
 
 public static class FilesZipRules
 {
@@ -42,8 +44,8 @@ public sealed class GetFilesZipValidator : AbstractValidator<GetFilesZip>
 {
     public GetFilesZipValidator()
     {
-        RuleFor(request => request.TeamId).NotEmpty();
-        RuleFor(request => request.ChannelId).NotEmpty();
+        RuleFor(request => request).Must(request => request.TeamId is null == request.ChannelId is null && (request.ChannelId is not null || request.FolderIds.Count == 0))
+            .WithErrorCode("files_zip_empty");
         RuleFor(request => request).Must(request => request.FileIds.Count + request.FolderIds.Count is > 0 and <= FileTransferRules.MaxItems)
             .WithErrorCode("files_zip_empty");
     }
@@ -53,7 +55,7 @@ public sealed class GetFilesZipHandler(BlueChatDbContext db, ICurrentUser curren
 {
     public async Task<FilesZip> Handle(GetFilesZip request, CancellationToken ct)
     {
-        var (_, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
+        var channel = request is { TeamId: { } teamId, ChannelId: { } channelId } ? (await access.RequireChannelAsync(teamId, channelId, write: false, ct)).Channel : null;
         var entries = new List<FilesZipEntry>();
         var empty = new List<string>();
         var total = 0L;
@@ -83,7 +85,7 @@ public sealed class GetFilesZipHandler(BlueChatDbContext db, ICurrentUser curren
             entries.Add(new FilesZipEntry(folder + Free(file.Name, taken, true), file.ObjectKey, file.CreatedAt));
         }
 
-        var folders = await db.ChannelFolders.AsNoTracking().Where(folder => folder.ChannelId == channel.Id).ToListAsync(ct);
+        var folders = channel is null ? [] : await db.ChannelFolders.AsNoTracking().Where(folder => folder.ChannelId == channel.Id).ToListAsync(ct);
         foreach (var id in request.FolderIds.Distinct())
         {
             var folder = folders.FirstOrDefault(item => item.Id == id) ?? throw AppException.NotFound("folder_not_found");
@@ -93,7 +95,7 @@ public sealed class GetFilesZipHandler(BlueChatDbContext db, ICurrentUser curren
         foreach (var id in request.FileIds.Distinct())
         {
             var file = await FileAccess.RequireReadableAsync(db, currentUser, id, ct);
-            if (file.ChannelId != channel.Id || file.VersionOf is not null)
+            if ((channel is not null && file.ChannelId != channel.Id) || file.VersionOf is not null)
             {
                 throw AppException.NotFound("file_not_found");
             }
@@ -106,7 +108,7 @@ public sealed class GetFilesZipHandler(BlueChatDbContext db, ICurrentUser curren
             Add("", top, file);
         }
 
-        return new FilesZip(FilesZipRules.Part(request.FolderIds.Count == 1 && request.FileIds.Count == 0
+        return new FilesZip(channel is null ? null : FilesZipRules.Part(request.FolderIds.Count == 1 && request.FileIds.Count == 0
             ? folders.Single(item => item.Id == request.FolderIds[0]).Name : channel.Name) + ".zip", entries, empty);
 
         async Task AddFolderAsync(ChannelFolder folder, string parent, HashSet<string> siblings)
@@ -119,7 +121,7 @@ public sealed class GetFilesZipHandler(BlueChatDbContext db, ICurrentUser curren
                 await AddFolderAsync(child, path, taken);
             }
 
-            var files = await db.Files.AsNoTracking().Where(file => file.ChannelId == channel.Id && file.FolderId == folder.Id && file.LibraryAt != null
+            var files = await db.Files.AsNoTracking().Where(file => file.ChannelId == folder.ChannelId && file.FolderId == folder.Id && file.LibraryAt != null
                 && file.VersionOf == null && file.Status == FileStatus.Ready).OrderBy(file => file.Name).Take(FileTransferRules.MaxFolderFiles + 1).ToListAsync(ct);
             foreach (var file in files)
             {

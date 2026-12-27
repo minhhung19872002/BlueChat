@@ -102,8 +102,8 @@ export async function fileBlob(fileId: string, hostId?: string): Promise<Blob> {
   return response.blob();
 }
 
-/** Files and folders of a channel's Files tab, as one ZIP. */
-export interface FilesZip { teamId: string; channelId: string; fileIds: string[]; folderIds: string[] }
+/** Files and folders of a channel's Files tab, or without a channel files sent in chats, as one ZIP. */
+export interface FilesZip { teamId: string | null; channelId: string | null; fileIds: string[]; folderIds: string[] }
 
 /** The ZIP as an object URL (T-1004), with the name the server gives it. */
 export async function filesZipUrl(zip: FilesZip): Promise<{ url: string; name: string | null }> {

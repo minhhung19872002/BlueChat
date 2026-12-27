@@ -146,6 +146,32 @@ public sealed class FileTransferTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Files_of_a_chat_come_as_one_zip_to_the_people_in_it()
+    {
+        // T-1004: without a channel; the page names the ZIP after the chat.
+        var tenant = NewTenant();
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var outsider = await PersonAsync(tenant, "Outsider");
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        var first = await FileUploadTests.UploadAsync(ann.Client, chat, "plan.txt", "one"u8.ToArray());
+        var second = await FileUploadTests.UploadAsync(ann.Client, chat, "plan.txt", "two"u8.ToArray());
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { first, second } }));
+        static Task<HttpResponseMessage> ZipAsync(Person who, Guid[] files, Guid[]? folders = null) =>
+            who.Client.PostAsJsonAsync("/api/v1/files/zip", new { fileIds = files, folderIds = folders });
+
+        var answer = await ZipAsync(ben, [first, second]);
+        answer.StatusCode.Should().Be(HttpStatusCode.OK);
+        answer.Content.Headers.ContentDisposition!.FileNameStar.Should().BeNull();
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(await answer.Content.ReadAsByteArrayAsync()));
+        zip.Entries.Should().HaveCount(2);
+        zip.Entries.Select(e => e.FullName).Should().OnlyHaveUniqueItems().And.Contain("plan.txt");
+        (await ZipAsync(outsider, [first])).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ZipAsync(ben, [first], [Guid.NewGuid()])).StatusCode.Should().Be(HttpStatusCode.BadRequest, "folders are a channel's");
+    }
+
+    [Fact]
     public async Task Several_files_and_folders_move_within_a_channel_and_each_says_what_became_of_it()
     {
         var tenant = NewTenant();

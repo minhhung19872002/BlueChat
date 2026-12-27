@@ -663,6 +663,7 @@
     "pick": "Select {name}",
     "pickAll": "Select all",
     "picked": "{count} selected",
+    "pickAtMost": "At most {count} files at a time.",
     "pickClear": "Clear selection",
     "pickBar": "Selected files and folders",
     "moveSelected": "Move to…",
