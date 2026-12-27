@@ -2873,7 +2873,7 @@
     "onlyOccurrence": "only {day}",
     "inviteWholeSeries": "Whole series",
     "addToOne": "Add people to this occurrence",
-    "editOneHint": "Only this occurrence changes, and people you add are invited to it alone. To take someone off, edit the series.",
+    "editOneHint": "Only this occurrence changes. People you add are invited to it alone; people you remove stay invited to the others.",
     "editFollowing": "Edit this and all following",
     "editFollowingHint": "Earlier occurrences stay as they are. This one and all after it become a series with its own chat and link, and everyone is invited to it again.",
     "cancelFollowing": "Cancel this and all following",

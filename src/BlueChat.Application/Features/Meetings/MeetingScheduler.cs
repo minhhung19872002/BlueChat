@@ -71,7 +71,7 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
             .OrderBy(m => m.StartAt).Take(2000).ToListAsync(ct);
         var ids = meetings.Select(m => m.Id).ToList();
         var invitees = await db.MeetingInvitees.AsNoTracking().Where(i => ids.Contains(i.MeetingId) && i.UserId != null && people.Contains(i.UserId.Value))
-            .Select(i => new { i.MeetingId, UserId = i.UserId!.Value, i.Response }).ToListAsync(ct);
+            .ToListAsync(ct);
         var exceptions = await db.MeetingOccurrences.AsNoTracking().Where(o => ids.Contains(o.MeetingId)).ToListAsync(ct);
         // Each person's own "Show as" (T-349) wins: Free leaves them free, the others set the kind.
         var shownAs = await db.MeetingShowAs.AsNoTracking().Where(s => ids.Contains(s.MeetingId) && people.Contains(s.UserId))
@@ -86,17 +86,20 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
                 continue;
             }
 
+            // Someone invited to single occurrences only (T-960), or taken off some (T-1013), is busy at theirs.
+            var partly = new Dictionary<Guid, MeetingInvitee>();
             var who = new Dictionary<Guid, BusyKind>();
             if (slots.ContainsKey(meeting.OrganizerId))
             {
                 who[meeting.OrganizerId] = BusyKind.Busy;
             }
 
-            foreach (var invitee in invitees.Where(i => i.MeetingId == meeting.Id && !who.ContainsKey(i.UserId)))
+            foreach (var invitee in invitees.Where(i => i.MeetingId == meeting.Id && !who.ContainsKey(i.UserId!.Value)))
             {
                 if (invitee.Response != MeetingResponse.Declined)
                 {
-                    who[invitee.UserId] = invitee.Response == MeetingResponse.Accepted ? BusyKind.Busy : BusyKind.Tentative;
+                    partly[invitee.UserId!.Value] = invitee;
+                    who[invitee.UserId.Value] = invitee.Response == MeetingResponse.Accepted ? BusyKind.Busy : BusyKind.Tentative;
                 }
             }
 
@@ -113,7 +116,7 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
                     kind = chosen switch { MeetingShowAs.Tentative => BusyKind.Tentative, MeetingShowAs.OutOfOffice => BusyKind.OutOfOffice, _ => BusyKind.Busy };
                 }
 
-                slots[userId].AddRange(times.Select(time => new BusySlotDto(time.Start, time.End, kind)));
+                slots[userId].AddRange(times.Where(time => time.Original is not { } original || partly.GetValueOrDefault(userId)?.IsInvitedTo(original) != false).Select(time => new BusySlotDto(time.Start, time.End, kind)));
             }
         }
 
@@ -174,13 +177,13 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
         }
     }
 
-    /// <summary>The meeting's times in the range: itself, or each occurrence of a series as it is now (moved, not cancelled).</summary>
-    private static IEnumerable<(DateTimeOffset Start, DateTimeOffset End)> Times(Meeting meeting, IReadOnlyList<MeetingOccurrence> changed,
+    /// <summary>The meeting's times in the range: itself, or each occurrence of a series as it is now (moved, not cancelled), with when the rule puts it.</summary>
+    private static IEnumerable<(DateTimeOffset Start, DateTimeOffset End, DateTimeOffset? Original)> Times(Meeting meeting, IReadOnlyList<MeetingOccurrence> changed,
         DateTimeOffset from, DateTimeOffset to)
     {
         if (meeting.Recurrence is null)
         {
-            yield return (meeting.StartAt, meeting.EndAt);
+            yield return (meeting.StartAt, meeting.EndAt, null);
             yield break;
         }
 
@@ -189,13 +192,13 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
         {
             if (!byOriginal.ContainsKey(start) && Recurrence.EndOf(meeting, start) is var end && end > from)
             {
-                yield return (start, end);
+                yield return (start, end, start);
             }
         }
 
         foreach (var moved in changed.Where(o => !o.Cancelled && o.StartAt < to && o.EndAt > from))
         {
-            yield return (moved.StartAt, moved.EndAt);
+            yield return (moved.StartAt, moved.EndAt, moved.OriginalStart);
         }
     }
 }

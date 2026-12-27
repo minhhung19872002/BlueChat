@@ -81,6 +81,8 @@ public static class PresenceActivities
                 && (m.ChannelId == null || db.Channels.Any(c => c.Id == m.ChannelId && db.Teams.Any(t => t.Id == c.TeamId))) // not of a deleted team (BUG-212)
                 && (userIds.Contains(m.OrganizerId) || invited.Any(i => i.MeetingId == m.Id)))
             .OrderByDescending(m => m.StartAt).Take(500).ToListAsync(ct);
+        // The occurrences of a series going on now, by when the rule puts them: not everyone is invited to each (T-960, T-1013).
+        var going = new Dictionary<Guid, List<DateTimeOffset>>();
         var live = new List<Meeting>();
         var recurringIds = meetings.Where(m => m.Recurrence is not null).Select(m => m.Id).ToList();
         var exceptions = await db.MeetingOccurrences.AsNoTracking().Where(o => recurringIds.Contains(o.MeetingId)).ToListAsync(ct);
@@ -94,8 +96,9 @@ public static class PresenceActivities
 
             var changed = exceptions.Where(o => o.MeetingId == meeting.Id).ToDictionary(o => o.OriginalStart);
             var regular = Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, now - Recurrence.Reach(meeting), now.AddSeconds(1))
-                .Any(start => !changed.ContainsKey(start) && start <= now && Recurrence.EndOf(meeting, start) > now);
-            if (regular || changed.Values.Any(o => !o.Cancelled && o.StartAt <= now && o.EndAt > now))
+                .Where(start => !changed.ContainsKey(start) && start <= now && Recurrence.EndOf(meeting, start) > now);
+            going[meeting.Id] = [.. regular, .. changed.Values.Where(o => !o.Cancelled && o.StartAt <= now && o.EndAt > now).Select(o => o.OriginalStart)];
+            if (going[meeting.Id].Count > 0)
             {
                 live.Add(meeting);
             }
@@ -107,11 +110,12 @@ public static class PresenceActivities
         }
 
         var liveIds = live.Select(m => m.Id).ToList();
-        var invitees = await invited.Where(i => liveIds.Contains(i.MeetingId)).Select(i => new { i.MeetingId, UserId = i.UserId!.Value }).ToListAsync(ct);
+        var invitees = (await invited.AsNoTracking().Where(i => liveIds.Contains(i.MeetingId)).ToListAsync(ct))
+            .Where(i => !going.TryGetValue(i.MeetingId, out var starts) || starts.Any(i.IsInvitedTo));
         var shown = await db.MeetingShowAs.AsNoTracking().Where(s => liveIds.Contains(s.MeetingId) && userIds.Contains(s.UserId))
             .ToDictionaryAsync(s => (s.MeetingId, s.UserId), s => s.ShowAs, ct);
         return live.Select(m => (MeetingId: m.Id, UserId: m.OrganizerId)).Where(p => userIds.Contains(p.UserId))
-            .Concat(invitees.Select(i => (i.MeetingId, i.UserId))).Distinct()
+            .Concat(invitees.Select(i => (i.MeetingId, UserId: i.UserId!.Value))).Distinct()
             .Select(p => (p.UserId, shown.GetValueOrDefault(p, MeetingShowAs.Busy))).ToList();
     }
 }

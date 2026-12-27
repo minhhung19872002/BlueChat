@@ -439,8 +439,8 @@ export const meetingsApi = {
   moveOccurrence: (id: string, occurrence: string, startAt: Date, endAt: Date) =>
     request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`,
       { startAt: startAt.toISOString(), endAt: endAt.toISOString() }),
-  /** One occurrence's time, title, details (T-960) and place (T-1006); empty details or place are none. The invitees are people to add to it alone. */
-  editOccurrence: (id: string, occurrence: string, change: { startAt: string; endAt: string; title: string; descriptionHtml: string; location?: string; invitees?: MeetingInput["invitees"] }) =>
+  /** One occurrence's time, title, details (T-960) and place (T-1006); empty details or place are none. The invitees are people to add to it alone, the removed ones are taken off it alone (T-1013). */
+  editOccurrence: (id: string, occurrence: string, change: { startAt: string; endAt: string; title: string; descriptionHtml: string; location?: string; invitees?: MeetingInput["invitees"]; removed?: MeetingInput["invitees"] }) =>
     request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`, change),
   /** An answer, with a note for the organiser when given ("RSVP with note", T-549). */
   respond: (id: string, response: number, note?: string, occurrenceStart?: string, proposal?: { startAt: string; endAt: string }) =>

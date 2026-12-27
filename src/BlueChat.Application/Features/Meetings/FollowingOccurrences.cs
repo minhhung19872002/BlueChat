@@ -167,6 +167,13 @@ public sealed class ChangeFollowingHandler(BlueChatDbContext db, FollowingOccurr
             MeetingId = rest.Id, UserId = i.UserId, Email = i.Email, Required = i.Required, OnlyOccurrence = i.OnlyOccurrence,
         }).ToList();
         db.MeetingInvitees.AddRange(added);
+        // Those taken off occurrences from here on (T-1013) stay off them.
+        var off = await db.MeetingInvitees.AsNoTracking().Where(i => i.MeetingId == meeting.Id && i.NotOccurrences.Count > 0).ToListAsync(ct);
+        foreach (var invitee in await db.MeetingInvitees.Where(i => i.MeetingId == rest.Id).ToListAsync(ct))
+        {
+            invitee.NotOccurrences = [.. off.Where(i => i.UserId == invitee.UserId && i.Email == invitee.Email).SelectMany(i => i.NotOccurrences).Where(o => o >= start)];
+        }
+
         await following.EndBeforeAsync(meeting, start, rest, now, ct);
         if (!kept)
         {

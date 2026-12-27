@@ -269,12 +269,12 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new AnnounceToBreakouts(meetingId, body.Text), ct));
 
     public sealed record OccurrenceBody(DateTimeOffset StartAt, DateTimeOffset EndAt, string? Title = null, string? DescriptionHtml = null, string? Location = null,
-        IReadOnlyList<MeetingInviteeInput>? Invitees = null);
+        IReadOnlyList<MeetingInviteeInput>? Invitees = null, IReadOnlyList<MeetingInviteeInput>? Removed = null);
 
     /// <summary>Change one occurrence of a recurring meeting (T-141, T-960): its time, and its own title, details and place when given; <c>occurrence</c> is when the rule puts it (ISO 8601).</summary>
     [HttpPut("{meetingId:guid}/occurrences")]
     public async Task<ApiResponse<MeetingDto>> ChangeOccurrence(Guid meetingId, [FromQuery] DateTimeOffset occurrence, OccurrenceBody body,
-        CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new ChangeOccurrence(meetingId, occurrence, body.StartAt, body.EndAt, body.Title, body.DescriptionHtml, body.Location, body.Invitees), ct));
+        CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new ChangeOccurrence(meetingId, occurrence, body.StartAt, body.EndAt, body.Title, body.DescriptionHtml, body.Location, body.Invitees, body.Removed), ct));
 
     /// <summary>Cancel one occurrence of a recurring meeting (T-141).</summary>
     [HttpPost("{meetingId:guid}/occurrences/cancel")]

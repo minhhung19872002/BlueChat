@@ -779,6 +779,12 @@ internal static class SeriesExceptions
         {
             invitee.OnlyOccurrence = SameDay(invitee.OnlyOccurrence!.Value) ?? invitee.OnlyOccurrence;
         }
+
+        // Those taken off single occurrences (T-1013) stay off that day's.
+        foreach (var invitee in await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.NotOccurrences.Count > 0).ToListAsync(ct))
+        {
+            invitee.NotOccurrences = [.. invitee.NotOccurrences.Select(SameDay).OfType<DateTimeOffset>()];
+        }
     }
 }
 
@@ -822,15 +828,14 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
         var me = access.UserId;
         var answers = (await db.MeetingOccurrenceResponses.AsNoTracking().Where(r => recurringIds.Contains(r.MeetingId)).ToListAsync(ct))
             .ToDictionary(r => (r.MeetingId, r.OriginalStart, r.UserId), r => r.Response);
-        // Invited to one occurrence only (T-747): just that one shows, and they are among the people of that one alone.
+        // Invited to one occurrence only (T-747): just that one shows, and they are among the people of that one alone. Taken off one (T-1013): the others.
         static string Who(Guid? userId, string? email) => userId?.ToString() ?? email ?? "";
-        var onlyIn = (await db.MeetingInvitees.AsNoTracking().Where(i => recurringIds.Contains(i.MeetingId) && i.OnlyOccurrence != null)
-            .Select(i => new { i.MeetingId, i.UserId, i.Email, i.OnlyOccurrence }).ToListAsync(ct))
-            .ToDictionary(i => (i.MeetingId, Who(i.UserId, i.Email)), i => i.OnlyOccurrence!.Value);
+        var partly = (await db.MeetingInvitees.AsNoTracking().Where(i => recurringIds.Contains(i.MeetingId) && (i.OnlyOccurrence != null || i.NotOccurrences.Count > 0))
+            .ToListAsync(ct)).ToDictionary(i => (i.MeetingId, Who(i.UserId, i.Email)));
         MeetingDto Of(MeetingDto dto, DateTimeOffset start) => dto with
         {
             MyResponse = dto.MyResponse is not null && answers.TryGetValue((dto.Id, start, me), out var own) ? own : dto.MyResponse,
-            Invitees = [.. dto.Invitees.Where(i => !onlyIn.TryGetValue((dto.Id, Who(i.UserId, i.Email)), out var only) || only == start)
+            Invitees = [.. dto.Invitees.Where(i => !partly.TryGetValue((dto.Id, Who(i.UserId, i.Email)), out var row) || row.IsInvitedTo(start))
                 .Select(i => i.UserId is { } id && answers.TryGetValue((dto.Id, start, id), out var answer) ? i with { Response = answer } : i)],
         };
         var occurrences = new List<MeetingDto>();
@@ -845,10 +850,10 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
             // Each occurrence in the range, as the meeting with that occurrence's times (T-141); one moved or cancelled on its
             // own shows as it is now, also when it was moved into the range from outside it.
             var changed = exceptions.Where(o => o.MeetingId == meeting.Id).ToDictionary(o => o.OriginalStart);
-            var only = onlyIn.TryGetValue((meeting.Id, Who(me, null)), out var single) && meeting.OrganizerId != me ? single : (DateTimeOffset?)null;
+            var mine = meeting.OrganizerId != me ? partly.GetValueOrDefault((meeting.Id, Who(me, null))) : null;
             foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, from - Recurrence.Reach(meeting), to))
             {
-                if (changed.ContainsKey(start) || (only is not null && start != only))
+                if (changed.ContainsKey(start) || mine?.IsInvitedTo(start) == false)
                 {
                     continue;
                 }
@@ -859,7 +864,7 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
                 }
             }
 
-            foreach (var exception in changed.Values.Where(o => o.StartAt < to && o.EndAt > from && (only is null || o.OriginalStart == only)))
+            foreach (var exception in changed.Values.Where(o => o.StartAt < to && o.EndAt > from && mine?.IsInvitedTo(o.OriginalStart) != false))
             {
                 occurrences.Add(MeetingOccurrences.Shown(Of(dto, exception.OriginalStart), exception) with
                 {
@@ -945,6 +950,11 @@ public sealed partial class RespondToMeetingHandler(BlueChatDbContext db, ICurre
 
         if (request.OccurrenceStart is { } occurrenceStart)
         {
+            if (!invitee.IsInvitedTo(occurrenceStart.ToUniversalTime()))
+            {
+                throw AppException.Forbidden("meeting_not_invited");
+            }
+
             await AnswerOccurrenceAsync(meeting, occurrenceStart.ToUniversalTime(), request.Response, request.RepliedAt, ct);
             await db.SaveChangesAsync(ct);
             await activity.PublishAsync(ct);
@@ -1112,7 +1122,9 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
 
         // Invited to one occurrence only, and now forwarded the series: they are invited to all of it (T-960).
         var ones = only is null ? invited.Where(i => i.OnlyOccurrence is not null).ToList() : [];
-        var already = invited.Except(ones).Select(i => i.UserId!.Value).ToList();
+        // Taken off this occurrence (T-1013), and now forwarded it: they are invited to it again.
+        var back = only is { } again ? invited.Where(i => !i.IsInvitedTo(again)).ToList() : [];
+        var already = invited.Except(ones).Except(back).Select(i => i.UserId!.Value).ToList();
         var chatMembers = await db.ConversationMembers.Where(m => m.ConversationId == meeting.ConversationId).Select(m => m.UserId).ToListAsync(ct);
         var now = clock.GetUtcNow();
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
@@ -1125,7 +1137,7 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
             activity.MeetingInvite(invitee.UserId!.Value, meeting.ConversationId, meeting.Title, note);
         }
 
-        foreach (var userId in request.UserIds.Where(id => !already.Contains(id) && ones.All(i => i.UserId != id)))
+        foreach (var userId in request.UserIds.Where(id => invited.All(i => i.UserId != id)))
         {
             var invitee = new MeetingInvitee { MeetingId = meeting.Id, UserId = userId, Required = false, OnlyOccurrence = only };
             db.MeetingInvitees.Add(invitee);
@@ -1142,12 +1154,19 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
             activity.MeetingInvite(userId, meeting.ConversationId, meeting.Title, note);
         }
 
-        if (added.Count > 0)
+        foreach (var invitee in back)
+        {
+            MeetingOccurrences.TakeBack(invitee, only!.Value);
+            activity.MeetingInvite(invitee.UserId!.Value, meeting.ConversationId, meeting.Title, note);
+        }
+
+        if (added.Count + back.Count > 0)
         {
             var names = await db.Users.Where(u => request.UserIds.Contains(u.Id) && !already.Contains(u.Id)).Select(u => u.DisplayName).ToListAsync(ct);
             await activity.PrepareCalendarAsync([meeting.OrganizerId], "forwarded", ct);
             activity.MeetingForwarded(meeting.OrganizerId, meeting.ConversationId, meeting.Title, string.Join(", ", names.Order()));
             await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", added, now, ct);
+            await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", back, now, ct, only);
         }
 
         await db.SaveChangesAsync(ct);

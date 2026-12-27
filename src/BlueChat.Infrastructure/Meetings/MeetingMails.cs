@@ -125,10 +125,9 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             return;
         }
 
-        var invitees = await db.MeetingInvitees.IgnoreQueryFilters()
-            .Where(i => i.MeetingId == meeting.Id && i.DeletedAt == null
-                // People of one occurrence are named with that one alone.
-                && (i.OnlyOccurrence == null || i.OnlyOccurrence == mail.OccurrenceStart)).ToListAsync(ct);
+        // People of one occurrence are named with that one alone, those taken off one (T-1013) with the others.
+        var invitees = (await db.MeetingInvitees.IgnoreQueryFilters().Where(i => i.MeetingId == meeting.Id && i.DeletedAt == null).ToListAsync(ct))
+            .Where(i => mail.OccurrenceStart is { } one ? i.IsInvitedTo(one) : i.OnlyOccurrence is null).ToList();
         var people = invitees.Select(i => i.UserId).Append(meeting.OrganizerId).OfType<Guid>().ToList();
         var users = await db.Users.IgnoreQueryFilters().Where(u => people.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
         var organizer = users.GetValueOrDefault(meeting.OrganizerId);
@@ -215,10 +214,13 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
 
         // Where their calendar app sends the answer (T-977): their own reply address, else the organiser's as ever.
         var replyTo = await ReplyAddressAsync(db, meeting, mail, ct);
+        // The occurrences this person was taken off on their own are left out of their series, as the cancelled ones are.
+        var off = invitees.FirstOrDefault(i => string.Equals(i.UserId is { } known ? users.GetValueOrDefault(known)?.Email : i.Email, mail.Email, StringComparison.OrdinalIgnoreCase))
+            ?.NotOccurrences ?? [];
         var e = new ICalendarEvent(meeting.IcsUid, mail.Sequence, start, end, meeting.TimeZone, meeting.Recurrence,
             title, description.ToString().TrimEnd(), joinUrl, replyTo ?? (mail.JoinUrl is null ? organizer?.Email ?? settings.Smtp!.From : settings.Smtp!.From),
             organizer?.DisplayName, attendees,
-            mail.OccurrenceStart, exceptions.Where(o => o.Cancelled).Select(o => o.OriginalStart).Order().ToList(), place, meeting.AllDay,
+            mail.OccurrenceStart, exceptions.Where(o => o.Cancelled).Select(o => o.OriginalStart).Union(off).Order().ToList(), place, meeting.AllDay,
             meeting is { Type: MeetingType.Scheduled, Recurrence: null } && !IsFalse(meeting.Options, "allowTimeProposals"));
         var cancel = mail.Method == "CANCEL";
         var calendar = cancel ? ICalendar.Cancel(e, now) : ICalendar.Request(e, now);

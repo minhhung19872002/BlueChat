@@ -2305,6 +2305,12 @@ public sealed class MeetingInvitee : Entity
     /// <summary>Invited to one occurrence of a recurring meeting only (T-747: forwarded "this occurrence"): its original start; null for all.</summary>
     public DateTimeOffset? OnlyOccurrence { get; set; }
 
+    /// <summary>Occurrences of the series they were taken off on their own (T-1013): their original starts (UTC). Replaced, never changed in place.</summary>
+    public List<DateTimeOffset> NotOccurrences { get; set; } = [];
+
+    /// <summary>Whether they are invited to the occurrence the rule puts at <paramref name="original"/>.</summary>
+    public bool IsInvitedTo(DateTimeOffset original) => (OnlyOccurrence is null || OnlyOccurrence == original) && !NotOccurrences.Contains(original);
+
     /// <summary>The secret part of the address their calendar app sends its answer to (T-977, docs/00 D141); null when their invitations name the
     /// organiser's own address.</summary>
     public string? ReplyToken { get; set; }

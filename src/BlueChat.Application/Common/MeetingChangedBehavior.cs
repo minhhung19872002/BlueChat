@@ -32,7 +32,7 @@ public sealed class MeetingChangedBehavior<TRequest, TResponse>(BlueChatDbContex
             _ => null,
         };
         // Those an update takes off the list are told too, so they are read before it.
-        var people = request is UpdateMeeting ? await InvitedAsync(changed!.Value, cancellationToken) : [];
+        var people = request is UpdateMeeting or ChangeOccurrence ? await InvitedAsync(changed!.Value, cancellationToken) : [];
         var response = await next(cancellationToken);
         changed ??= request is CreateMeeting && response is CreatedMeetingDto created ? created.Meeting.Id : null;
         if (changed is not { } meetingId)

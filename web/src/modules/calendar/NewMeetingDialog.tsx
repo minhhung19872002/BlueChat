@@ -51,7 +51,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
    * Editing a one-off meeting I organise (T-796; same page: "You can also change the meeting time by opening the meeting details, choosing a
    * new time, and selecting Send update."): its title, time, length, details and invitees; the Scheduler leaves this meeting out.
    * A series (T-946) is edited as a whole, in its own time zone: every occurrence gets the new time; its pattern stays unless another is chosen.
-   * One occurrence of it (T-960) has its own time, title and details, and people can be added to it alone; the others are the series'.
+   * One occurrence of it (T-960) has its own time, title and details, and people can be added to it or taken off it (T-1013) alone; the others are the series'.
    */
   edit?: Meeting;
   /** Scheduled on someone else's calendar I may edit (T-560): theirs, without a room; in one of my channels the owner is in too (T-833). */
@@ -97,9 +97,11 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   const [invitees, setInvitees] = useState<Invitee[]>(() => (source?.invitees ?? []).filter((i) => i.userId || i.email).map((i) => ({
     key: i.userId ?? i.email!, label: i.displayName ?? i.email ?? "", userId: i.userId ?? undefined, email: i.userId ? undefined : i.email ?? undefined, required: i.required,
     ...(edit && i.onlyOccurrence ? { only: i.onlyOccurrence } : {}) })));
-  // For one occurrence, those invited already stay as they are: only the added go with it.
-  const [fixed] = useState(() => new Set(one ? invitees.map((i) => i.key) : []));
+  // For one occurrence, only who is added to it and who is taken off it (T-1013) go with the change.
+  const [before] = useState<Invitee[]>(one ? invitees : []);
+  const fixed = new Set(before.map((i) => i.key));
   const added = invitees.filter((i) => !fixed.has(i.key));
+  const removed = before.filter((i) => !invitees.some((x) => x.key === i.key));
   // "Add channel" (T-142): one standard or shared channel of a team I am in; private channels cannot hold meetings.
   const [channel, setChannel] = useState(initialChannel);
   const teams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams() });
@@ -173,7 +175,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         const descriptionHtml = details.trim() === plainText(edit.descriptionHtml) ? edit.descriptionHtml : details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null;
         if (one) {
           onCreated(await meetingsApi.editOccurrence(edit.id, one, { title: title.trim(), descriptionHtml: descriptionHtml ?? "", ...(location.trim() !== (edit.location ?? "") ? { location: location.trim() } : {}),
-            ...span, ...(added.length > 0 ? { invitees: added.map(asInput) } : {}) }));
+            ...span, ...(added.length > 0 ? { invitees: added.map(asInput) } : {}), ...(removed.length > 0 ? { removed: removed.map(asInput) } : {}) }));
           onClose();
           return;
         }
@@ -297,7 +299,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
             <span>{i.label}{!one && i.only && !i.wholeSeries && ` · ${t("meeting.onlyOccurrence", { day: new Date(i.only).toLocaleDateString(i18n.language, { timeZone }) })}`}</span>
             {!one && i.only && <label><input type="checkbox" checked={!!i.wholeSeries} onChange={(e) => setInvitees((list) => list.map((x) => x.key === i.key ? { ...x, wholeSeries: e.target.checked } : x))} />{t("meeting.inviteWholeSeries")}</label>}
             {!fixed.has(i.key) && <label><input type="checkbox" checked={i.required} onChange={(e) => setInvitees((list) => list.map((x) => x.key === i.key ? { ...x, required: e.target.checked } : x))} />{t("meeting.required")}</label>}
-            {!fixed.has(i.key) && <button type="button" aria-label={t("meeting.remove", { name: i.label })} onClick={() => setInvitees((list) => list.filter((x) => x.key !== i.key))}>×</button>}
+            <button type="button" aria-label={t("meeting.remove", { name: i.label })} onClick={() => setInvitees((list) => list.filter((x) => x.key !== i.key))}>×</button>
           </li>
         ))}
       </ul>}

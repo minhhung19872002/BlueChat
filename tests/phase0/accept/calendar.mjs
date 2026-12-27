@@ -199,6 +199,34 @@ const rows = [
     }
     return b;
   } },
+  { id: 'T-1013', title: 'Bớt người khỏi riêng một buổi rồi mời lại (T-960): người đó chỉ mất đúng buổi ấy', async check(x) {
+    const { a, b, mb } = x;
+    const title = `Bớt người ${run} ${x.size.name}`;
+    const start = new Date(`${tomorrow()}T15:00:00+07:00`);
+    const made = (await api(a, 'POST', '/api/v1/meetings', { title, startAt: start.toISOString(), endAt: new Date(start.getTime() + 1800000).toISOString(),
+      timeZone: 'Asia/Ho_Chi_Minh', recurrence: 'FREQ=DAILY;COUNT=3', invitees: [{ userId: mb.userId, required: true }] })).body.data.meeting;
+    const days = async (page) => (await meetingsOf(page)).filter((m) => m.id === made.id).map((m) => Math.round((new Date(m.startAt) - start) / 86400000)).join();
+    const edit = async (change) => {
+      await agenda(a);
+      await item(a, title).getByRole('button', { name: 'Sửa buổi này' }).click();
+      const form = dialog(a, 'Sửa buổi này');
+      await change(form);
+      await form.getByRole('button', { name: 'Gửi cập nhật' }).click();
+      await form.waitFor({ state: 'hidden' });
+    };
+    try {
+      await edit((form) => form.getByRole('button', { name: `Bỏ ${mb.displayName}` }).click());
+      await until(async () => (await days(b)) === '1,2', 'B has the other two');
+      if ((await days(a)) !== '0,1,2') throw new Error('the organiser lost an occurrence');
+      await edit(async (form) => {
+        await form.getByLabel('Thêm người vào buổi này').fill(mb.displayName);
+        await form.locator('.bc-meeting-found').getByRole('button', { name: mb.displayName }).first().click();
+      });
+      await until(async () => (await days(b)) === '0,1,2', 'B has all three again');
+    } finally {
+      await api(a, 'POST', `/api/v1/meetings/${made.id}/cancel`);
+    }
+  } },
   { id: 'T-143', title: 'Huỷ cuộc họp cho mọi người', async check(x) {
     // The mails themselves (REQUEST, CANCEL, SEQUENCE): MeetingsTests.
     const { a, b, titles } = x;

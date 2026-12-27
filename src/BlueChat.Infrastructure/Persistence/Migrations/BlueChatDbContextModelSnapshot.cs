@@ -5020,6 +5020,13 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("meeting_id");
 
+                    b.PrimitiveCollection<List<DateTimeOffset>>("NotOccurrences")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone[]")
+                        .HasColumnName("not_occurrences")
+                        .HasDefaultValueSql("'{}'");
+
                     b.Property<DateTimeOffset?>("OnlyOccurrence")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("only_occurrence");

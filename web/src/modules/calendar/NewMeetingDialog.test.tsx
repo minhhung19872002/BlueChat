@@ -590,20 +590,27 @@ describe("when the meeting starts and ends (T-998)", () => {
     expect(editOccurrence.mock.calls[0]![2]).not.toHaveProperty("location");
   });
 
-  it("adds people to one occurrence alone; those invited already cannot be taken off there (T-960)", async () => {
+  it("adds people to one occurrence alone, and takes others off it (T-960, T-1013)", async () => {
     const one = { id: "m1", title: "Weekly", descriptionHtml: null, startAt: "2027-03-01T09:00:00Z", endAt: "2027-03-01T10:00:00Z", timeZone: "UTC",
       recurrence: "FREQ=WEEKLY;COUNT=3", occurrenceStart: "2027-03-01T09:00:00Z", joinCode: "1",
       invitees: [{ userId: "an", email: null, displayName: "An", required: true, response: 0 }] } as unknown as Meeting;
     editOccurrence.mockReset().mockResolvedValue(one);
     show("UTC", { edit: one });
-    expect(screen.getByText("An")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Remove An" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Add people to this occurrence"), { target: { value: "guest@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: /guest@example\.com/ }));
     expect(screen.getByRole("button", { name: "Remove guest@example.com" })).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Required" }));
     fireEvent.click(screen.getByRole("button", { name: "Send update" }));
     await waitFor(() => expect(editOccurrence).toHaveBeenCalledWith("m1", one.startAt, expect.objectContaining({ invitees: [{ email: "guest@example.com", required: false }] })));
+    expect(editOccurrence.mock.calls[0]![2]).not.toHaveProperty("removed");
+    cleanup();
+    editOccurrence.mockClear();
+    show("UTC", { edit: one });
+    fireEvent.click(screen.getByRole("button", { name: "Remove An" }));
+    expect(screen.queryByText("An")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(editOccurrence).toHaveBeenCalledWith("m1", one.startAt, expect.objectContaining({ removed: [{ userId: "an", required: true }] })));
+    expect(editOccurrence.mock.calls[0]![2]).not.toHaveProperty("invitees");
   });
 
   it("shows who has one occurrence only when the series is edited, and invites them to all of it (T-960)", async () => {

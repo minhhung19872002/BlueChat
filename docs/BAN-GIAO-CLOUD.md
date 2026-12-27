@@ -9,11 +9,14 @@ Không có mật khẩu, khoá hay token trong tệp này. Bản bàn giao gốc
 ## Migration
 Sáu migration của phiên cloud, chỉ thêm bảng hoặc cột: `InvitationReplies`, `FollowNewPosts`, `TeamLabelForwarding`, `ScheduledPosts`,
 `MeetingLinkSecrets`, `RepliesLimited`. Sau đó có thêm `MeetingLocation` (T-1006) và `MeetingProposalsAndOccurrencePlaces` (T-1006, T-1007): chỉ thêm cột cho phép trống. Đã chạy trên CSDL dev có dữ liệu:
-sáu migration đầu không làm đổi số dòng của 155 bảng có sẵn; `MeetingLocation` chạy sau, 264 cuộc họp còn nguyên.
+sáu migration đầu không làm đổi số dòng của 155 bảng có sẵn; `MeetingLocation` chạy sau, 264 cuộc họp còn nguyên. Năm migration cuối (tới `CollaborationGroupTeams`, P-CHAT-24) cũng chỉ thêm cột và một chỉ mục: thử trên bản sao
+rồi mới áp lên CSDL dev, 3662 tin nhắn, 314 nhóm và 266 cuộc họp còn nguyên. `OccurrenceRemovals` (T-1013) thêm một cột, chưa chạy trên CSDL dev.
 
 ## Kết quả kiểm trên máy của Hung, với gói BlueID.AspNetCore 1.26.0 thật
 - Trọn bộ test tích hợp trên mã hiện tại (27/12, gồm T-1004, T-1006, T-1007 và BUG-353…357): 894 đạt, 1 bỏ qua, 0 đỏ.
-- Web trên mã hiện tại: 1688/1688. Các bộ test khác (media, gateway, app máy tính…) đạt, chạy trước T-1006.
+- Sau đó (T-979, T-954, T-960, T-1004 cho chat, P-CHAT-24, BUG-359, BUG-360) mới chạy lại các nhóm test máy chủ liên quan (đạt) và trọn bộ web
+  1713/1713; trọn bộ máy chủ và nghiệm thu qua BlueID dev trên mã này chưa chạy lại.
+- Web trước đó: 1688/1688. Các bộ test khác (media, gateway, app máy tính…) đạt, chạy trước T-1006.
 - Trình duyệt thật (`web/e2e`): Chromium khổ máy tính và điện thoại đạt; Firefox chưa chạy được.
 - Nghiệm thu qua BlueID dev (`tests/phase0/accept`, khổ máy tính và điện thoại): mọi nhóm đạt, trong đó có `meeting-link` mới. Các hàng từng đỏ
   đều do kịch bản cũ hơn giao diện, đã sửa. Chuỗi nhật ký kiểm toán trên dev kiểm nguyên vẹn (T-243).
@@ -37,7 +40,7 @@ máy này); cài và chia sẻ trên điện thoại thật; trình đọc màn 
 - Hiện lịch Outlook hoặc Google trong BlueChat: chờ Hung quyết.
 
 ## Mã còn trống
-T-1013, BUG-361, D157. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
+T-1014, BUG-362, D157. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
 
 ## Còn hiệu lực từ trước
 - `BlueID.AspNetCore` đang dùng 1.26.0, đã có bản mới hơn, chưa nâng.

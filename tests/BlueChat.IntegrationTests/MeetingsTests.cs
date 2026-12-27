@@ -503,6 +503,67 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_organiser_takes_people_off_one_occurrence_and_they_keep_the_others()
+    {
+        // T-1013: "If it's a recurring meeting, you can choose whether you want to edit the entire series or only one occurrence".
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var guest = $"off-{Guid.NewGuid():N}@example.com";
+        var first = new DateTimeOffset(2027, 1, 4, 2, 0, 0, TimeSpan.Zero);
+        var (second, third) = (first.AddDays(7), first.AddDays(14));
+        const string weekly = "FREQ=WEEKLY;BYDAY=MO;COUNT=3";
+        object[] series = [new { userId = an.Id, required = true }, new { email = guest, required = true }];
+        var id = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Weekly", first, series, weekly))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        string At(DateTimeOffset t) => Uri.EscapeDataString(t.ToString("O"));
+        Task<HttpResponseMessage> ChangeAsync(DateTimeOffset at, object[] add, object[] remove) => org.Client.PutAsJsonAsync(
+            $"/api/v1/meetings/{id}/occurrences?occurrence={At(at)}", new { startAt = at, endAt = at.AddMinutes(30), invitees = add, removed = remove });
+        async Task<List<JsonElement>> SeenAsync(HttpClient who) => (await StackFixture.DataAsync(
+            await who.GetAsync($"/api/v1/meetings?from={At(first.AddDays(-1))}&to={At(first.AddDays(20))}"))).EnumerateArray().ToList();
+        async Task<List<DateTimeOffset>> StartsAsync(HttpClient who) => (await SeenAsync(who)).Select(m => m.GetProperty("startAt").GetDateTimeOffset()).ToList();
+        async Task<List<DateTimeOffset>> BusyAsync(Guid who) => (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings/availability",
+            new { userIds = new[] { who }, from = second.AddHours(-2), to = second.AddHours(20) })))[0].GetProperty("busy").EnumerateArray()
+            .Select(slot => slot.GetProperty("startAt").GetDateTimeOffset()).ToList();
+        var answer = new { response = (int)MeetingResponse.Declined, occurrenceStart = second };
+
+        (await BusyAsync(an.Id)).Should().Equal(second);
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", answer));
+        await StackFixture.DataAsync(await ChangeAsync(second, [], [new { userId = an.Id, required = true }, new { email = guest, required = true }]));
+        (await StartsAsync(an.Client)).Should().Equal(first, third);
+        (await SeenAsync(org.Client)).Select(m => m.GetProperty("invitees").GetArrayLength()).Should().Equal(2, 0, 2);
+        (await BusyAsync(an.Id)).Should().BeEmpty();
+        (await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", answer)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var cancelled = (await CalendarsTo(guest, 2)).Select(Calendar).Should().ContainSingle(c => c.Contains("METHOD:CANCEL")).Subject;
+        cancelled.Should().Contain("RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20270111T090000").And.NotContain("RRULE:FREQ=WEEKLY");
+
+        // The series an hour later keeps them off that day, also in their own calendar app.
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Body("Weekly", first.AddHours(1), series, weekly)));
+        (await StartsAsync(an.Client)).Should().Equal(first.AddHours(1), third.AddHours(1));
+        (await CalendarsTo(guest, 3)).Select(Calendar).Should().ContainSingle(c => c.Contains("RRULE:FREQ=WEEKLY") && c.Contains("EXDATE;TZID=Asia/Ho_Chi_Minh:20270111T100000"));
+
+        // Invited to it again, their old answer to it does not count; someone invited to that one alone is no longer invited at all.
+        var now = second.AddHours(1);
+        await StackFixture.DataAsync(await ChangeAsync(now, [new { userId = an.Id, required = true }, new { userId = binh.Id, required = true }], []));
+        (await SeenAsync(an.Client)).Select(m => m.GetProperty("myResponse").GetInt32()).Should().Equal(0, 0, 0);
+        (await StartsAsync(binh.Client)).Should().Equal(now);
+        (await BusyAsync(binh.Id)).Should().Equal(now);
+        await StackFixture.DataAsync(await ChangeAsync(now, [], [new { userId = binh.Id, required = true }]));
+        (await SeenAsync(binh.Client)).Should().BeEmpty();
+        (await SeenAsync(an.Client)).Should().HaveCount(3);
+
+        // From the second on a series of its own: off the third stays off it.
+        await StackFixture.DataAsync(await ChangeAsync(third.AddHours(1), [], [new { userId = an.Id, required = true }]));
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/following?occurrence={At(now)}", Body("Later", now, series, "FREQ=WEEKLY;BYDAY=MO;COUNT=2")));
+        (await StartsAsync(an.Client)).Should().Equal(first.AddHours(1), now);
+
+        // Someone invited to the first alone is not busy at the others (BUG-361).
+        await StackFixture.DataAsync(await ChangeAsync(first.AddHours(1), [new { userId = binh.Id, required = true }], []));
+        (await BusyAsync(binh.Id)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task An_invitee_leaves_the_meeting_chat_and_the_organiser_cannot()
     {
         // T-589: "If you're a meeting owner, you can't delete or leave the meeting chat. However, if you're a participant ... you can".
