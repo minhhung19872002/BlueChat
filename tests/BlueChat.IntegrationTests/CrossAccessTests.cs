@@ -29,6 +29,11 @@ public sealed partial class CrossAccessTests(StackFixture stack)
             new { clientMessageId = Guid.CreateVersion7(), text = "secret https://example.com" }))).GetProperty("id").GetGuid();
         var tab = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/tabs",
             new { name = "Wiki", url = "https://wiki.example.com" }))).GetProperty("id").GetGuid();
+        // The chat's notes with one checklist item (T-1023).
+        var notes = await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/notes",
+            new { html = "<ul data-type=\"taskList\"><li data-type=\"taskItem\" data-checked=\"false\"><p>Secret</p></li></ul>", baseVersion = 0 }));
+        var item = NoteItem().Match(notes.GetProperty("html").GetString()!).Groups[1].Value;
+        item.Should().NotBeEmpty();
         var before = (await StackFixture.DataAsync(await alice.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetRawText();
 
         var endpoints = Endpoints().ToList();
@@ -44,6 +49,7 @@ public sealed partial class CrossAccessTests(StackFixture stack)
                     "messageId" => message.ToString(),
                     "userId" => bob.Id.ToString(),
                     "tabId" => tab.ToString(),
+                    "itemId" => item,
                     var other => throw new InvalidOperationException($"No value for {{{other}}} in {template}"),
                 });
                 // Query values a GET may need (search); the others ignore them.
@@ -54,7 +60,7 @@ public sealed partial class CrossAccessTests(StackFixture stack)
                     // not about validation.
                     request.Content = JsonContent.Create(new
                     {
-                        clientMessageId = Guid.CreateVersion7(), text = "x", html = (string?)null, emoji = "👍", sequence = 1L, title = "x",
+                        clientMessageId = Guid.CreateVersion7(), text = "x", html = "<p>x</p>", baseVersion = 1, @checked = true, emoji = "👍", sequence = 1L, title = "x",
                         userIds = new[] { caller.Id }, history = 2, sendAt = DateTimeOffset.UtcNow.AddHours(1), importance = 0,
                         messageId = message, sectionId = (Guid?)null, until = (DateTimeOffset?)null, fileId = (Guid?)null, name = "x", url = "https://example.com",
                         type = "Action.Execute", address = "someone@example.test",
@@ -72,6 +78,8 @@ public sealed partial class CrossAccessTests(StackFixture stack)
 
         allowed.Should().BeEmpty();
         (await StackFixture.DataAsync(await alice.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetRawText().Should().Be(before);
+        (await StackFixture.DataAsync(await alice.Client.GetAsync($"/api/v1/chats/{chat}/notes"))).GetProperty("html").GetString()
+            .Should().Be(notes.GetProperty("html").GetString());
     }
 
     /// <summary>The other resources with their own ids: someone else's scheduled message, section and file.</summary>
@@ -211,6 +219,9 @@ public sealed partial class CrossAccessTests(StackFixture stack)
 
     [GeneratedRegex(@"\{(\w+)(:[^}]*)?\}")]
     private static partial Regex RouteParameter();
+
+    [GeneratedRegex("<li[^>]*data-id=\"([0-9a-f-]{36})\"")]
+    private static partial Regex NoteItem();
 
     private sealed record Caller(string Name, HttpClient Client, Guid Id);
 
