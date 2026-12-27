@@ -240,7 +240,10 @@ const rows = [
     await openChat(a, x.size, 'Chỉ mình tôi');
     // Named by the writer's name, though "Just me" does not know B (BUG-102).
     await a.locator('.bc-chat-forwarded').filter({ hasText: hello }).last().getByText(`Chuyển tiếp từ ${x.mb.displayName}`).waitFor();
-    await openChat(a, x.size, x.group);
+    // The time on the copy leads to the original (T-980).
+    await a.locator('.bc-chat-forwarded').filter({ hasText: hello }).last().locator('.bc-chat-source').click();
+    await a.waitForURL((url) => url.pathname === '/chat' && url.searchParams.get('c') === x.groupId && url.searchParams.has('m'), { timeout: 15000 });
+    await theirs(a, hello).waitFor();
   } },
   { id: 'T-025', title: 'Thả cảm xúc', async check(x) {
     const { a, b, groupId, hello } = x;

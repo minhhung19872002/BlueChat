@@ -24,12 +24,13 @@ async function setup(size) {
   const me = async (p) => (await api(p, 'GET', '/api/v1/me')).body.data;
   const [ma, mb, mc, md] = [await me(a), await me(b), await me(c), await me(d)];
   const made = [];
-  return { page: a, a, b, c, d, ma, mb, mc, md, size, made,
+  const x = { page: a, a, b, c, d, ma, mb, mc, md, size, made,
     close: async () => {
       for (const p of [a, b, c, d]) { const leave = control(p, 'Rời cuộc gọi'); if (await leave.isVisible().catch(() => false)) await leave.click().catch(() => undefined); }
       for (const id of made) await api(a, 'POST', `/api/v1/meetings/${id}/cancel`).catch(() => undefined);
-      for (const p of [a, b, c, d]) await p.context().close();
+      for (const p of [a, b, c, d, x.outside]) await p?.context().close();
     } };
+  return x;
 }
 
 const rows = [
@@ -60,6 +61,21 @@ const rows = [
     const meeting = listed.find((m) => m.title === title);
     x.made.push(meeting.id);
 
+    // An external presenter (T-864): A adds them on the town hall; their own link, opened without an account, leads past the lobby before the start.
+    await card.getByRole('button', { name: 'Người trình bày bên ngoài', exact: true }).click();
+    const outside = a.getByRole('dialog', { name: `Người trình bày bên ngoài của ${title}` });
+    await outside.getByRole('textbox', { name: 'Tên' }).fill('Sam Ngoài');
+    await outside.getByRole('textbox', { name: 'Email' }).fill(`sam-${run}-${size.name}@ext.test`);
+    await outside.getByRole('button', { name: 'Lưu và gửi lời mời' }).click();
+    await outside.getByText('Sam Ngoài').waitFor({ timeout: 15000 });
+    const dialogFit = await fits(a);
+    if (!dialogFit.ok) throw new Error(`the external presenters scroll sideways: ${dialogFit.scroll} > ${dialogFit.width}`);
+    await outside.getByRole('button', { name: 'Xong', exact: true }).click();
+    const own = (await api(a, 'GET', `/api/v1/meetings/${meeting.id}/webinar/external-presenters`)).body.data[0].link;
+    const context = await a.context().browser().newContext({ viewport: { width: size.width, height: size.height }, locale: 'vi-VN', ignoreHTTPSErrors: true, permissions: ['microphone', 'camera'] });
+    x.outside = await context.newPage();
+    await x.outside.goto(`${base}${new URL(own).pathname}${new URL(own).search}`);
+
     // B and D open the link: no passcode; they wait until it starts.
     for (const p of [b, d]) {
       await p.goto(`${base}/meet/${code}`);
@@ -76,6 +92,8 @@ const rows = [
     await cardOf(c, title).getByRole('button', { name: 'Tham gia', exact: true }).click();
     await c.getByRole('region', { name: `Tham gia ${title}` }).getByRole('button', { name: 'Vào ngay' }).click();
     await callView(c).getByText('Bạn là người trình bày').waitFor({ timeout: 30000 });
+    await x.outside.getByRole('button', { name: 'Vào ngay' }).click();
+    await callView(x.outside).getByText('Bạn là người trình bày').waitFor({ timeout: 30000 });
     if (await callView(b).isVisible().catch(() => false) && await callView(b).getByText('Bạn là người dự').isVisible().catch(() => false)) {
       throw new Error('an attendee is in before the start');
     }
