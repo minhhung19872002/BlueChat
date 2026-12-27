@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
-const meetings = { list: vi.fn(), respond: vi.fn(), join: vi.fn() };
+const meetings = { list: vi.fn(), respond: vi.fn(), join: vi.fn(), chat: vi.fn(), say: vi.fn() };
 const channels = { ticket: vi.fn() };
 const enter = vi.fn();
 vi.mock("../../api/externalMeetings", () => ({ externalMeetingsApi: meetings }));
@@ -37,6 +37,25 @@ describe("meetings of other organisations in the calendar (T-239)", () => {
     expect(screen.getByText("chat of h1")).toBeTruthy();
     expect(meetings.join).toHaveBeenCalledWith(sync);
     expect(channels.ticket).toHaveBeenCalledWith(sync, "call1");
+  });
+
+  it("has the chat of a meeting I accepted, before and after it (T-1018)", async () => {
+    meetings.list.mockResolvedValue([sync, { ...sync, meetingId: "m2", title: "Accepted", response: 1 }]);
+    meetings.chat.mockResolvedValue({ messages: [{ id: "1", sequence: 1, senderName: "Ann", mine: false, guest: false, text: "Agenda attached", files: ["agenda.pdf"],
+      sentAt: "2026-12-08T09:00:00Z", edited: false, deleted: false }], cursor: 3 });
+    meetings.say.mockResolvedValue({ id: "2", sequence: 2, senderName: "Me", mine: true, guest: false, text: "Thanks", files: [], sentAt: "2026-12-08T09:05:00Z", edited: false, deleted: false });
+    wrap(<ExternalMeetingsSection timeZone="UTC" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Chat of Accepted" }));
+    expect(screen.queryByRole("button", { name: "Chat of Partner sync" })).toBeNull(); // not answered yet
+    expect(await screen.findByText("Agenda attached")).toBeTruthy();
+    expect(screen.getByText("Files: agenda.pdf (only the meeting's organisation can open them)")).toBeTruthy();
+    expect(meetings.chat).toHaveBeenCalledWith("h1", "meetings/m2", 0);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Thanks" } });
+    fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+    expect(await screen.findByText("Thanks")).toBeTruthy();
+    expect(meetings.say).toHaveBeenCalledWith("h1", "meetings/m2", expect.any(String), "Thanks");
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+    expect(screen.queryByText("Agenda attached")).toBeNull();
   });
 
   it("warns before joining a meeting whose organiser is suspected of impersonation (T-518)", async () => {

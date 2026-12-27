@@ -52,7 +52,7 @@ public sealed class GuestChats(BlueChatDbContext db, ITenantContext tenant, Gues
     /// <summary>Most messages in one answer: the newest of a long absence.</summary>
     public const int Page = 200;
 
-    public sealed record Place(Meeting Meeting, CallParticipant Guest);
+    public sealed record Place(Meeting Meeting, Guid GuestId, CallParticipant? Guest = null);
 
     /// <summary>An ordinary meeting whose organiser's policy gives people without an account its chat. The audience of a webinar or town hall
     /// has none (BUG-079), nor does an end-to-end encrypted meeting take guests at all.</summary>
@@ -78,7 +78,7 @@ public sealed class GuestChats(BlueChatDbContext db, ITenantContext tenant, Gues
             throw AppException.Forbidden("meeting_chat_off");
         }
 
-        return new Place(found.Meeting, found.Guest);
+        return new Place(found.Meeting, found.Guest.UserId, found.Guest);
     }
 
     public async Task<IReadOnlyList<GuestChatMessageDto>> ViewAsync(Place place, IReadOnlyList<StoredMessage> messages, CancellationToken ct)
@@ -86,11 +86,11 @@ public sealed class GuestChats(BlueChatDbContext db, ITenantContext tenant, Gues
         var senders = messages.Where(m => m.GuestName is null).Select(m => m.SenderId).Distinct().ToList();
         var names = await db.Users.AsNoTracking().IgnoreQueryFilters().Where(u => senders.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         // Hidden attendee names (T-508) are hidden from guests too.
-        var mask = await new NameMasks(db).ForAsync(place.Meeting.ConversationId, place.Guest.UserId, ct);
+        var mask = await new NameMasks(db).ForAsync(place.Meeting.ConversationId, place.GuestId, ct);
         return [.. messages.Select(m => new GuestChatMessageDto(m.Id, m.Sequence,
             mask.Hides(m.SenderId) ? JsonStringLocalizerFactory.Get("chat.hiddenAttendee", CultureInfo.CurrentUICulture)
                 : m.ByApp && m.Via is not null ? m.Via : m.GuestName ?? names.GetValueOrDefault(m.SenderId, ""),
-            m.SenderId == place.Guest.UserId, m.GuestName is not null && !mask.Hides(m.SenderId), m.BodyText, [.. (m.Attachments ?? []).Select(file => file.Name)],
+            m.SenderId == place.GuestId, m.GuestName is not null && !mask.Hides(m.SenderId), m.BodyText, [.. (m.Attachments ?? []).Select(file => file.Name)],
             m.SentAt, m.EditedAt is not null, m.IsDeleted))];
     }
 }
@@ -103,7 +103,7 @@ public sealed class GetGuestChatHandler(BlueChatDbContext db, GuestChats chats) 
         var chat = place.Meeting.ConversationId;
         // Read before the messages, so a change made meanwhile is given again rather than missed.
         var cursor = await db.Conversations.Where(c => c.Id == chat).Select(c => c.NextChangeSequence - 1).FirstAsync(ct);
-        var from = place.Guest.ChatFromSequence ?? long.MaxValue;
+        var from = place.Guest!.ChatFromSequence ?? long.MaxValue;
         var rows = await db.Messages.AsNoTracking().Where(m => m.ConversationId == chat && m.Sequence >= from && m.ChangeSequence > request.After
             && m.Kind == MessageKind.Text).OrderByDescending(m => m.Sequence).Take(GuestChats.Page).ToListAsync(ct);
         rows.Reverse();
@@ -118,13 +118,13 @@ public sealed class SendGuestMessageHandler(BlueChatDbContext db, GuestChats cha
     {
         var place = await chats.RequireAsync(request.Pass, request.CallId, ct);
         var since = clock.GetUtcNow() - GuestChats.Window;
-        if (await db.Messages.CountAsync(m => m.ConversationId == place.Meeting.ConversationId && m.SenderId == place.Guest.UserId && m.CreatedAt > since
+        if (await db.Messages.CountAsync(m => m.ConversationId == place.Meeting.ConversationId && m.SenderId == place.GuestId && m.CreatedAt > since
                 && m.ClientMessageId != request.ClientMessageId, ct) >= GuestChats.MaxInWindow)
         {
             throw new AppException(429, "rate_limited");
         }
 
-        var stored = await store.StoreGuestAsync(place.Meeting.ConversationId, place.Guest.UserId, place.Guest.GuestName!, request.ClientMessageId, request.Text.Trim(), ct);
+        var stored = await store.StoreGuestAsync(place.Meeting.ConversationId, place.GuestId, place.Guest!.GuestName!, request.ClientMessageId, request.Text.Trim(), ct);
         return (await chats.ViewAsync(place, [stored], ct))[0];
     }
 }

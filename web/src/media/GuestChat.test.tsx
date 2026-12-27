@@ -41,10 +41,10 @@ describe("a guest's meeting chat (T-1001)", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Thanks" } });
     fireEvent.click(screen.getByRole("button", { name: "call.lobbyChatSend" }));
     await settle();
-    expect(outside.say).toHaveBeenCalledWith("north", "c1", expect.any(String), "Thanks");
+    expect(outside.say).toHaveBeenCalledWith("north", "calls/c1", expect.any(String), "Thanks");
     expect(screen.getByText("Thanks")).toBeTruthy();
     await settle(3_000);
-    expect(outside.chat).toHaveBeenLastCalledWith("north", "c1", 4);
+    expect(outside.chat).toHaveBeenLastCalledWith("north", "calls/c1", 4);
     expect(guestChat).not.toHaveBeenCalled();
   });
 

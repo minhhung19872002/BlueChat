@@ -371,11 +371,20 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     /// <summary>The chat of a meeting for a person of another organisation who is in it (T-1015), through its organisation.</summary>
     [HttpGet("calls/{callId:guid}/outsider-chat")]
     public async Task<ApiResponse<GuestChatDto>> OutsiderChat(Guid callId, CancellationToken ct, [FromQuery] long after = 0) =>
-        ApiResponse.Ok(await mediator.Send(new GetOutsiderChat(callId, after), ct));
+        ApiResponse.Ok(await mediator.Send(new GetOutsiderChat(new OutsiderPlace(CallId: callId), after), ct));
 
     [HttpPost("calls/{callId:guid}/outsider-chat")]
     public async Task<ApiResponse<GuestChatMessageDto>> OutsiderSend(Guid callId, GuestMessageBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SendOutsiderMessage(callId, body.ClientMessageId, body.Text ?? ""), ct));
+        ApiResponse.Ok(await mediator.Send(new SendOutsiderMessage(new OutsiderPlace(CallId: callId), body.ClientMessageId, body.Text ?? ""), ct));
+
+    /// <summary>The same before and after it, for one who accepted the invitation (T-1018).</summary>
+    [HttpGet("meetings/{meetingId:guid}/outsider-chat")]
+    public async Task<ApiResponse<GuestChatDto>> OutsiderMeetingChat(Guid meetingId, CancellationToken ct, [FromQuery] long after = 0) =>
+        ApiResponse.Ok(await mediator.Send(new GetOutsiderChat(new OutsiderPlace(MeetingId: meetingId), after), ct));
+
+    [HttpPost("meetings/{meetingId:guid}/outsider-chat")]
+    public async Task<ApiResponse<GuestChatMessageDto>> OutsiderMeetingSend(Guid meetingId, GuestMessageBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SendOutsiderMessage(new OutsiderPlace(MeetingId: meetingId), body.ClientMessageId, body.Text ?? ""), ct));
 
     /// <summary>The same from a guest without an account (T-242), by their pass in the X-BC-Guest header.</summary>
     [AllowAnonymous]

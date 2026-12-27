@@ -38,8 +38,8 @@ public static partial class SharedChannelGuests
     [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/(ticket|quality|decline)/?$")]
     private static partial Regex Calls();
 
-    /// <summary>The chat of a meeting they are in (T-1015): read and write there, only while in it.</summary>
-    [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/outsider-chat/?$")]
+    /// <summary>The chat of a meeting they are in (T-1015) or accepted (T-1018): read and write there.</summary>
+    [GeneratedRegex(@"^/api/v1/(calls|meetings)/[0-9a-fA-F-]{36}/outsider-chat/?$")]
     private static partial Regex CallChat();
 
     [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/?$")]

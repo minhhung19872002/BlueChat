@@ -8,7 +8,10 @@ import type { CallTicket } from "../../api/calls";
 import { externalChannelsApi } from "../../api/externalChannels";
 import { externalMeetingsApi, type ExternalMeeting as Invitation } from "../../api/externalMeetings";
 import type { CallConnection } from "../../media/callConnection";
+import { GuestChat } from "../../media/GuestChat";
 import { enterExternalMeeting, ExternalMeeting } from "../teams/ExternalMeeting";
+import "../../media/calls.css";
+import "./EventQaSheet.css";
 
 /**
  * Meetings of other organisations the person is invited to (T-239): answered and joined through the organisation that holds them, as
@@ -21,6 +24,8 @@ export function ExternalMeetingsSection({ timeZone }: { timeZone: string }) {
   const [room, setRoom] = useState<{ connection: CallConnection; ticket: CallTicket; suspectedOrganizer: string | null; hostId: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A meeting whose organiser is suspected of posing as someone else (T-518): "Join anyway" or "Cancel" first.
+  // The chat of a meeting I accepted, before and after it (T-1018).
+  const [chatOf, setChatOf] = useState<Invitation | null>(null);
   const [warned, setWarned] = useState<string | null>(null);
   const when = dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone });
   const run = async (action: () => Promise<void>) => {
@@ -50,6 +55,7 @@ export function ExternalMeetingsSection({ timeZone }: { timeZone: string }) {
                 await externalMeetingsApi.respond(m, answer);
                 await queryClient.invalidateQueries({ queryKey: ["external-meetings"] });
               })}>{t(answer === 1 ? "meeting.accept" : answer === 2 ? "meeting.tentative" : "meeting.decline")}</button>)}
+            {m.response === 1 && <button type="button" aria-label={t("calendar.externalChatOf", { title: m.title })} onClick={() => { setError(null); setChatOf(m); }}>{t("meeting.openChat")}</button>}
             {warned === `${m.hostId}:${m.meetingId}` ? <>
               <button type="button" onClick={() => setWarned(null)}>{t("calendar.externalCancel")}</button>
               <button type="button" className="bc-primary" onClick={() => { setWarned(null); void run(() => join(m)); }}>{t("calendar.externalJoinAnyway")}</button>
@@ -58,6 +64,10 @@ export function ExternalMeetingsSection({ timeZone }: { timeZone: string }) {
           </span>
         </li>)}
       </ul>
+      {chatOf && <div className="bc-qa-sheet" onKeyDown={(event) => { if (event.key === "Escape") setChatOf(null); }}>
+        <GuestChat hostId={chatOf.hostId} meetingId={chatOf.meetingId} open onClose={() => setChatOf(null)} onNews={() => undefined}
+          onOff={() => { setChatOf(null); setError(t("calendar.externalChatOff")); }} />
+      </div>}
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </section>
   );

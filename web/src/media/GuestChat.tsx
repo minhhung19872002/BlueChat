@@ -17,15 +17,17 @@ function merged(shown: GuestChatMessage[], arrived: GuestChatMessage[]): GuestCh
 
 /**
  * The meeting's chat for someone without an account (T-1001): what is written while they are in the meeting, and a box for plain text.
- * Also for someone of another organisation, in the meeting through its organisation `hostId` (T-1015).
+ * Also for someone of another organisation, in the meeting through its organisation `hostId` (T-1015), or before and after the meeting
+ * `meetingId` they accepted (T-1018).
  * It stays mounted while closed, so that `onNews` can mark the chat button. `onOff`: an organiser or the organisation took the chat away.
  */
-export function GuestChat({ code, hostId, callId, open, onClose, onNews, onOff }: { code?: string | null; hostId?: string | null; callId: string; open: boolean; onClose: () => void;
+export function GuestChat({ code, hostId, callId = "", meetingId, open, onClose, onNews, onOff }: { code?: string | null; hostId?: string | null; callId?: string; meetingId?: string; open: boolean; onClose: () => void;
   onNews: () => void; onOff: () => void }) {
   const { t, i18n } = useTranslation();
   const [messages, setMessages] = useState<GuestChatMessage[]>([]);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const place = meetingId ? `meetings/${meetingId}` : `calls/${callId}`;
   const cursor = useRef(0);
   const list = useRef<HTMLOListElement>(null);
   const tell = useRef({ onNews, onOff, open });
@@ -38,7 +40,7 @@ export function GuestChat({ code, hostId, callId, open, onClose, onNews, onOff }
     let timer = 0;
     const ask = async () => {
       try {
-        const page = await (hostId ? externalMeetingsApi.chat(hostId, callId, cursor.current) : guestChat(code ?? "", callId, cursor.current));
+        const page = await (hostId ? externalMeetingsApi.chat(hostId, place, cursor.current) : guestChat(code ?? "", callId, cursor.current));
         if (!live) return;
         cursor.current = page.cursor;
         if (page.messages.length > 0) {
@@ -54,7 +56,7 @@ export function GuestChat({ code, hostId, callId, open, onClose, onNews, onOff }
     };
     void ask();
     return () => { live = false; window.clearTimeout(timer); };
-  }, [code, hostId, callId, open]);
+  }, [code, hostId, callId, place, open]);
 
   const newest = messages[messages.length - 1]?.id;
   useEffect(() => { if (open && list.current) list.current.scrollTop = list.current.scrollHeight; }, [newest, open]);
@@ -67,7 +69,7 @@ export function GuestChat({ code, hostId, callId, open, onClose, onNews, onOff }
     unsent.current = message;
     setError(null);
     setText(""); // free at once: what is typed meanwhile stays (BUG-175)
-    void (hostId ? externalMeetingsApi.say(hostId, callId, message.id, body) : guestSend(code ?? "", callId, message.id, body)).then((stored) => {
+    void (hostId ? externalMeetingsApi.say(hostId, place, message.id, body) : guestSend(code ?? "", callId, message.id, body)).then((stored) => {
       if (unsent.current === message) unsent.current = null;
       setMessages((shown) => merged(shown, [stored]));
     }).catch((failure: unknown) => {
@@ -80,14 +82,14 @@ export function GuestChat({ code, hostId, callId, open, onClose, onNews, onOff }
   return (
     <aside className="bc-call-chat" aria-label={t("call.chat")}>
       <header><h2>{t("call.chat")}</h2><button type="button" onClick={onClose}>{t("call.dismiss")}</button></header>
-      {messages.length === 0 && <p>{t("guest.chatEmpty")}</p>}
+      {messages.length === 0 && <p>{t(meetingId ? "calendar.externalChatEmpty" : "guest.chatEmpty")}</p>}
       <ol ref={list} aria-live="polite">{messages.map((message) => <li key={message.id}>
         <div className="bc-call-chat-who"><strong>{message.mine ? t("chat.you") : message.senderName}</strong>
           {message.guest && !message.mine && <> <small>{t("chat.noAccount")}</small></>}{" "}
-          <time dateTime={message.sentAt}>{dateFormat(i18n.language, { timeStyle: "short" }).format(new Date(message.sentAt))}</time></div>
+          <time dateTime={message.sentAt}>{dateFormat(i18n.language, meetingId ? { dateStyle: "short", timeStyle: "short" } : { timeStyle: "short" }).format(new Date(message.sentAt))}</time></div>
         {message.deleted ? <span>{t("chat.deleted")}</span> : <>
           {message.text && <span>{message.text}</span>}
-          {message.files.length > 0 && <small>{t("guest.chatFiles", { names: message.files.join(", ") })}</small>}
+          {message.files.length > 0 && <small>{t(hostId ? "calendar.externalChatFiles" : "guest.chatFiles", { names: message.files.join(", ") })}</small>}
         </>}
       </li>)}</ol>
       <form onSubmit={send}>

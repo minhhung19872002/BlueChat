@@ -707,9 +707,16 @@ public sealed class ExternalChatsTests(StackFixture stack)
         var benHost = stack.Client(stack.BlueId.Token(benUser), "en");
         benHost.DefaultRequestHeaders.Add("X-BlueChat-Host", northId.ToString());
         (await DataAsync(await benHost.GetAsync($"/api/v1/meetings/{meetingId}"))).GetProperty("title").GetString().Should().Be("Partner sync");
+        // Its chat is his once he accepted, before anyone is in it (T-1018).
+        var before = $"/api/v1/meetings/{meetingId}/outsider-chat";
+        (await benHost.GetAsync(before)).StatusCode.Should().Be(HttpStatusCode.NotFound, "not accepted yet");
         await DataAsync(await benHost.PostAsJsonAsync($"/api/v1/meetings/{meetingId}/response", new { response = 1 }));
         (await DataAsync(await ben.GetAsync("/api/v1/external-meetings"))).EnumerateArray().Single().GetProperty("response").GetInt32()
             .Should().Be(1);
+        (await DataAsync(await benHost.GetAsync(before))).GetProperty("messages").GetArrayLength().Should().Be(0);
+        (await DataAsync(await benHost.PostAsJsonAsync(before, new { clientMessageId = Guid.NewGuid(), text = "See you there" }))).GetProperty("mine").GetBoolean().Should().BeTrue();
+        (await ben.GetAsync(before)).StatusCode.Should().Be(HttpStatusCode.NotFound, "only through the host");
+        (await ann.GetAsync(before)).StatusCode.Should().Be(HttpStatusCode.NotFound, "Ann has the chat itself");
         await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-xhost");
         var call = await DataAsync(await benHost.PostAsJsonAsync($"/api/v1/chats/{conversationId}/calls", new { video = false }));
         var callId = call.GetProperty("id").GetGuid();
@@ -720,7 +727,7 @@ public sealed class ExternalChatsTests(StackFixture stack)
         var chatPath = $"/api/v1/calls/{callId}/outsider-chat";
         var page = await DataAsync(await benHost.GetAsync(chatPath));
         page.GetProperty("messages").EnumerateArray().Select(m => (m.GetProperty("senderName").GetString(), m.GetProperty("text").GetString(), m.GetProperty("mine").GetBoolean()))
-            .Should().Equal(("Ann", "Welcome, Ben", false));
+            .Should().Equal(("Ben", "See you there", true), ("Ann", "Welcome, Ben", false));
         var message = new { clientMessageId = Guid.NewGuid(), text = " Hello <b>all</b> " };
         var written = await DataAsync(await benHost.PostAsJsonAsync(chatPath, message));
         (await DataAsync(await benHost.PostAsJsonAsync(chatPath, message))).GetProperty("id").GetGuid().Should().Be(written.GetProperty("id").GetGuid(), "sent again after a lost answer");
@@ -738,6 +745,7 @@ public sealed class ExternalChatsTests(StackFixture stack)
         options["chat"] = JsonSerializer.SerializeToElement((int)BlueChat.Application.Features.Meetings.MeetingChat.Off);
         await DataAsync(await ann.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/options", options));
         (await benHost.GetAsync(chatPath)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await benHost.GetAsync(before)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await benHost.PostAsJsonAsync(chatPath, new { clientMessageId = Guid.NewGuid(), text = "?" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         // Nothing else of the meeting through the host: not its chat's own routes, not its options.

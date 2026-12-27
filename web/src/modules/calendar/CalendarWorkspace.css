@@ -5,7 +5,8 @@
 .bc-calendar-external h2 { margin: 0 0 0.5rem; font-size: 1rem; }
 .bc-calendar-external ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
 .bc-calendar-external li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
-.bc-calendar-external li .bc-meeting-actions { margin-inline-start: auto; }
+.bc-calendar-external li .bc-meeting-actions { margin-inline-start: auto; flex-wrap: wrap; }
+.bc-calendar-external li .bc-meeting-actions button { white-space: nowrap; }
 .bc-calendar-kicker, .bc-calendar-agenda-title span { color: var(--bc-textMuted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
 .bc-calendar-header h1 { font-size: 1.6rem; margin: 0.3rem 0 0; letter-spacing: -0.03em; }
 .bc-calendar-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; flex: 1 1 32rem; justify-content: flex-start; min-inline-size: 0; }

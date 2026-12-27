@@ -19,9 +19,10 @@ export const externalMeetingsApi = {
   respond: (m: ExternalMeeting, response: 1 | 2 | 3) => request<unknown>("POST", `/api/v1/meetings/${m.meetingId}/response`, { response }, host(m)),
   /** Starts the meeting's call, or joins the one going on. */
   join: (m: ExternalMeeting) => request<CallInfo>("POST", `/api/v1/chats/${m.conversationId}/calls`, { video: false }, host(m)),
-  /** The meeting's chat while I am in it (T-1015): what is new or changed since `after`, and writing there. */
-  chat: (hostId: string, callId: string, after: number) =>
-    request<{ messages: GuestChatMessage[]; cursor: number }>("GET", `/api/v1/calls/${callId}/outsider-chat?after=${after}`, undefined, { "X-BlueChat-Host": hostId }),
-  say: (hostId: string, callId: string, clientMessageId: string, text: string) =>
-    request<GuestChatMessage>("POST", `/api/v1/calls/${callId}/outsider-chat`, { clientMessageId, text }, { "X-BlueChat-Host": hostId }),
+  /** The meeting's chat: what is new or changed since `after`, and writing there. `place`: "calls/<id>" while I am in it (T-1015),
+   * "meetings/<id>" once I accepted the invitation (T-1018). */
+  chat: (hostId: string, place: string, after: number) =>
+    request<{ messages: GuestChatMessage[]; cursor: number }>("GET", `/api/v1/${place}/outsider-chat?after=${after}`, undefined, { "X-BlueChat-Host": hostId }),
+  say: (hostId: string, place: string, clientMessageId: string, text: string) =>
+    request<GuestChatMessage>("POST", `/api/v1/${place}/outsider-chat`, { clientMessageId, text }, { "X-BlueChat-Host": hostId }),
 };
