@@ -38,6 +38,7 @@ internal sealed class PopOutForm : Form
             return;
         }
 
+        Hide(); // at once; what it still saves may take a few seconds
         await PageLeave.SayGoodbyeAsync([page]); // a message or notes being written there are kept too (BUG-375)
 
         _left = true;

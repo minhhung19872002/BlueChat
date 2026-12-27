@@ -571,6 +571,13 @@ internal sealed class MainForm : Form
             }
         }
 
+        // Gone from the screen at once: what the pages still save may take the server a few seconds (BUG-375).
+        foreach (var window in _popOuts.Where(w => !w.IsDisposed))
+        {
+            window.Hide();
+        }
+
+        Hide();
         await PageLeave.SayGoodbyeAsync(pages);
         return true;
     }
