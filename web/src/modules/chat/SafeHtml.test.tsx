@@ -45,6 +45,14 @@ describe("message html in the browser", () => {
     }
   });
 
+  it("keeps the mark of a team, channel or tag mention, and of nothing else (BUG-366)", () => {
+    const tag = "tag:00000000-0000-7000-8000-000000000001";
+    const html = sanitizeMessageHtml(["team", "channel", tag, "tag:x", "channels"].map((id) => `<span data-type="mention" data-id="${id}">@${id}</span>`).join(""));
+    const holder = document.createElement("div");
+    holder.innerHTML = html;
+    expect([...holder.querySelectorAll("[data-type='mention']")].map((span) => span.getAttribute("data-id"))).toEqual(["team", "channel", tag]);
+  });
+
   it("keeps mention markers on spans only and drops relative links", () => {
     const html = sanitizeMessageHtml('<a href="/api/v1/me" data-id="x" data-type="mention">a</a><a href="https://ok.example">b</a><span data-type="mention" data-id="00000000-0000-7000-8000-000000000001">@Ann</span>');
     const container = document.createElement("div");

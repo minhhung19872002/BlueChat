@@ -26,8 +26,8 @@ const CSS_RULES: Record<string, RegExp> = {
 const LANGUAGE_CLASS = /^language-[a-z0-9+#-]{1,30}$/;
 /** Absolute web or mail links only, as on the server. */
 const ABSOLUTE_LINK = /^(?:https?:\/\/\S|mailto:\S)/i;
-/** A mention points at a person (GUID) or at everyone in the chat. */
-const MENTION_ID = /^(?:everyone|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+/** A mention points at a person (GUID), at everyone in the chat, or in a channel post at the team, the channel or a tag. */
+const MENTION_ID = /^(?:everyone|team|channel|(?:tag:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const PERSON_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** An organisation emoji (T-062), as the server keeps it. */
 const EMOJI_ID = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -122,11 +122,11 @@ export function SafeHtml({ html, className, checklist }: { html: string; classNa
     // A shared contact opens the same card (T-750: "Select the shared name to open the contact's profile").
     const span = target instanceof Element ? target.closest<HTMLElement>("span[data-type='mention'], span[data-type='contact']") : null;
     const id = span?.getAttribute("data-id") ?? "";
-    return span && id !== "everyone" && MENTION_ID.test(id) ? { id, name: (span.textContent ?? "").replace(/^@/, "") } : null;
+    return span && PERSON_ID.test(id) ? { id, name: (span.textContent ?? "").replace(/^@/, "") } : null;
   };
   useEffect(() => {
     for (const span of box.current?.querySelectorAll<HTMLElement>("span[data-type='mention'], span[data-type='contact']") ?? []) {
-      if (!openPerson || span.getAttribute("data-id") === "everyone") continue;
+      if (!openPerson || !PERSON_ID.test(span.getAttribute("data-id") ?? "")) continue;
       span.setAttribute("role", "button");
       span.tabIndex = 0;
     }

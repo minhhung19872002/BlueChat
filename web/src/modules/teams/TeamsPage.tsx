@@ -48,6 +48,7 @@ import { ChannelNotePanel } from "./ChannelNotePanel";
 import { ChannelSearchPanel } from "./ChannelSearchPanel";
 import { ChannelDetailsPanel } from "./ChannelDetailsPanel";
 import { ChannelCard } from "./ChannelCard";
+import { ChannelCardContext } from "./ChannelMention";
 import { AllChannelsPanel } from "./AllChannelsPanel";
 import { searchApi } from "../../api/search";
 import { FilesPanel } from "../chat/FilesPanel";
@@ -911,7 +912,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   return <PersonCardProvider actions={personActions}>
     {workflows && <WorkflowsDialog start={workflows.fromMessage ? 3 : 0} target={{ teamId: workflows.teamId, channelId: workflows.channelId }} places={channelTargets(teams.data ?? [])} onClose={() => setWorkflows(null)} />}
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
-    <TeamsWorkspace teams={summaries} channelContent={channelWithWorkflows} channelCard={channelCard} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
+    <TeamsWorkspace teams={summaries} channelContent={<ChannelCardContext.Provider value={channelCard}>{channelWithWorkflows}</ChannelCardContext.Provider>} channelCard={channelCard} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     unavailable={teams.isError} panel={showExternal && externalCount > 0
       ? <ExternalChannelsPanel channels={externalChannels.data ?? []} formatTime={formatTime} onClose={() => setShowExternal(false)}
         invites={<ExternalTeamInvites invites={externalInvites.data ?? []}

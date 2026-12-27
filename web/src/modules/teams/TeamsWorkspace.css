@@ -136,6 +136,11 @@
 .bc-channel-card p { margin: 4px 0; font-size: 13px; }
 .bc-channel-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
+/* The card on a mention of the channel (T-739): above the mention where there is no room below it. */
+.bc-channel-mention-card { position: fixed; z-index: 1000; inline-size: min(360px, calc(100vw - 16px)); }
+.bc-channel-mention-card > .bc-channel-card { position: static; max-width: none; }
+.bc-message-body span[data-id="channel"][role="button"] { cursor: default; }
+
 /* Team expiring in fewer than 30 days (T-741). */
 .bc-team-expiring { margin-inline-start: 6px; color: var(--bc-danger, #c4314b); }
 

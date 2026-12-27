@@ -1,6 +1,8 @@
 import { PlusOutlined, UsergroupAddOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { TeamRole, TeamVisibility, type ChatMessage, type DeletedChannel, type Team, type TeamMember } from "../src/api/types";
+import { ChannelCard } from "../src/modules/teams/ChannelCard";
+import { ChannelCardContext } from "../src/modules/teams/ChannelMention";
 import { ChannelPosts, type ChannelPostView } from "../src/modules/teams/ChannelPosts";
 import { ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "../src/modules/teams/TeamPanels";
 import { TeamsWorkspace, type ChannelSelection } from "../src/modules/teams/TeamsWorkspace";
@@ -33,7 +35,8 @@ export function TeamsPreview() {
   const [members, setMembers] = useState<TeamMember[]>([{ userId: "me", displayName: "Bạn", email: null, role: TeamRole.Owner }]);
   const [deleted, setDeleted] = useState<DeletedChannel[]>([]);
   const [posts, setPosts] = useState<Record<string, ChannelPostView[]>>({
-    general: [{ postId: "welcome", subject: "Chào mừng", post: sample("welcome", "minh", "Đây là kênh chung của dự án mẫu."), replyCount: 1, replies: [sample("hi", "lan", "Chào cả nhóm!")] }],
+    general: [{ postId: "welcome", subject: "Chào mừng", post: sample("welcome", "minh", "Đây là kênh chung của dự án mẫu."), replyCount: 2, replies: [sample("hi", "lan", "Chào cả nhóm!"), { ...sample("all", "lan", "@Chung mai họp nhé, @Dự án mẫu"),
+      bodyHtml: '<p><span data-type="mention" data-id="channel">@Chung</span> mai họp nhé, <span data-type="mention" data-id="team">@Dự án mẫu</span></p>' }] }],
   });
   const [newestFirst, setNewestFirst] = useState(true);
   const update = (teamId: string, change: (team: Team) => Team) => setTeams((current) => current.map((team) => team.id === teamId ? change(team) : team));
@@ -133,7 +136,10 @@ export function TeamsPreview() {
     onReply={async (postId, text) => setPosts((current) => ({ ...current, [selected.channelId]: (current[selected.channelId] ?? []).map((post) => post.postId === postId
       ? { ...post, replyCount: post.replyCount + 1, replies: [...post.replies, sample(crypto.randomUUID(), "me", text)] } : post) }))} /> : undefined;
 
-  return <TeamsWorkspace selected={selected} panel={view} channelContent={content}
+  const [team, channel] = [selected && find(selected.teamId), selected && find(selected.teamId)?.channels.find((item) => item.id === selected.channelId)];
+  const card = team && channel ? <ChannelCard teamId={team.id} channelId={channel.id} channelName={channel.name} teamName={team.name} kind="standard"
+    onNotifications={() => undefined} onCopyLink={() => undefined} onDetails={() => undefined} /> : null;
+  return <TeamsWorkspace selected={selected} panel={view} channelCard={card} channelContent={<ChannelCardContext.Provider value={card}>{content}</ChannelCardContext.Provider>}
     teams={teams.map((team) => ({
       id: team.id, name: team.name, channels: team.channels, archived: team.archived,
       canEditChannels: !team.archived && (team.myRole === TeamRole.Owner || team.settings.membersCanCreateUpdateChannels),

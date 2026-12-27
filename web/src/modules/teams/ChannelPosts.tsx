@@ -31,6 +31,7 @@ import { Importance, MessageKind, type ChatMessage, type FileHit } from "../../a
 import { CloudFilePicker, type CloudFile } from "../chat/CloudFilePicker";
 import { systemText } from "../chat/systemText";
 import { SafeHtml } from "../chat/SafeHtml";
+import { ChannelMention } from "./ChannelMention";
 import { AttachmentList } from "../chat/Attachments";
 import { ImageLightbox, LightboxContext, type LightboxImage } from "../chat/Lightbox";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "../chat/RichEditor";
@@ -177,7 +178,7 @@ function Body({ message, currentUserId, nameOf }: { message: ChatMessage; curren
   // A bot's card sends its actions back to the bot (T-212).
   if (message.card) return <AdaptiveCard card={message.card} onAction={(action) => api.cardAction(message.conversationId, message.id, action)} />;
   return <>
-    {message.bodyHtml ? <SafeHtml className="bc-post-body bc-message-body" html={message.bodyHtml} /> : message.bodyText && <p className="bc-post-body">{message.bodyText}</p>}
+    {message.bodyHtml ? <ChannelMention><SafeHtml className="bc-post-body bc-message-body" html={message.bodyHtml} /></ChannelMention> : message.bodyText && <p className="bc-post-body">{message.bodyText}</p>}
     {message.forwarded && <ForwardedCopies copies={forwardedViews(message.forwarded, currentUserId, t("chat.you"), nameOf)} />}
   </>;
 }
