@@ -295,6 +295,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             : activity is { Kind: ActivityKind.AppNotification, ChannelId: null, ConversationId: { } appChat } ? $"/chat?c={appChat}"
             : activity is { ChannelId: { } channel, TeamId: { } team } ? $"/teams?team={team}&channel={channel}&post={activity.ConversationId}"
             : text is not null ? $"/chat?c={text.ConversationId}&s={text.Sequence}&m={message.MessageId}"
+            : activity is { Kind: ActivityKind.Mention, ConversationId: { } noted } ? Activity.ActivityPlaces.Chat(activity.Kind, noted, null)
             : activity?.TeamId is { } teamOnly ? $"/teams?team={teamOnly}" : "/activity";
         // A mention of an attendee whose name this person does not get names only an attendee (T-509).
         var shownText = text is null ? null : await Chat.MentionMasking.TextForAsync(senderMasks, text.ConversationId, text.BodyText, text.BodyHtml, text.Mentions, to.UserId,

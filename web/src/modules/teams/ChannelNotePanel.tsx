@@ -8,7 +8,7 @@ import { SafeHtml } from "../chat/SafeHtml";
 
 /** A channel's Notes tab (T-084): read the shared page, edit it, and on a clash with someone else's save keep your text
  * and offer to reload. */
-export function ChannelNotePanel({ note, loading, canEdit, nameOf, formatTime, onSave, onReload, editorLabel, checklist }: {
+export function ChannelNotePanel({ note, loading, canEdit, nameOf, formatTime, onSave, onReload, editorLabel, checklist, onLeave }: {
   note: ChannelNote | undefined;
   loading: boolean;
   canEdit: boolean;
@@ -18,6 +18,8 @@ export function ChannelNotePanel({ note, loading, canEdit, nameOf, formatTime, o
   onReload: () => void;
   /** What the editor is named for screen readers; a channel's note unless told otherwise (BUG-116). */
   editorLabel?: string;
+  /** Gone from the screen with text written and not saved (T-1023): that text and the version it started from. */
+  onLeave?: (html: string, baseVersion: number) => void;
   /** Mentions and checklists (T-982), where the note has them: a meeting's. */
   checklist?: {
     mentionItems: MentionItem[];
@@ -38,6 +40,9 @@ export function ChannelNotePanel({ note, loading, canEdit, nameOf, formatTime, o
   // someone else saved while they were writing (BUG-295).
   const [base, setBase] = useState<ChannelNote | null>(null);
   const editor = useRef<RichEditorHandle>(null);
+  const leaving = useRef<() => void>(() => undefined);
+  leaving.current = () => { if (editing && base && html !== base.html) onLeave?.(html, base.version); };
+  useEffect(() => () => leaving.current(), []);
   useEffect(() => {
     if (!editing || !note || !base || note.version <= base.version) return;
     // Items ticked meanwhile are no clash: they show in the text being written, which then starts from that version.

@@ -66,6 +66,14 @@ public sealed class RemoveChatTabValidator : AbstractValidator<RemoveChatTab>
     }
 }
 
+internal static class ChatGuests
+{
+    /// <summary>Whether a member of a chat is a guest: their account says so, not only their role, which chats people start themselves do not set
+    /// (BUG-374).</summary>
+    public static async Task<bool> IsAsync(BlueChatDbContext db, Guid userId, ConversationMemberRole role, CancellationToken ct) =>
+        role == ConversationMemberRole.Guest || await db.Users.AnyAsync(user => user.Id == userId && user.IsGuest, ct);
+}
+
 internal static class ChatTabAccess
 {
     /// <summary>A current member of a chat (not a channel post's conversation); <paramref name="change"/> also refuses guests.</summary>
@@ -76,7 +84,7 @@ internal static class ChatTabAccess
                             where item.ConversationId == conversationId && item.UserId == currentUser.UserId && item.LeftAt == null
                                   && conversation.Type != ConversationType.ChannelThread
                             select item).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("conversation_not_found");
-        if (change && member.Role == ConversationMemberRole.Guest)
+        if (change && await ChatGuests.IsAsync(db, currentUser.UserId, member.Role, ct))
         {
             throw AppException.Forbidden();
         }

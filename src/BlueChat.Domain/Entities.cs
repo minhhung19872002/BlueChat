@@ -694,6 +694,18 @@ public sealed class ChatTab : Entity
     public Guid? AppId { get; set; }
 }
 
+/// <summary>chat.chat_notes: the page the people of a group chat write together (T-1023); <c>Version</c> grows with every save.</summary>
+public sealed class ChatNote : Entity
+{
+    public Guid ConversationId { get; set; }
+
+    public string Html { get; set; } = "";
+
+    public string Text { get; set; } = "";
+
+    public int Version { get; set; }
+}
+
 /// <summary>chat.pins: the one message pinned for everyone in a chat. Unpinning or replacing soft-deletes the row.</summary>
 public sealed class MessagePin : Entity
 {

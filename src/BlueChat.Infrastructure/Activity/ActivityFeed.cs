@@ -125,10 +125,10 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
     }
 
     /// <summary>
-    /// Mentions in a meeting's notes (T-982): each person hears once of a mention that was not there before, not again with every save, as
+    /// Mentions in the notes of a meeting (T-982) or, without one, of a group chat (T-1023): each person hears once of a mention that was not there before, not again with every save, as
     /// their choice for mentions has it. The entry names the meeting and opens its notes; the line naming them is its preview.
     /// </summary>
-    public async Task NoteMentionsAsync(Guid meetingId, Guid conversationId, string title, string before, string after, CancellationToken ct)
+    public async Task NoteMentionsAsync(Guid? meetingId, Guid conversationId, string? title, string before, string after, CancellationToken ct)
     {
         var had = MessageContent.NoteMentions(before);
         var added = MessageContent.NoteMentions(after)
@@ -149,7 +149,7 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
 
             var known = had.TryGetValue(user, out var old) ? old : [];
             Add(new ActivityItem { UserId = user, Kind = ActivityKind.Mention, ActorId = currentUser.UserId, ConversationId = conversationId, MeetingId = meetingId,
-                Detail = Short(title), Preview = Clip(lines.FirstOrDefault(line => !known.Contains(line)) ?? lines[^1]) }, choice != "feed");
+                Detail = title is null ? null : Short(title), Preview = Clip(lines.FirstOrDefault(line => !known.Contains(line)) ?? lines[^1]) }, choice != "feed");
         }
     }
 

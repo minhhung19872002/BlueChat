@@ -100,7 +100,7 @@ public sealed class SetPinnedMessageHandler(BlueChatDbContext db, ICurrentUser c
     {
         var member = await db.ConversationMembers.AsNoTracking().FirstOrDefaultAsync(item => item.ConversationId == request.ConversationId
             && item.UserId == currentUser.UserId && item.LeftAt == null, ct) ?? throw AppException.NotFound("conversation_not_found");
-        if (member.Role == ConversationMemberRole.Guest)
+        if (await ChatGuests.IsAsync(db, currentUser.UserId, member.Role, ct))
         {
             throw AppException.Forbidden();
         }

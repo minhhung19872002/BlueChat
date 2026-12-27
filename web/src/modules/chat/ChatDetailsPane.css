@@ -25,6 +25,14 @@
 @media (min-width: 721px) {
   .bc-chat-thread:has(> .bc-chat-details) { padding-inline-end: 20rem; }
 }
+/* A group chat's notes (T-1023) get more room than its details. */
+.bc-chat-details.bc-chat-notes { inline-size: min(26rem, 100%); }
+.bc-chat-notes .bc-channel-note { grid-template-columns: minmax(0, 1fr); }
+.bc-chat-notes .bc-chat-status { margin: 0; padding: 0; text-align: start; }
+@media (min-width: 721px) {
+  .bc-chat-thread:has(> .bc-chat-notes) { padding-inline-end: min(26rem, 50%); }
+  .bc-chat-details.bc-chat-notes { inline-size: min(26rem, 50%); }
+}
 .bc-chat-details-more { position: relative; flex: none; }
 .bc-chat-details-more [role="menu"] { position: absolute; inset-inline-end: 0; inset-block-start: 100%; z-index: 6; display: flex; flex-direction: column;
   min-inline-size: 9rem; padding: 4px; background: var(--bc-surface, #fff); border: 1px solid var(--bc-border, #e0e0e0); border-radius: 6px;

@@ -219,6 +219,13 @@ export const api = {
   filesOverview: (view: "recent" | "sharedByMe" | "sharedWithMe" | "inTeams" | "recentlyOpened" | "favorites") => request<FileHit[]>("GET", `/api/v1/files/overview?view=${view}`),
   /** Marks a file as one of my favorites, or takes the mark off (T-735). */
   setFileFavorite: (fileId: string, favorite: boolean) => request<void>("PUT", `/api/v1/files/${fileId}/favorite`, { favorite }),
+  /** A group chat's shared notes (T-1023); a save names the version it started from. */
+  chatNotes: (conversationId: string) => request<ChannelNote>("GET", `/api/v1/chats/${conversationId}/notes`),
+  saveChatNotes: (conversationId: string, html: string, baseVersion: number) =>
+    request<ChannelNote>("PUT", `/api/v1/chats/${conversationId}/notes`, { html, baseVersion }),
+  chatNotePeople: (conversationId: string) => request<{ userId: string; displayName: string }[]>("GET", `/api/v1/chats/${conversationId}/notes/people`),
+  checkChatNoteItem: (conversationId: string, itemId: string, checked: boolean) =>
+    request<ChannelNote>("PUT", `/api/v1/chats/${conversationId}/notes/items/${itemId}`, { checked }),
   chatTabs: (conversationId: string) => request<{ id: string; name: string; url: string; app?: import("./apps").AppTabInfo | null }[]>("GET", `/api/v1/chats/${conversationId}/tabs`),
   addChatTab: (conversationId: string, name: string, url: string, appId?: string) =>
     request<unknown>("POST", `/api/v1/chats/${conversationId}/tabs`, appId ? { name, url, appId } : { name, url }),

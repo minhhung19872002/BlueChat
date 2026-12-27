@@ -3414,6 +3414,12 @@
     "receivedSize": "Kích thước nhận",
     "note": "Cập nhật mỗi 15 giây. Ít khung hình chưa hẳn là cuộc gọi kém: hình ít thay đổi thì gửi ít khung hơn."
   },
+  "chatNotes": {
+    "title": "Ghi chú của chat",
+    "open": "Mở ghi chú",
+    "close": "Đóng ghi chú",
+    "ownOrganisation": "Chỉ người trong tổ chức của bạn thấy ghi chú này."
+  },
   "meetingNotes": {
     "noAccess": "Bạn không còn mở được ghi chú của cuộc họp này.",
     "popOut": "Mở trong cửa sổ mới",

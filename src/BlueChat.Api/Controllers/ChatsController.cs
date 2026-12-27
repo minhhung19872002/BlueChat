@@ -287,6 +287,29 @@ public sealed record ChatTabRequest(string? Name, string? Url, Guid? AppId = nul
         return ApiResponse.Ok<object>(new { removed = true });
     }
 
+    public sealed record ChatNoteBody(string Html, int BaseVersion);
+
+    public sealed record ChatNoteItemBody(bool Checked);
+
+    /// <summary>A group chat's shared notes (T-1023); a save names the version it started from.</summary>
+    [HttpGet("{conversationId:guid}/notes")]
+    public async Task<ApiResponse<ChatNoteDto>> Notes(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChatNote(conversationId), ct));
+
+    [HttpPut("{conversationId:guid}/notes")]
+    public async Task<ApiResponse<ChatNoteDto>> SaveNotes(Guid conversationId, ChatNoteBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SaveChatNote(conversationId, body.Html, body.BaseVersion), ct));
+
+    /// <summary>Who can be mentioned in the notes.</summary>
+    [HttpGet("{conversationId:guid}/notes/people")]
+    public async Task<ApiResponse<IReadOnlyList<ChatNotePersonDto>>> NotePeople(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChatNotePeople(conversationId), ct));
+
+    /// <summary>Ticks or clears one checklist item of the notes as they are now.</summary>
+    [HttpPut("{conversationId:guid}/notes/items/{itemId:guid}")]
+    public async Task<ApiResponse<ChatNoteDto>> CheckNoteItem(Guid conversationId, Guid itemId, ChatNoteItemBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CheckChatNoteItem(conversationId, itemId, body.Checked), ct));
+
     [HttpGet("{conversationId:guid}/pinned-message")]
     public async Task<ApiResponse<PinnedMessageDto?>> PinnedMessage(Guid conversationId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetPinnedMessage(conversationId, OrganisationApps.IsApp(User)), ct));

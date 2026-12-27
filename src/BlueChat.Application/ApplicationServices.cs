@@ -42,6 +42,7 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Application.Features.Calls.MeetingModeration>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingAccess>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingNotePeople>();
+        services.AddScoped<BlueChat.Application.Features.Chat.ChatNotePage>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingNoteWriter>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingAgenda>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingCodes>();

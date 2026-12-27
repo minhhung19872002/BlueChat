@@ -61,6 +61,41 @@ const rows = [
     await list(a).locator('img').first().waitFor();
     await openChat(a, size, x.group);
   } },
+  { id: 'T-1023', title: 'Ghi chú chung của chat nhóm: soạn, nhắc tên, mở từ Hoạt động, đóng thì tự lưu', shot: true, async check(x, size) {
+    const { a, b, mb } = x;
+    const words = `soạn bản nháp ${run} ${size.name}`;
+    const pane = (page) => page.getByRole('complementary', { name: 'Ghi chú của chat' });
+    const open = async (page) => {
+      const button = page.getByRole('button', { name: 'Mở ghi chú' });
+      if (!(await button.isVisible())) await page.getByRole('button', { name: 'Tuỳ chọn khác cho chat này' }).click();
+      await button.click();
+      await pane(page).waitFor();
+    };
+    await openChat(a, size, x.group);
+    await open(a);
+    await pane(a).getByRole('button', { name: 'Sửa ghi chú' }).click();
+    const editor = (page) => pane(page).locator('[role="textbox"][aria-multiline="true"]');
+    await editor(a).click();
+    await a.keyboard.type(`@${mb.displayName.slice(0, 5)}`, { delay: 40 });
+    await a.getByRole('option', { name: new RegExp(mb.displayName) }).first().click();
+    await a.keyboard.type(words);
+    await pane(a).getByRole('button', { name: 'Lưu', exact: true }).click();
+    await pane(a).getByText(words).waitFor({ timeout: 15000 });
+    // B is told, and the entry opens the notes themselves.
+    await b.goto(`${base}/activity`);
+    await b.getByText(words).first().click();
+    await pane(b).getByText(words).waitFor({ timeout: 20000 });
+    await b.screenshot({ path: `accept/out/chat-notes-${size.name}.png` });
+    // What B is writing is kept when the notes are closed, and A's page shows it by itself.
+    await pane(b).getByRole('button', { name: 'Sửa ghi chú' }).click();
+    await editor(b).click();
+    await b.keyboard.press('Control+End');
+    await b.keyboard.type(' và gửi thứ Sáu');
+    await pane(b).getByRole('button', { name: 'Đóng ghi chú' }).click();
+    await pane(a).getByText('và gửi thứ Sáu').waitFor({ timeout: 20000 });
+    await pane(a).getByRole('button', { name: 'Đóng ghi chú' }).click();
+    await pane(a).waitFor({ state: 'detached' });
+  } },
   { id: 'T-005', title: 'Thêm người, không kèm lịch sử', async check(x, size) {
     const { a, d, md } = x;
     const panel = await members(a);

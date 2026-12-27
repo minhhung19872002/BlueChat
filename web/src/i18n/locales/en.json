@@ -3414,6 +3414,12 @@
     "receivedSize": "Received width × height",
     "note": "Updated every 15 seconds. Low frame rates don't always mean a poor call: video sends fewer frames when little changes."
   },
+  "chatNotes": {
+    "title": "Chat notes",
+    "open": "Open notes",
+    "close": "Close notes",
+    "ownOrganisation": "Only people of your organisation see these notes."
+  },
   "meetingNotes": {
     "noAccess": "You can no longer open this meeting's notes.",
     "popOut": "Open in new window",

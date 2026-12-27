@@ -62,6 +62,7 @@ import { trustOf } from "./TrustBadge";
 import { PersonCardProvider } from "../../presence/PersonCard";
 import { FileBesideContext, FileBesidePane, type BesideFile } from "./FileBeside";
 import { ChatDetailsPane } from "./ChatDetailsPane";
+import { ChatNotesPane } from "./ChatNotesPane";
 import { usePersonActions } from "../../presence/usePersonActions";
 
 const chatsKey = ["chats"] as const;
@@ -76,8 +77,8 @@ const SAVED_PAGE = 50;
 /** A message waiting for its files to finish uploading (T-314). */
 interface UploadJob { id: string; conversationId: string; names: string[]; sent: number; total: number; failed: boolean; retry?: () => void }
 
-/** How a chat was left (T-313): its tab, and whether the people panel or the details pane (T-910) was open. */
-interface LeftAs { tab: ChatTab; members: boolean; details?: boolean }
+/** How a chat was left (T-313): its tab, and whether the people panel, the details pane (T-910) or the notes (T-1023) were open. */
+interface LeftAs { tab: ChatTab; members: boolean; details?: boolean; notes?: boolean }
 const LEFT_AS_KEY = "bc.chatLeftAs";
 /** The most recent chats kept; older ones come back as new. */
 const LEFT_AS_KEPT = 200;
@@ -157,6 +158,7 @@ export default function ChatPage() {
     return chat ? { chat, sequence: params?.get("s") ? Number(params.get("s")) : null, message: params?.get("m") ?? null } : null;
   });
   const [selectedId, setSelectedId] = useState<string | null>(link?.chat ?? null);
+  const openNotesOf = useRef(link && params?.get("notes") === "1" ? link.chat : null);
   // Combined layout (T-015, docs/00 D66): a channel opens right here in the chat pane, in place of a chat.
   const [openChannel, setOpenChannel] = useState<{ teamId: string; channelId: string } | null>(null);
   const openChannelHere = useCallback((teamId: string, channelId: string) => { setNewChat(false); setOpenChannel({ teamId, channelId }); }, []);
@@ -186,11 +188,14 @@ export default function ChatPage() {
   const [tab, setTab] = useState<ChatTab>("chat");
   // Chat details pane (T-749).
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // The group chat's notes (T-1023).
+  const [notesOpen, setNotesOpen] = useState(false);
   // A file opened beside this chat (T-824); it belongs to the chat it was opened in.
   const [beside, setBeside] = useState<{ chat: string; file: BesideFile } | null>(null);
   const openBeside = useCallback((file: BesideFile) => {
     if (!selectedId) return;
     setDetailsOpen(false);
+    setNotesOpen(false);
     setBeside({ chat: selectedId, file: { fileId: file.fileId, name: file.name, contentType: file.contentType } });
   }, [selectedId]);
   const me = useSession((state) => state.me);
@@ -199,16 +204,20 @@ export default function ChatPage() {
   // device so a reload brings them back too.
   const leftAs = useRef<Map<string, LeftAs> | null>(null);
   leftAs.current ??= readLeftAs();
-  const current = useRef<{ id: string | null; tab: ChatTab; members: boolean; details: boolean }>({ id: null, tab: "chat", members: false, details: false });
-  current.current = { id: current.current.id, tab, members: showMembers, details: detailsOpen };
+  const current = useRef<{ id: string | null; tab: ChatTab; members: boolean; details: boolean; notes: boolean }>({ id: null, tab: "chat", members: false, details: false, notes: false });
+  current.current = { id: current.current.id, tab, members: showMembers, details: detailsOpen, notes: notesOpen };
   useEffect(() => {
     const before = current.current;
-    if (before.id) keepLeftAs(leftAs.current!, before.id, { tab: before.tab, members: before.members, details: before.details });
+    if (before.id) keepLeftAs(leftAs.current!, before.id, { tab: before.tab, members: before.members, details: before.details, notes: before.notes });
     const back = selectedId ? leftAs.current!.get(selectedId) : undefined;
-    current.current = { id: selectedId, tab: back?.tab ?? "chat", members: back?.members ?? false, details: back?.details ?? false };
+    // Mentioned in the notes (T-1023): the entry opens them, whatever was open before.
+    const noted = selectedId !== null && openNotesOf.current === selectedId;
+    openNotesOf.current = null;
+    current.current = { id: selectedId, tab: back?.tab ?? "chat", members: back?.members ?? false, details: back?.details ?? false, notes: noted || (back?.notes ?? false) };
     setTab(back?.tab ?? "chat");
-    setShowMembers(back?.members ?? false);
-    setDetailsOpen(back?.details ?? false);
+    setShowMembers(!noted && (back?.members ?? false));
+    setDetailsOpen(!noted && (back?.details ?? false));
+    setNotesOpen(noted || (back?.notes ?? false));
   }, [selectedId]);
   const photosOnly = tab === "photos";
   // Messages whose files are still going up (T-314): the composer is free meanwhile; each is sent once its files are in.
@@ -367,6 +376,8 @@ export default function ChatPage() {
   ], [currentUserId, members.data, t]);
   const replyMessage = thread.messages.find((message) => message.id === replyingTo);
   const selectedChat = chats.data?.find((conversation) => conversation.id === selectedId);
+  // "Collaborative notes are available in Teams group chats" (T-1023).
+  const hasNotes = selectedChat?.type === ConversationType.Group && !selectedChat.hasLeft;
   // An app's tab of the open chat (D87); another chat, or the tab gone (removed, or its app turned off), goes back to the messages.
   const chatTabs = useQuery({ queryKey: ["chats", selectedId ?? "none", "tabs"], queryFn: () => api.chatTabs(selectedId!), enabled: selectedId !== null && selectedChat !== undefined && !selectedChat.hasLeft });
   const shownApp = tab.startsWith("app:") ? (chatTabs.data ?? []).find((item) => `app:${item.id}` === tab && item.app) : undefined;
@@ -950,7 +961,7 @@ export default function ChatPage() {
         onOpen={openChannelHere} open={openChannel?.channelId === found.channel.id} /> : null;
     } : undefined} onDropChannel={combined ? moveChannel : undefined} forwardChannels={channelPlaces}
     onSend={send} onTyping={notifyTyping} onEdit={canEditSent ? edit : undefined} onDelete={canDeleteSent ? remove : undefined} onRestore={canDeleteSent ? restore : undefined} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
-    onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)}
+    onReply={setReplyingTo} onPin={isGuest ? undefined : (id) => pin(id)} onUnpin={isGuest ? undefined : () => pin(null)}
     onDeleteBot={canDeleteBot ? remove : undefined}
     onDeleteAny={canDeleteAny && (selectedChat?.type === ConversationType.Group || selectedChat?.type === ConversationType.Meeting) ? remove : undefined}
     onCopyLink={selectedChat?.copyOff ? undefined : async (id) => {
@@ -1070,9 +1081,12 @@ export default function ChatPage() {
     threadPanel={beside && beside.chat === selectedId ? <FileBesidePane key={beside.file.fileId} file={beside.file} onClose={() => setBeside(null)} />
       : membersPanel ?? (detailsOpen && selectedId ? <ChatDetailsPane key={selectedId} conversationId={selectedId} members={members.data ?? []}
       onClose={() => setDetailsOpen(false)} onSeeAllPeople={() => { setDetailsOpen(false); setShowMembers(true); }}
-      onSeeShared={(next) => { setDetailsOpen(false); setTab(next); }} onJump={(sequence, id) => jumpTo(sequence, id)} /> : null)}
+      onSeeShared={(next) => { setDetailsOpen(false); setTab(next); }} onJump={(sequence, id) => jumpTo(sequence, id)} />
+      : notesOpen && hasNotes ? <ChatNotesPane key={selectedId} conversationId={selectedId!} canEdit={!isGuest} external={selectedChat?.external}
+        nameOf={(id) => id === currentUserId ? t("chat.you") : names.get(id) ?? ""} onClose={() => setNotesOpen(false)} /> : null)}
+    onToggleNotes={hasNotes ? () => { setShowMembers(false); setDetailsOpen(false); setBeside(null); setNotesOpen((open) => !open); } : undefined} notesOpen={notesOpen}
     findPeopleToShare={api.people}
-    detailsOpen={detailsOpen} onToggleDetails={selectedId ? () => { setShowMembers(false); setDetailsOpen((open) => !open); } : undefined}
+    detailsOpen={detailsOpen} onToggleDetails={selectedId ? () => { setShowMembers(false); setNotesOpen(false); setDetailsOpen((open) => !open); } : undefined}
     loading={self.isLoading || chats.isLoading} loadingMessages={thread.loading} />
     </FileBesideContext.Provider>
     </WorkflowPlaceContext.Provider>

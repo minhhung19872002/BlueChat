@@ -66,6 +66,10 @@ public static class ActivityPlaces
         ActivityKind.AddedAsDelegate => "/settings",
         _ => null,
     };
+
+    /// <summary>The chat an entry is in: at its message, or at its notes for someone mentioned there (T-1023).</summary>
+    public static string Chat(ActivityKind kind, Guid conversationId, Guid? messageId) =>
+        $"/chat?c={conversationId}" + (messageId is { } message ? $"&m={message}" : kind == ActivityKind.Mention ? "&notes=1" : "");
 }
 
 /// <summary>How pushes and emails say a feed entry: the text's key, and the second value in it (BUG-358).</summary>
@@ -233,7 +237,7 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
             var preview = shownText is null ? item.Preview : shownText.Length == 0 && item.MessageId is { } only && files.TryGetValue(only, out var names) ? names : shownText.Length > 160 ? shownText[..160] + "…" : shownText;
             var url = settings.WebUrl + (ActivityPlaces.Path(item.Kind, item.MeetingId, item.RecordingId) is { } own ? own
                 : item.ChannelId is not null ? $"/teams?team={item.TeamId}&channel={item.ChannelId}&post={item.ConversationId}"
-                : item.ConversationId is not null ? $"/chat?c={item.ConversationId}&m={item.MessageId}" : $"/teams?team={item.TeamId}");
+                : item.ConversationId is { } inChat ? ActivityPlaces.Chat(item.Kind, inChat, item.MessageId) : $"/teams?team={item.TeamId}");
             text.Append("- ").Append(line).Append(place is null ? "" : $" ({place})").Append(preview is null ? "" : $": {preview}").Append("\r\n  ").Append(url).Append("\r\n");
             html.Append("<li><a href=\"").Append(WebUtility.HtmlEncode(url)).Append("\">").Append(WebUtility.HtmlEncode(line)).Append("</a>")
                 .Append(place is null ? "" : $" <small>({WebUtility.HtmlEncode(place)})</small>")

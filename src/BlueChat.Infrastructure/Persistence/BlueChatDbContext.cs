@@ -162,6 +162,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<ChatTab> ChatTabs => Set<ChatTab>();
 
+    public DbSet<ChatNote> ChatNotes => Set<ChatNote>();
+
     public DbSet<DeviceActivity> DeviceActivity => Set<DeviceActivity>();
 
     public DbSet<NetworkSite> NetworkSites => Set<NetworkSite>();
@@ -930,6 +932,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Country).HasMaxLength(100);
             e.Property(x => x.PublicIp).HasMaxLength(45);
             e.HasIndex(x => new { x.TenantId, x.NetworkIp, x.NetworkRange });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChatNote>(e =>
+        {
+            e.ToTable("chat_notes", "chat");
+            e.Property(x => x.Html).HasColumnType("text");
+            e.Property(x => x.Text).HasColumnType("text");
+            e.HasIndex(x => x.ConversationId).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

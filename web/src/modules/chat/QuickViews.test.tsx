@@ -28,7 +28,7 @@ function wrap(node: ReactNode) {
   return render(<QueryClientProvider client={client}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>);
 }
 
-const mention = (id: string, kind: number, read: boolean) => ({ id, kind, read, conversationId: `c-${id}`, actorName: "Ann", place: "Kho", preview: `text ${id}` });
+const mention = (id: string, kind: number, read: boolean) => ({ id, kind, read, conversationId: `c-${id}`, messageId: `m-${id}`, actorName: "Ann", place: "Kho", preview: `text ${id}` });
 
 describe("quick views (T-047)", () => {
   it("lists drafts of chats and channels together, newest first, opens them and throws them away (T-943)", () => {
@@ -104,7 +104,7 @@ describe("quick views (T-047)", () => {
     wrap(<MentionsPanel />);
     fireEvent.click(await screen.findByText("text a"));
     expect(api.activityRead).toHaveBeenCalledWith("a", true);
-    expect(navigate).toHaveBeenCalledWith("/chat?c=c-a");
+    expect(navigate).toHaveBeenCalledWith("/chat?c=c-a&m=m-a");
     cleanup();
     api.followedPosts.mockResolvedValue([{ teamId: "t", teamName: "Kho", channelId: "ch", channelName: "Chung", postId: "p", subject: null, text: "stock", authorId: "u",
       lastActivityAt: "2026-12-13T00:00:00Z", unread: 2 }]);

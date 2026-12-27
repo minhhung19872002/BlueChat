@@ -7,7 +7,7 @@ Không có mật khẩu, khoá hay token trong tệp này. Bản bàn giao gốc
 - `wip/cloud-handoff` (cũ): việc trong đó đã vào `main` bằng commit khác. Không tự xoá: hỏi Hung.
 
 ## Migration
-Phiên máy 2026-12-28 thêm `QaPrivateRepliesAndArchive` (T-1021): chỉ thêm ba cột cho câu hỏi và câu trả lời; đã chạy trên CSDL dev (43 câu hỏi cũ còn nguyên). E2E: meeting-c 8/8 (có T-1021, T-1022) và webinar 3/3, ở cả hai khổ.
+Phiên máy 2026-12-28 thêm `ChatNotes` (T-1023: một bảng mới `chat.chat_notes`) và `QaPrivateRepliesAndArchive` (T-1021): chỉ thêm ba cột cho câu hỏi và câu trả lời; đã chạy trên CSDL dev (43 câu hỏi cũ còn nguyên). E2E: meeting-c 8/8 (có T-1021, T-1022) và webinar 3/3, ở cả hai khổ.
 
 Sáu migration của phiên cloud, chỉ thêm bảng hoặc cột: `InvitationReplies`, `FollowNewPosts`, `TeamLabelForwarding`, `ScheduledPosts`,
 `MeetingLinkSecrets`, `RepliesLimited`. Sau đó có thêm `MeetingLocation` (T-1006) và `MeetingProposalsAndOccurrencePlaces` (T-1006, T-1007): chỉ thêm cột cho phép trống. Đã chạy trên CSDL dev có dữ liệu:
@@ -59,7 +59,7 @@ máy này); cài và chia sẻ trên điện thoại thật; trình đọc màn 
 - Hiện lịch Outlook hoặc Google trong BlueChat: chờ Hung quyết.
 
 ## Mã còn trống
-T-1023, BUG-374, D159. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
+T-1024, BUG-375, D159. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
 
 ## Còn hiệu lực từ trước
 - `BlueID.AspNetCore` đang dùng 1.26.0, đã có bản mới hơn, chưa nâng.

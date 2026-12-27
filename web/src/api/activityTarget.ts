@@ -21,6 +21,8 @@ export function activityTarget(entry: ActivityTargetEntry): string | null {
     const post = entry.postId ? `&post=${entry.postId}` : "";
     return `/teams?team=${entry.teamId}&channel=${entry.channelId}${post}`;
   }
+  // Mentioned in a group chat's notes (T-1023), not in a message: the notes open beside the chat.
+  if (entry.kind === ActivityKind.Mention && entry.conversationId && !entry.messageId) return `/chat?c=${entry.conversationId}&notes=1`;
   if (entry.conversationId) return `/chat?c=${entry.conversationId}${entry.sequence != null ? `&s=${entry.sequence}` : ""}${entry.messageId ? `&m=${entry.messageId}` : ""}`;
   if (entry.teamId) return `/teams?team=${entry.teamId}`;
   return null;
