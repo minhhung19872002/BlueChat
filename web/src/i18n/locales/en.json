@@ -2688,6 +2688,8 @@
     "hideCameraOff": "Hide people with the camera off",
     "pin": "Pin {name} for me",
     "unpin": "Unpin {name}",
+    "pinMe": "Pin my video for me",
+    "unpinMe": "Unpin my video",
     "spotlight": "Spotlight {name} for everyone",
     "stopSpotlight": "End the spotlight on {name}",
     "stopAllSpotlights": "Stop all spotlights ({count})",

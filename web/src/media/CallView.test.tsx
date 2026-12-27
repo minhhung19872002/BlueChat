@@ -1777,6 +1777,31 @@ describe("call view", () => {
     vi.unstubAllGlobals();
   });
 
+  it("pins my own video for me: a tile before the others instead of the corner, and nothing more asked of the node (T-1025)", () => {
+    localStorage.setItem("bc.call.perPage", "4");
+    class FakeStream { constructor(public readonly tracks: unknown[] = []) {} }
+    vi.stubGlobal("MediaStream", FakeStream);
+    const mine = { ...connection, localStream: new FakeStream() } as unknown as CallConnection;
+    const five = { ...snapshot, cameraOn: true, participants: ["a", "b", "c", "d", "e"].map((id) => ({ id, name: id.toUpperCase() })) };
+    const { rerender } = render(<CallView snapshot={five} connection={mine} callId="call-1" role={0} permissions={15} onHangUp={() => undefined} />);
+    expect(document.querySelector(".bc-call-self")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Pin my video for me" }));
+    expect(document.querySelector(".bc-call-self")).toBeNull();
+    expect([...document.querySelectorAll(".bc-call-grid figure")].map((tile) => tile.getAttribute("data-participant"))).toEqual(["me", "a", "b", "c"]);
+    expect(connection.setView).toHaveBeenLastCalledWith({ screens: [], tiles: ["a", "b", "c"], layers: [1, 1, 1] });
+    // Large in the speaker layout; with my camera off there is nothing to show, and it comes back with it.
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(screen.getByRole("button", { name: "Speaker" }));
+    expect(document.querySelector(".bc-call-big")?.getAttribute("data-participant")).toBe("me");
+    rerender(<CallView snapshot={{ ...five, cameraOn: false }} connection={mine} callId="call-1" role={0} permissions={15} onHangUp={() => undefined} />);
+    expect(document.querySelector('[data-participant="me"]')).toBeNull();
+    rerender(<CallView snapshot={five} connection={mine} callId="call-1" role={0} permissions={15} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Unpin my video" }));
+    expect(document.querySelector(".bc-call-self")).toBeTruthy();
+    expect(document.querySelector('[data-participant="me"]')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it("lets the one in the spotlight leave it (T-680)", () => {
     const { rerender } = render(<CallView snapshot={{ ...snapshot, spotlights: ["bob"] }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     expect(screen.queryByRole("button", { name: "Exit spotlight" })).toBeNull();

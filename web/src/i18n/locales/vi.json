@@ -2688,6 +2688,8 @@
     "hideCameraOff": "Ẩn người tắt camera",
     "pin": "Ghim {name} cho riêng tôi",
     "unpin": "Bỏ ghim {name}",
+    "pinMe": "Ghim video của tôi cho riêng tôi",
+    "unpinMe": "Bỏ ghim video của tôi",
     "spotlight": "Làm nổi bật {name} cho mọi người",
     "stopSpotlight": "Thôi làm nổi bật {name}",
     "stopAllSpotlights": "Dừng mọi nổi bật ({count})",

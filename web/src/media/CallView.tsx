@@ -753,7 +753,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const elsewhere = shareWindows.open.map((w) => w.sharer);
   const sharedHere = snapshot.sharing.filter((id) => !elsewhere.includes(id));
   const sharing = soloScreen !== null && sharedHere.includes(soloScreen) ? [soloScreen] : sharedHere;
-  const others = snapshot.participants.filter((p) => !hideCameraOff || !cameraOff.has(p.id)).length;
+  // "To pin your own video" (T-1025; Microsoft Support "Customize your meeting view in Microsoft Teams", read 2026-12-28): my video stands
+  // among the tiles, first, instead of in the corner. It comes from this device: nothing is asked of the node for it.
+  const pinnedMe = pinned === connection.selfId && snapshot.cameraOn && !hideSelf && !!connection.localStream;
+  const others = snapshot.participants.filter((p) => !hideCameraOff || !cameraOff.has(p.id)).length + (pinnedMe ? 1 : 0);
   const pageSize = pageSizeFor({ max: maxGrid, space: mini ? { width: 0, height: 0 } : windowSize, people: others,
     large: largeGallery && (maxGrid !== "auto" || (navigator.hardwareConcurrency || 4) >= 4), alone: !mini && shownLayout === "grid" && sharing.length === 0,
     modest: efficiencyOn() });
@@ -761,8 +764,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   useEffect(() => { void connection.useTiles?.(slots).catch((e: unknown) => console.warn("more video slots failed", e)); }, [connection, slots]);
   // An audience that is to see the content only (T-502) does not get the people instead when that content has its own window.
   const contentAway = eventLayout === "contentOnly" && sharing.length === 0;
-  const arrangement = arrange({ participants: contentAway ? [] : snapshot.participants.map((p) => p.id), sharing, speaker: snapshot.speaker,
-    spotlights: snapshot.spotlights, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(pageSize) - elsewhere.length, perPage: pageSize, width: windowSize.width, signers,
+  const arrangement = arrange({ participants: contentAway ? [] : [...(pinnedMe ? [connection.selfId] : []), ...snapshot.participants.map((p) => p.id)], sharing, speaker: snapshot.speaker,
+    spotlights: snapshot.spotlights, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(pageSize) - elsewhere.length + (pinnedMe ? 1 : 0), perPage: pageSize, width: windowSize.width, signers,
     contentOnly: eventLayout === "contentOnly" || (eventLayout === null && focusContent && layout === "content"), beside: !!sharing[0] && snapshot.states[sharing[0]]?.beside === true });
   // A swap with the gallery lasts while the same screen is shared (T-677).
   const sharedOnScreen = Boolean(arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`));
@@ -772,7 +775,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // incoming video): nobody's camera is asked for, a shared screen still is. For this meeting only.
   const [incomingOff, setIncomingOff] = useState(false);
   // With fewer slots than tiles (T-978: only cameras that are on get one) the people with a camera on are asked for first.
-  const asked = arrangement.tiles.map((id, i) => ({ id, layer: arrangement.layers[i + arrangement.screens.length]! }));
+  const asked = arrangement.tiles.map((id, i) => ({ id, layer: arrangement.layers[i + arrangement.screens.length]! })).filter((tile) => tile.id !== connection.selfId);
   if (asked.length + arrangement.screens.length + elsewhere.length > slots) asked.sort((a, b) => Number(cameraOff.has(a.id)) - Number(cameraOff.has(b.id)));
   // One stream per shared screen, wherever it is drawn, at the full layer: a screen is sent in one size only.
   const watchedScreens = [...elsewhere, ...arrangement.screens];
@@ -1358,16 +1361,17 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             window.addEventListener("pointerup", up);
           }} />}
         {arrangement.tiles.map((id) => {
-          const p = snapshot.participants.find((x) => x.id === id);
+          const mine = pinnedMe && id === connection.selfId;
+          const p = mine ? { id, name: t("call.you") } : snapshot.participants.find((x) => x.id === id);
           // Their video is drawn beside their shared screen (T-503).
           if (!p || id === arrangement.beside) return null;
-          const track = incomingOff ? undefined : snapshot.video.get(p.id);
-          const classes = ["bc-call-tile", snapshot.speaker === p.id ? "bc-call-speaking" : "", arrangement.bigs.includes(p.id) ? "bc-call-big" : "",
+          const track = mine ? local ?? undefined : incomingOff ? undefined : snapshot.video.get(p.id);
+          const classes = ["bc-call-tile", mine && mirrored ? "is-mirrored" : "", snapshot.speaker === p.id ? "bc-call-speaking" : "", arrangement.bigs.includes(p.id) ? "bc-call-big" : "",
             signers.includes(p.id) ? "bc-call-signer" : "", track && fitted.has(p.id) ? "is-fitted" : ""].filter(Boolean).join(" ");
           return (
             <figure key={p.id} className={classes} data-participant={p.id}>
               {track ? <TrackVideo track={track} label={p.name} muted /> : <CallFace person={p} name={p.name} />}
-              {track && watermark?.video && <Watermark text={watermark.text} opacity={watermark.videoOpacity} pattern={watermark.videoPattern} />}
+              {track && !mine && watermark?.video && <Watermark text={watermark.text} opacity={watermark.videoOpacity} pattern={watermark.videoPattern} />}
               {/* Microsoft Support "Express yourself in Teams meetings with live reactions" (read 2026-12-14): reactions "also appear on the
                   profile pictures of participants who send reactions" (T-379); the flying one above already says it to screen readers. */}
               <TileReaction reactions={snapshot.reactions} participant={p.id} branded={branded} />
@@ -1378,12 +1382,12 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
                 {snapshot.held.includes(p.id) && <small className="bc-call-away"><PauseCircleOutlined aria-hidden="true" /> {t("call.awayOnHold")}</small>}
                 {snapshot.states[p.id]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name: p.name })} />}</figcaption>
               <div className="bc-call-tile-actions">
-                <button type="button" aria-pressed={pinned === p.id} aria-label={t(pinned === p.id ? "call.unpin" : "call.pin", { name: p.name })}
+                <button type="button" aria-pressed={pinned === p.id} aria-label={mine ? t("call.unpinMe") : t(pinned === p.id ? "call.unpin" : "call.pin", { name: p.name })}
                   onClick={() => setPinned((current) => (current === p.id ? null : p.id))}><PushpinOutlined aria-hidden="true" /></button>
                 {track && <button type="button" aria-pressed={fitted.has(p.id)} aria-label={t(fitted.has(p.id) ? "call.fillFrame" : "call.fitFrame", { name: p.name })}
                   onClick={() => toggleFitted(p.id)}>{fitted.has(p.id) ? <ExpandOutlined aria-hidden="true" /> : <CompressOutlined aria-hidden="true" />}</button>}
                 {/* "Organizers and presenters can spotlight anyone's video feed" (T-720). */}
-                {(runsMeeting(role) || role === CallRole.Presenter) && <SpotlightButton id={p.id} name={p.name} spotlights={snapshot.spotlights} connection={connection} />}
+                {!mine && (runsMeeting(role) || role === CallRole.Presenter) && <SpotlightButton id={p.id} name={p.name} spotlights={snapshot.spotlights} connection={connection} />}
                 {manages && stageIds.includes(p.id) && (() => {
                   const shown = current === null || current.includes(p.id);
                   return <button type="button" aria-pressed={shown} aria-label={t(shown ? "townHall.takeOffScreen" : "townHall.bringOnScreen", { name: p.name })}
@@ -1480,8 +1484,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           if (e.target.checked) localStorage.setItem("bc.call.bubbles", "off"); else localStorage.removeItem("bc.call.bubbles");
         }} />{t("call.bubblesOff")}</label>}
       </div>}
-      {local && snapshot.cameraOn && !hideSelf && <div className={`bc-call-self${mirrored ? "" : " is-unmirrored"}`}><TrackVideo track={local} muted label={t("call.you")} />
-        <TileReaction reactions={snapshot.reactions} participant={connection.selfId} branded={branded} /></div>}
+      {local && snapshot.cameraOn && !hideSelf && !arrangement.tiles.includes(connection.selfId) && <div className={`bc-call-self${mirrored ? "" : " is-unmirrored"}`}><TrackVideo track={local} muted label={t("call.you")} />
+        <TileReaction reactions={snapshot.reactions} participant={connection.selfId} branded={branded} />
+        <div className="bc-call-tile-actions"><button type="button" aria-pressed={pinned === connection.selfId} aria-label={t(pinned === connection.selfId ? "call.unpinMe" : "call.pinMe")}
+          onClick={() => setPinned((current) => (current === connection.selfId ? null : connection.selfId))}><PushpinOutlined aria-hidden="true" /></button></div></div>}
       {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} muted={speakerOff || spatial || rewound}
         volume={voiceVolume(snapshot.audioOwners?.get(track.id), interpreting, listen, balance, me)} />)}
       {/* A call only: in a meeting someone away on another call does not leave the others with music (T-926). */}

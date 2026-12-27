@@ -105,6 +105,22 @@ const rows = [
     if (await tile(b, me.displayName).getByRole('button', { name: `Bỏ ghim ${me.displayName}` }).count()) throw new Error('pinned on B too');
     await tile(a, me.displayName).getByRole('button', { name: `Bỏ ghim ${me.displayName}` }).click();
   } },
+  { id: 'T-1025', title: 'Ghim video của chính mình', async check(x) {
+    const { a, b, ma, size } = x;
+    const corner = callView(a).locator('.bc-call-self');
+    await corner.hover();
+    await corner.getByRole('button', { name: 'Ghim video của tôi cho riêng tôi' }).click();
+    await firstTileIs(a, 'Bạn', 'my own video first');
+    await corner.waitFor({ state: 'detached' });
+    await until(() => tiles(a).first().locator('video').evaluate((v) => v.videoWidth > 0), 'my tile shows my video', 15000);
+    await a.screenshot({ path: `accept/out/pin-me-${size.name}.png` });
+    // On nobody else's screen.
+    if ((await tiles(b).first().locator('figcaption').innerText()).includes('Bạn')) throw new Error('pinned on B too');
+    await tiles(a).first().hover();
+    await tiles(a).first().getByRole('button', { name: 'Bỏ ghim video của tôi' }).click();
+    await corner.waitFor();
+    void ma;
+  } },
   { id: 'T-162', title: 'Nổi bật cho mọi người', async check(x) {
     const { a, b, c, d, md } = x;
     await tile(a, md.displayName).getByRole('button', { name: `Làm nổi bật ${md.displayName} cho mọi người` }).click();
