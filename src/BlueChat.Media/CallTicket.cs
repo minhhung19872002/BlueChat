@@ -96,6 +96,12 @@ public enum CallPermissions
     /// will allow two presenters to share screens simultaneously in meetings"). Without it a screen started ends the one shared before.
     /// </summary>
     ShareTogether = 262144,
+
+    /// <summary>
+    /// With <see cref="Record"/>: copies of what a town hall's audience gets, nothing else of the call (T-1020; Microsoft Support "Attend a town hall in
+    /// Microsoft Teams", read 2026-12-27: "Rewind to previous moments during a town hall"). It goes on beside a recording.
+    /// </summary>
+    AsAudience = 524288,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

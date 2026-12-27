@@ -349,7 +349,9 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
         using var socket = await http.WebSockets.AcceptWebSocketAsync();
         var queue = Channel.CreateBounded<(byte[] Data, WebSocketMessageType Type)>(new BoundedChannelOptions(8192) { FullMode = BoundedChannelFullMode.DropOldest });
         using var closed = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
-        if (!room.StartRecording(data => queue.Writer.TryWrite((data, WebSocketMessageType.Binary)),
+        var asAudience = claims.Permissions.HasFlag(CallPermissions.AsAudience);
+        Func<Action<byte[]>, Action<string>, Action, bool> start = asAudience ? room.StartRewind : room.StartRecording;
+        if (!start(data => queue.Writer.TryWrite((data, WebSocketMessageType.Binary)),
                 text => queue.Writer.TryWrite((Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text)), () => queue.Writer.TryComplete()))
         {
             await socket.CloseAsync(WebSocketCloseStatus.PolicyViolation, "already_recording", http.RequestAborted);
@@ -373,7 +375,7 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                     if (result.MessageType == WebSocketMessageType.Text && result.EndOfMessage
                         && RecorderKeyFrame(buffer.AsSpan(0, result.Count)) is var (screen, participant))
                     {
-                        room.RecorderWantsKeyFrame(screen, participant);
+                        room.RecorderWantsKeyFrame(screen, participant, asAudience);
                     }
                 }
             }
@@ -403,7 +405,14 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
         }
         finally
         {
-            room.StopRecording();
+            if (asAudience)
+            {
+                room.StopRewind();
+            }
+            else
+            {
+                room.StopRecording();
+            }
             await closed.CancelAsync();
             await reader;
         }

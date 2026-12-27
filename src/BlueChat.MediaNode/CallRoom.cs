@@ -17,6 +17,10 @@ public sealed class CallRoom : IDisposable
     private readonly List<string> _hands = [];
     private RecordingTap? _tap;
     private Action? _recordingClosed;
+
+    /// <summary>A town hall as its audience gets it, kept so that they can rewind (T-1020).</summary>
+    private RecordingTap? _rewind;
+    private Action? _rewindClosed;
     private string? _spotlight;
 
     /// <summary>Who a town hall's view-only audience sees (T-334, "Manage what attendees see"); null: everyone on stage.</summary>
@@ -74,6 +78,10 @@ public sealed class CallRoom : IDisposable
             if (receiver.Id == RecordingTap.ParticipantId)
             {
                 _tap?.OnVideo(slot, packet);
+            }
+            else if (receiver.Id == RecordingTap.AudienceId)
+            {
+                _rewind?.OnVideo(slot, packet);
             }
             else if (_members.TryGetValue(receiver.Id, out var member))
             {
@@ -549,6 +557,7 @@ public sealed class CallRoom : IDisposable
         Broadcast(Signals.OnScreen(participants));
         BroadcastRoster();
         var sharing = _screens.Shown;
+        _rewind?.OnScreens(sharing.ToList());
         foreach (var member in _members.Values)
         {
             SendScreens(member, sharing);
@@ -769,6 +778,47 @@ public sealed class CallRoom : IDisposable
         }
     }
 
+    /// <summary>Starts sending what the audience gets to the recorder that keeps it for rewinding (T-1020), beside any recording; false when one does already.</summary>
+    internal bool StartRewind(Action<byte[]> send, Action<string> sendText, Action closed)
+    {
+        lock (_hands)
+        {
+            if (_rewind is not null)
+            {
+                return false;
+            }
+
+            _rewindClosed = closed;
+            _rewind = new RecordingTap(this, send, sendText, asAudience: true);
+            if (_lastSpeaker is { } speaker)
+            {
+                _rewind.OnSpeaker(speaker);
+            }
+
+            _rewind.OnScreens(_screens.Shown.ToList());
+            return true;
+        }
+    }
+
+    internal void StopRewind()
+    {
+        lock (_hands)
+        {
+            _rewind?.Stop();
+            _rewind = null;
+            _rewindClosed = null;
+        }
+    }
+
+    /// <summary>The audience has this person's camera on screen: on stage, and chosen when producers chose who shows (T-334).</summary>
+    internal bool AudienceSees(string participantId) => OnStage(participantId) && (Volatile.Read(ref _onScreen) is not { } shown || shown.Contains(participantId));
+
+    /// <summary>The audience has this person's shared screen (T-334: once producers choose, only a screen they brought on).</summary>
+    internal bool AudienceSeesScreen(string participantId) => OnStage(participantId)
+        && (Volatile.Read(ref _onScreen) is not { } shown || shown.Contains("screen:" + participantId));
+
+    private bool OnStage(string participantId) => _members.TryGetValue(participantId, out var member) && CanSend(member.Session.Participant);
+
     internal void StopRecording()
     {
         lock (_hands)
@@ -806,6 +856,12 @@ public sealed class CallRoom : IDisposable
         if (!video)
         {
             _tap?.OnAudio(participantId, packet);
+            // Off screen is still heard (T-334), but only what everyone may hear: not someone muted by an organiser.
+            if (_rewind is { } rewind && OnStage(participantId) && Room.Forwardable(participantId, ssrc))
+            {
+                rewind.OnAudio(participantId, packet);
+            }
+
         }
 
         if (!_relays.IsEmpty && Room.Forwardable(participantId, ssrc))
@@ -1139,7 +1195,7 @@ public sealed class CallRoom : IDisposable
         m.Session.Participant.Permissions.HasFlag(CallPermissions.Masked) ? true : null)).ToList();
 
     /// <summary>The recorder waits for a key frame of someone's camera or screen (its PLI, docs/00 D45).</summary>
-    internal void RecorderWantsKeyFrame(bool screen, string participantId) => _tap?.KeyFrameFor(screen, participantId);
+    internal void RecorderWantsKeyFrame(bool screen, string participantId, bool asAudience = false) => (asAudience ? _rewind : _tap)?.KeyFrameFor(screen, participantId);
 
     /// <summary>Unmuting myself after an organiser muted me; only while I still have the microphone right.</summary>
     internal void Unmute(CallSession session)
@@ -1202,6 +1258,8 @@ public sealed class CallRoom : IDisposable
                     BroadcastRoster();
                 }
 
+                _rewind?.Refresh(); // on stage or off it now
+                _rewind?.OnScreens(_screens.Shown.ToList());
                 break;
             case NodeAction.Remove:
                 Disconnect(target, "removed");
@@ -1268,6 +1326,7 @@ public sealed class CallRoom : IDisposable
         {
             _lastSpeaker = speaker;
             _tap?.OnSpeaker(speaker);
+            _rewind?.OnSpeaker(speaker);
             foreach (var member in _members.Values)
             {
                 member.Channel.Send(Signals.Speaker(speaker));
@@ -1296,6 +1355,8 @@ public sealed class CallRoom : IDisposable
 
             _tap?.Refresh(); // a screen started or stopped: the recorder watches it too
             _tap?.OnScreens(sharing.ToList());
+            _rewind?.Refresh();
+            _rewind?.OnScreens(sharing.ToList());
             foreach (var member in _members.Values)
             {
                 SendScreens(member, sharing);
@@ -1417,6 +1478,7 @@ public sealed class CallRoom : IDisposable
                 : ReferenceEquals(seen, roster) ? fullMessage : Signals.Roster(seen));
         }
 
+        _rewind?.Refresh(); // who the audience sees changed
     }
 
     private static bool CanSend(Participant participant) =>
@@ -1440,6 +1502,8 @@ public sealed class CallRoom : IDisposable
 
         _recordingClosed?.Invoke();
         StopRecording();
+        _rewindClosed?.Invoke();
+        StopRewind();
         _timer.Dispose();
         foreach (var member in _members.Values)
         {

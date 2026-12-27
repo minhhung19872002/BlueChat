@@ -3519,3 +3519,18 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   được xem.
 - Thiết lập đổi mà không nhóm nào đổi, nên không có trong `groups/delta`: mỗi lượt đồng bộ đọc lại danh sách nhóm cộng tác, sự kiện
   `tenant.collaboration_groups_changed` gọi một lượt ngay. Không đọc được thì giữ kết quả lần trước.
+
+## D158. Tua lại khi town hall đang phát (T-1020, đang làm, 2026-12-27)
+
+- Nguồn: Microsoft Support "Attend a town hall in Microsoft Teams" (không ghi ngày, đọc 2026-12-27): "Rewind to previous moments during a town hall
+  or watch from the beginning if you join after it starts."; rê chuột hiện thanh tiến độ, chọn một điểm để xem từ đó, "Watch Live" để về trực tiếp;
+  "Reactions and hand raising are only available when the event is live."; "The event chat and Q&A will always reflect live activity." Trang không
+  nêu điều kiện về ghi hình hay giới hạn tua lui bao xa.
+- Người tua lại không được thấy nhiều hơn người xem trực tiếp. Vì vậy không dùng bản ghi thường (chép mọi luồng, cả người chưa lên hình): nút media
+  có đầu ghi thứ hai cho vé `Record | AsAudience`, lọc ngay tại nút bằng đúng luật của khán giả (T-334): camera của người trên sân khấu đang được đưa
+  lên hình, màn hình chia sẻ đã được đưa lên, tiếng của mọi người trên sân khấu trừ người bị người tổ chức tắt tiếng. Gói không qua luật thì không rời nút.
+  Tin `stage` cho biết camera của ai đang hiện, để trình phát không giữ khung hình cuối của người đã xuống. Chạy song song với bản ghi thường.
+- Lát 1 (xong): đầu ghi ở nút media, `ModerationTests.cs`. Chưa ai gọi tới, nên người dùng chưa thấy gì.
+- Còn lại: bộ ghi cắt thành đoạn ngắn và tải lên từng đoạn khi sự kiện còn đang phát; Api bắt đầu lúc sự kiện bắt đầu, cho người đang dự (cả khách) đọc,
+  xoá khi sự kiện kết thúc hoặc khởi động lại; trình phát có thanh tiến độ và "Xem trực tiếp"; báo cho người trình bày biết phần đã phát được giữ tạm.
+  Cần tiến trình ghi hình đang chạy; không có thì không có thanh tua.

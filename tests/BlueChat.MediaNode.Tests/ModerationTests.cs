@@ -951,6 +951,68 @@ public sealed class ModerationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task What_is_kept_for_rewinding_is_what_the_audience_got_and_goes_on_beside_a_recording()
+    {
+        // T-1020: "Rewind to previous moments during a town hall". Nobody sees more of the past than they would have seen live.
+        var call = Guid.NewGuid();
+        var producer = await JoinAsync(call, "Producer", CallPermissions.Microphone | CallPermissions.Produce);
+        var lan = await JoinAsync(call, "Lan", CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare);
+        var viewer = await JoinAsync(call, "Viewer", CallPermissions.React);
+        var room = Host.Rooms.Single(r => r.CallId == call);
+        const uint camera = 3564487751, voice = 3396592526, screen = 0x5C5C0007; // the corpus offer's camera and microphone
+        await EventuallyAsync(() => room.Room.Forwardable(lan.Id, camera) || room.Room.Forwardable(producer.Id, camera));
+        const uint lansCamera = 0x5C5C0008, lansVoice = 0x5C5C0009;
+        room.Room.Publish(lan.Id, lansCamera, BlueChat.Media.MediaKind.Video);
+        room.Room.Publish(lan.Id, lansVoice, BlueChat.Media.MediaKind.Audio);
+        room.Room.Publish(lan.Id, screen, BlueChat.Media.MediaKind.Video, isScreen: true);
+        var (cameraOf, voiceOf) = (room.Room.Forwardable(lan.Id, camera) ? camera : lansCamera, room.Room.Forwardable(lan.Id, voice) ? voice : lansVoice);
+
+        var recorder = await RecorderAsync(call);
+        await NextAsync(recorder, "hello");
+        var kept = new System.Collections.Concurrent.ConcurrentQueue<byte>();
+        var told = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        room.StartRewind(packet => { if (new Guid(packet.AsSpan(2, 16), bigEndian: true).ToString("N") == lan.Id) { kept.Enqueue(packet[1]); } }, told.Enqueue, () => told.Enqueue("closed"))
+            .Should().BeTrue("beside the recording");
+        room.StartRewind(_ => { }, _ => { }, () => { }).Should().BeFalse("one at a time");
+        IReadOnlyList<string> Stage() => [.. JsonDocument.Parse(told.Last(t => t.Contains("\"stage\""))).RootElement.GetProperty("participants").EnumerateArray().Select(p => p.GetString()!)];
+        Stage().Should().BeEquivalentTo([producer.Id, lan.Id], "a viewer is nobody's picture");
+
+        ushort n = 0;
+        async Task<IReadOnlyList<byte>> SendingAsync()
+        {
+            await Task.Delay(300); // what was on its way before the change
+            kept.Clear();
+            for (var i = 0; i < 6; i++)
+            {
+                n++;
+                room.Ingress(lan.Id, cameraOf, ScreenPacket(cameraOf, n), keyFrame: true, video: true, -1);
+                room.Ingress(lan.Id, screen, ScreenPacket(screen, n), keyFrame: true, video: true, -1);
+                room.Ingress(lan.Id, voiceOf, ScreenPacket(voiceOf, n), keyFrame: false, video: false, 20);
+                await Task.Delay(120);
+            }
+
+            return [.. kept.Distinct().Order()];
+        }
+
+        (await SendingAsync()).Should().Equal(RecordingTap.Audio, RecordingTap.Camera, RecordingTap.Screen);
+
+        await SendAsync(producer.Socket, new { v = 1, type = "onscreen", participants = new[] { producer.Id } });
+        await RosterAsync(viewer.Socket, producer.Id, viewer.Id);
+        (await SendingAsync()).Should().Equal([RecordingTap.Audio], "off screen is heard, not seen");
+        Stage().Should().Equal(producer.Id);
+
+        await SendAsync(producer.Socket, new { v = 1, type = "onscreen", participants = new[] { lan.Id } });
+        await RosterAsync(viewer.Socket, lan.Id, viewer.Id);
+        (await SendingAsync()).Should().Equal([RecordingTap.Audio, RecordingTap.Camera], "the shared screen is not brought on yet");
+
+        // No longer a presenter: nothing of theirs any more.
+        Host.Apply(new NodeCommand(call, NodeAction.Permissions, Participant: lan.Id, Permissions: CallPermissions.React));
+        await EventuallyAsync(() => Stage().Count == 0);
+        (await SendingAsync()).Should().BeEmpty();
+        room.Recording.Should().BeTrue("the recording went on");
+    }
+
+    [Fact]
     public async Task Everyone_in_the_call_learns_it_is_being_recorded_guests_too_and_when_it_stops()
     {
         // BUG-118: a guest has no gateway events; the node itself tells everyone in the call.

@@ -14,11 +14,14 @@ namespace BlueChat.MediaNode;
 /// node's clock][RTP packet]. The first message is text: <c>{"v":1,"type":"hello","opus":111,"red":63}</c> (payload types);
 /// later text messages are the call's events on the same clock: <c>{"v":1,"type":"speaker","participant":…,"at":µs}</c> when
 /// the most prominent voice changes, <c>{"v":1,"type":"screens","participants":[…],"at":µs}</c> when screens start or stop.
+/// For a ticket with <see cref="CallPermissions.AsAudience"/> (T-1020) it is the view of a town hall's audience instead: cameras of those on screen, screens brought on screen, and the
+/// voices the audience hears. A packet of anyone else is never sent, and <c>{"v":1,"type":"stage","participants":[…],"at":µs}</c> says whose cameras show.
 /// The recorder sends <c>{"v":1,"type":"keyframe","kind":"camera"|"screen","participant":…}</c> when it waits for a key frame.
 /// </summary>
 public sealed class RecordingTap
 {
     public const string ParticipantId = "recorder";
+    public const string AudienceId = "recorder-audience";
     public const byte Version = 1;
     public const byte Audio = 0;
     public const byte Camera = 1;
@@ -28,14 +31,20 @@ public sealed class RecordingTap
     private readonly Action<byte[]> _send;
     private readonly Action<string> _sendText;
     private readonly long _start = Stopwatch.GetTimestamp();
+    private readonly bool _asAudience;
+    private readonly string _id;
     private IReadOnlyList<string> _watching = [];
+    private string? _stage;
+    private string? _shown;
 
-    public RecordingTap(CallRoom room, Action<byte[]> send, Action<string> sendText)
+    public RecordingTap(CallRoom room, Action<byte[]> send, Action<string> sendText, bool asAudience = false)
     {
         _room = room;
         _send = send;
         _sendText = sendText;
-        room.Room.Join(ParticipantId, CallPermissions.None);
+        _asAudience = asAudience;
+        _id = asAudience ? AudienceId : ParticipantId;
+        room.Room.Join(_id, CallPermissions.None);
         sendText(JsonSerializer.Serialize(new { v = 1, type = "hello", opus = CallSession.RoomOpusPt, red = CallSession.RoomRedPt }));
         Refresh();
     }
@@ -46,18 +55,25 @@ public sealed class RecordingTap
     /// them (the room sees to it).</summary>
     public void Refresh()
     {
-        var people = _room.Sessions.Select(s => s.Participant.Id).Where(id => id != ParticipantId).Order(StringComparer.Ordinal).ToList();
-        var wanted = people.Concat(_room.Room.Sharing().Select(id => Room.ScreenPrefix + id)).ToList();
+        var people = _room.Sessions.Select(s => s.Participant.Id).Where(id => !_asAudience || _room.AudienceSees(id)).Order(StringComparer.Ordinal).ToList();
+        var wanted = people.Concat(_room.Room.Sharing().Where(id => !_asAudience || _room.AudienceSeesScreen(id)).Select(id => Room.ScreenPrefix + id)).ToList();
+        if (_asAudience && string.Join(",", people) is var stage && stage != _stage)
+        {
+            _stage = stage;
+            _sendText(JsonSerializer.Serialize(new { v = 1, type = "stage", participants = people, at = Now() }));
+        }
+
         var list = _watching.Where(wanted.Contains).Concat(wanted.Where(w => !_watching.Contains(w))).ToList();
         _watching = list;
-        _room.Room.EnsureVideoSlots(ParticipantId, list.Count);
-        _room.Room.Subscribe(ParticipantId, list, list.Select(_ => Room.MaxLayer).ToList());
+        _room.Room.EnsureVideoSlots(_id, list.Count);
+        _room.Room.Subscribe(_id, list, list.Select(_ => Room.MaxLayer).ToList());
     }
 
     public void OnVideo(SlotForwarder slot, ReadOnlySpan<byte> packet)
     {
         // Whose packet it is comes from the stream the slot plays, not from the slot's place in the list.
-        if (_room.Room.PublicationOf(slot.Source) is { } publication)
+        if (_room.Room.PublicationOf(slot.Source) is { } publication
+            && (!_asAudience || (publication.IsScreen ? _room.AudienceSeesScreen(publication.Participant) : _room.AudienceSees(publication.Participant))))
         {
             Send(publication.IsScreen ? Screen : Camera, publication.Participant, packet);
         }
@@ -69,7 +85,7 @@ public sealed class RecordingTap
     public void KeyFrameFor(bool screen, string participantId)
     {
         var tile = screen ? Room.ScreenPrefix + participantId : participantId;
-        if (_room.Room.EnsureVideoSlots(ParticipantId, 0).FirstOrDefault(slot => _room.Room.CarriedBy(slot) == tile) is { } carrying)
+        if (_room.Room.EnsureVideoSlots(_id, 0).FirstOrDefault(slot => _room.Room.CarriedBy(slot) == tile) is { } carrying)
         {
             _room.KeyFrameForSlot(carrying);
         }
@@ -80,12 +96,27 @@ public sealed class RecordingTap
         _sendText(JsonSerializer.Serialize(new { v = 1, type = "speaker", participant = participantId, at = Now() }));
 
     /// <summary>These people are sharing their screen now (empty: nobody).</summary>
-    public void OnScreens(IReadOnlyList<string> participantIds) =>
+    public void OnScreens(IReadOnlyList<string> participantIds)
+    {
+        if (_asAudience)
+        {
+            participantIds = [.. participantIds.Where(_room.AudienceSeesScreen)];
+            if (string.Join(",", participantIds) is var shown && shown == _shown)
+            {
+                return;
+            }
+            else
+            {
+                _shown = shown;
+            }
+        }
+
         _sendText(JsonSerializer.Serialize(new { v = 1, type = "screens", participants = participantIds, at = Now() }));
+    }
 
     private long Now() => (long)Stopwatch.GetElapsedTime(_start).TotalMicroseconds;
 
-    public void Stop() => _room.Room.Leave(ParticipantId);
+    public void Stop() => _room.Room.Leave(_id);
 
     private void Send(byte kind, string participantId, ReadOnlySpan<byte> packet)
     {
