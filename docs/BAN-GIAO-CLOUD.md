@@ -15,6 +15,9 @@ rồi mới áp lên CSDL dev, 3662 tin nhắn, 314 nhóm và 266 cuộc họp c
 - P-CHAT-27 (khách theo `guestAccess`) với BlueID dev 1.89 và một khách thật, 27/12: Admin thử bật, tắt, bật lại, đạt. Kênh riêng tư khi khách trở lại mới có phép thử tự động (`GroupTeamsTests.cs`).
 
 ## Kết quả kiểm trên máy của Hung, với gói BlueID.AspNetCore 1.26.0 thật
+- **27/12, 17:17, mã `b6071760`:** web 1721/1721, kiểu TypeScript sạch. Máy chủ: đủ mọi lớp test tích hợp, 917 đạt, 0 đỏ. 786 phép thử trong số đó
+  chạy trên `b520419c`; sau hai thay đổi máy chủ tiếp theo (BUG-365 và thư báo nhóm sắp hết hạn, T-741) chỉ chạy lại các lớp liên quan, đều đạt.
+  Các bộ media, gateway và app máy tính chưa chạy lại trên mã này. Các dòng dưới là những lượt trước đó.
 - Trọn bộ test tích hợp trên mã hiện tại (27/12, gồm T-1004, T-1006, T-1007 và BUG-353…357): 894 đạt, 1 bỏ qua, 0 đỏ.
 - Sau đó (T-979, T-954, T-960, T-1004 cho chat, P-CHAT-24, BUG-359, BUG-360) mới chạy lại các nhóm test máy chủ liên quan (đạt) và trọn bộ web
   1713/1713; trọn bộ máy chủ và nghiệm thu qua BlueID dev trên mã này chưa chạy lại.
