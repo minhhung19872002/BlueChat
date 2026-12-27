@@ -17,7 +17,8 @@ public sealed record RecordedStream(
 
 /// <summary>
 /// Something that happened in the call, on the recording's timeline: <c>speaker</c> (the most prominent voice changed to
-/// <see cref="Participant"/>) or <c>screens</c> (<see cref="Participants"/> are sharing their screen now; empty: nobody).
+/// <see cref="Participant"/>), <c>screens</c> (<see cref="Participants"/> are sharing their screen now; empty: nobody) or <c>stage</c> (whose cameras a
+/// town hall's audience has, in what is kept for rewinding).
 /// </summary>
 public sealed record RecordedEvent(
     [property: JsonPropertyName("atMs")] long AtMs,
@@ -63,8 +64,8 @@ public sealed class RecordingSession(Func<string, Stream> open, DateTimeOffset s
     public bool AudioOnly { get; init; }
 
     /// <summary>
-    /// A text tap message: <c>hello</c> (the call's payload types for Opus and RED), <c>speaker</c> {participant, at} or
-    /// <c>screens</c> {participants, at} (at: µs on the node's clock, like the packets'). Other types are ignored.
+    /// A text tap message: <c>hello</c> (the call's payload types for Opus and RED), <c>speaker</c> {participant, at},
+    /// <c>screens</c> or <c>stage</c> {participants, at} (at: µs on the node's clock, like the packets'). Other types are ignored.
     /// </summary>
     public void Text(string json)
     {
@@ -87,8 +88,8 @@ public sealed class RecordingSession(Func<string, Stream> open, DateTimeOffset s
             case "speaker" when root.TryGetProperty("at", out var at) && root.TryGetProperty("participant", out var who):
                 Event(at.GetInt64(), "speaker", who.GetString(), null);
                 break;
-            case "screens" when root.TryGetProperty("at", out var at) && root.TryGetProperty("participants", out var list):
-                Event(at.GetInt64(), "screens", null, list.EnumerateArray().Select(p => p.GetString() ?? "").ToList());
+            case "screens" or "stage" when root.TryGetProperty("at", out var at) && root.TryGetProperty("participants", out var list):
+                Event(at.GetInt64(), type.GetString()!, null, list.EnumerateArray().Select(p => p.GetString() ?? "").ToList());
                 break;
         }
     }

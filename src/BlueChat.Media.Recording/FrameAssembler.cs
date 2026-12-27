@@ -85,7 +85,19 @@ public sealed class Vp8Assembler : FrameAssembler
             return null; // padding-only probe
         }
 
-        var descriptor = Vp8.ReadDescriptor(payload);
+        Vp8Descriptor descriptor;
+        try
+        {
+            descriptor = Vp8.ReadDescriptor(payload);
+        }
+        catch (RtpParseException)
+        {
+            // A packet that makes no sense is a lost one: its frame goes, not the whole recording (BUG-371).
+            _frameBroken = true;
+            _needKeyFrame = true;
+            return null;
+        }
+
         var data = payload[descriptor.Length..];
         if (gap)
         {

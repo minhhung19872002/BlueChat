@@ -47,9 +47,19 @@ public enum RecorderAction
 }
 
 /// <summary>API → recorder. Start carries the node's recorder socket and a Record ticket for it (2-minute lifetime).</summary>
+/// <summary><paramref name="PartSeconds"/>: more than 0 keeps a town hall for its audience to rewind (T-1020), in parts of this length, until it ends.</summary>
 /// <summary><paramref name="AudioOnly"/>: "Choose what to record" set to audio only (T-885): the recorder keeps the audio and drops video.</summary>
 public sealed record RecorderCommand(int V, RecorderAction Action, Guid RecordingId, Guid TenantId, Guid CallId, string? Url = null, string? Ticket = null,
-    bool AudioOnly = false);
+    bool AudioOnly = false, int PartSeconds = 0);
+
+/// <summary>One part of what is kept for rewinding: its files are under <c>part-{Number}/</c>, and it begins <paramref name="StartMs"/> into what is kept.</summary>
+public sealed record RewindPart(int Number, long StartMs, long DurationMs);
+
+/// <summary>What can be rewound to now (T-1020): the parts stored so far, in order.</summary>
+public sealed record RewindIndex(int Version, DateTimeOffset StartedAt, IReadOnlyList<RewindPart> Parts)
+{
+    public const string File = "index.json";
+}
 
 public enum RecordingOutcome
 {

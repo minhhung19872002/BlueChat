@@ -951,6 +951,30 @@ public sealed class ModerationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_recording_gets_a_voice_once_as_a_voice_and_never_as_someones_camera()
+    {
+        // BUG-370: the recorder had a listener's audio slots too, and what they played came marked as camera packets.
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call, "Lan", CallPermissions.Microphone | CallPermissions.Camera);
+        var room = Host.Rooms.Single(r => r.CallId == call);
+        const uint camera = 3564487751, voice = 3396592526; // the corpus offer's
+        await EventuallyAsync(() => room.Room.Forwardable(lan.Id, camera) && room.Room.Forwardable(lan.Id, voice));
+        var kinds = new System.Collections.Concurrent.ConcurrentQueue<(byte Kind, int PayloadType)>();
+        room.StartRecording(packet => kinds.Enqueue((packet[1], packet[27] & 0x7F)), _ => { }, () => { }).Should().BeTrue();
+        for (ushort n = 1; n <= 20; n++)
+        {
+            room.Ingress(lan.Id, camera, ScreenPacket(camera, n), keyFrame: true, video: true, -1);
+            var opus = ScreenPacket(voice, n);
+            opus[1] = 111;
+            room.Ingress(lan.Id, voice, opus, keyFrame: false, video: false, 20);
+            await Task.Delay(50);
+        }
+
+        kinds.Where(k => k.Kind == RecordingTap.Camera).Should().NotBeEmpty().And.OnlyContain(k => k.PayloadType == 96);
+        kinds.Count(k => k.Kind == RecordingTap.Audio).Should().Be(20);
+    }
+
+    [Fact]
     public async Task What_is_kept_for_rewinding_is_what_the_audience_got_and_goes_on_beside_a_recording()
     {
         // T-1020: "Rewind to previous moments during a town hall". Nobody sees more of the past than they would have seen live.

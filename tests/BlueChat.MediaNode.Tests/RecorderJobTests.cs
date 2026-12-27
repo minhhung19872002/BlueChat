@@ -77,7 +77,11 @@ public sealed class RecorderJobTests : IAsyncLifetime
 
         public Task<StoredRange?> GetRangeAsync(string bucket, string key, long from, long? to, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task DeleteAsync(string bucket, string key, CancellationToken ct) => throw new NotSupportedException();
+        public Task DeleteAsync(string bucket, string key, CancellationToken ct)
+        {
+            Objects.TryRemove($"{bucket}/{key}", out _);
+            return Task.CompletedTask;
+        }
 
         public Task<string> StartMultipartAsync(string bucket, string key, string contentType, CancellationToken ct) => throw new NotSupportedException();
 
@@ -259,6 +263,70 @@ public sealed class RecorderJobTests : IAsyncLifetime
         await job.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
         reports.Should().ContainSingle().Which.Outcome.Should().Be(outcome);
         lan.State.Should().Be(WebSocketState.Open);
+    }
+
+    [Fact]
+    public async Task A_town_hall_kept_for_rewinding_can_be_read_part_by_part_while_it_goes_on_and_is_gone_once_it_ends()
+    {
+        // T-1020: "Rewind to previous moments during a town hall or watch from the beginning if you join after it starts."
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call);
+        await Task.Delay(200);
+        var (_, store, reports, command) = Job(call);
+        command = command with { PartSeconds = 1, Ticket = Ticket(call, Guid.NewGuid(), CallPermissions.Record | CallPermissions.AsAudience) };
+        var settings = new RecorderSettings("rec-test", 4, Path.Combine(Path.GetTempPath(), "bc-recorder-test-" + Guid.NewGuid().ToString("N")), "bc-recordings");
+        var job = new RecordingJob(command, settings, store, async (uri, ct) => await _app.GetTestServer().CreateWebSocketClient().ConnectAsync(uri, ct),
+            e => { reports.Add(e); return Task.CompletedTask; }, TimeProvider.System, NullLogger.Instance);
+        using var stop = new CancellationTokenSource();
+        var running = job.RunAsync(stop.Token);
+
+        // She talks for as long as it takes.
+        var room = _app.Services.GetRequiredService<MediaNodeHost>().Rooms.Single(r => r.CallId == call);
+        var her = room.Sessions.Single().Participant.Id;
+        const uint ssrc = 3396592526; // the corpus offer's microphone, once its offer was taken
+        for (var waited = 0; waited < 100 && !room.Room.Forwardable(her, ssrc); waited++)
+        {
+            await Task.Delay(100);
+        }
+
+        room.Room.Forwardable(her, ssrc).Should().BeTrue();
+        string Key(string file) => $"bc-recordings/{RecorderProtocol.ObjectKey(command.TenantId, command.RecordingId, file)}";
+        RewindIndex? Index() => store.Objects.TryGetValue(Key(RewindIndex.File), out var json) ? JsonSerializer.Deserialize<RewindIndex>(json, RecorderProtocol.Json) : null;
+        for (ushort n = 1; n < 400 && (Index()?.Parts.Count ?? 0) < 3 && !running.IsCompleted; n++)
+        {
+            var packet = new byte[15];
+            (packet[0], packet[1], packet[12], packet[13], packet[14]) = (0x80, 111, 0xfc, 0xff, 0xfe);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(2), n);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(4), n * 960u);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(8), ssrc);
+            room.Ingress(her, ssrc, packet, keyFrame: false, video: false, 20);
+            await Task.Delay(20);
+        }
+
+        if (running.IsCompleted)
+        {
+            await running; // why it ended by itself
+        }
+
+        Index().Should().NotBeNull($"{room.Room.Speakers.Dominant} speaks, {store.Objects.Count} objects are stored");
+        var parts = Index()!.Parts;
+        parts.Select(p => p.Number).Should().Equal(0, 1, 2);
+        parts[0].StartMs.Should().Be(0);
+        parts.Zip(parts.Skip(1)).Should().OnlyContain(pair => Math.Abs(pair.First.StartMs + pair.First.DurationMs - pair.Second.StartMs) < 200, "one goes on where the other ends");
+        var second = JsonDocument.Parse(store.Objects[Key("part-1/manifest.json")]).RootElement;
+        var stream = second.GetProperty("streams").EnumerateArray().Single();
+        (stream.GetProperty("kind").GetString(), stream.GetProperty("participant").GetString()).Should().Be(("audio", her));
+        store.Objects.Should().ContainKey(Key("part-1/" + stream.GetProperty("file").GetString()));
+        var stage = second.GetProperty("events").EnumerateArray().First(e => e.GetProperty("type").GetString() == "stage");
+        (stage.GetProperty("atMs").GetInt64(), stage.GetProperty("participants")[0].GetString()).Should().Be((0, her), "each part says where things stand as it begins");
+
+        await stop.CancelAsync();
+        await running.WaitAsync(TimeSpan.FromSeconds(10));
+        store.Objects.Should().BeEmpty("nothing is kept once it is over");
+        Directory.Exists(settings.WorkFolder).Should().BeTrue();
+        Directory.EnumerateFileSystemEntries(settings.WorkFolder).Should().BeEmpty();
+        reports.Should().BeEmpty("it is no recording anyone gets");
+        lan.State.Should().Be(WebSocketState.Open, "the call goes on");
     }
 
     [Fact]

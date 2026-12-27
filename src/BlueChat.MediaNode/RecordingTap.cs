@@ -44,7 +44,8 @@ public sealed class RecordingTap
         _sendText = sendText;
         _asAudience = asAudience;
         _id = asAudience ? AudienceId : ParticipantId;
-        room.Room.Join(_id, CallPermissions.None);
+        // No listener's audio slots: every voice comes through OnAudio (BUG-370).
+        room.Room.Join(_id, CallPermissions.NoAudio);
         sendText(JsonSerializer.Serialize(new { v = 1, type = "hello", opus = CallSession.RoomOpusPt, red = CallSession.RoomRedPt }));
         Refresh();
     }
@@ -72,7 +73,7 @@ public sealed class RecordingTap
     public void OnVideo(SlotForwarder slot, ReadOnlySpan<byte> packet)
     {
         // Whose packet it is comes from the stream the slot plays, not from the slot's place in the list.
-        if (_room.Room.PublicationOf(slot.Source) is { } publication
+        if (_room.Room.PublicationOf(slot.Source) is { Kind: MediaKind.Video } publication
             && (!_asAudience || (publication.IsScreen ? _room.AudienceSeesScreen(publication.Participant) : _room.AudienceSees(publication.Participant))))
         {
             Send(publication.IsScreen ? Screen : Camera, publication.Participant, packet);

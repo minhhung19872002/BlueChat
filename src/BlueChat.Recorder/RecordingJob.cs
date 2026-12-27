@@ -67,6 +67,12 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
 
     public async Task RunAsync(CancellationToken stop)
     {
+        if (command.PartSeconds > 0)
+        {
+            await new RewindJob(command, settings, store, ConnectAsync, clock, log).RunAsync(stop);
+            return;
+        }
+
         var folder = Path.Combine(settings.WorkFolder, command.RecordingId.ToString("N"));
         Directory.CreateDirectory(folder);
         try
@@ -184,7 +190,7 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
     }
 
     /// <summary>A stream that broke under the socket is the connection's failure; an <see cref="IOException"/> elsewhere here is the disk's.</summary>
-    private static async Task<WebSocketReceiveResult> OverSocketAsync(Task<WebSocketReceiveResult> receiving)
+    internal static async Task<WebSocketReceiveResult> OverSocketAsync(Task<WebSocketReceiveResult> receiving)
     {
         try
         {

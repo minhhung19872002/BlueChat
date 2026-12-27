@@ -3531,6 +3531,9 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   lên hình, màn hình chia sẻ đã được đưa lên, tiếng của mọi người trên sân khấu trừ người bị người tổ chức tắt tiếng. Gói không qua luật thì không rời nút.
   Tin `stage` cho biết camera của ai đang hiện, để trình phát không giữ khung hình cuối của người đã xuống. Chạy song song với bản ghi thường.
 - Lát 1 (xong): đầu ghi ở nút media, `ModerationTests.cs`. Chưa ai gọi tới, nên người dùng chưa thấy gì.
-- Còn lại: bộ ghi cắt thành đoạn ngắn và tải lên từng đoạn khi sự kiện còn đang phát; Api bắt đầu lúc sự kiện bắt đầu, cho người đang dự (cả khách) đọc,
+- Lát 2 (xong): bộ ghi (`RewindJob`, lệnh có `PartSeconds`) cắt thành đoạn, mỗi đoạn là một bản ghi nhỏ tự đủ (`part-N/`), tải lên ngay khi đoạn kết
+  thúc rồi ghi tên vào `index.json`; đoạn sau bắt đầu bằng trạng thái đang có (ai trên màn hình, ai chia sẻ, ai nói). Dừng, sự kiện hết hay đứt kết nối
+  thì xoá mọi tệp, mục lục trước. Không lưu đoạn nào vào cơ sở dữ liệu. `RecorderJobTests.cs`.
+- Còn lại: Api bắt đầu lúc sự kiện bắt đầu, cho người đang dự (cả khách) đọc,
   xoá khi sự kiện kết thúc hoặc khởi động lại; trình phát có thanh tiến độ và "Xem trực tiếp"; báo cho người trình bày biết phần đã phát được giữ tạm.
   Cần tiến trình ghi hình đang chạy; không có thì không có thanh tua.

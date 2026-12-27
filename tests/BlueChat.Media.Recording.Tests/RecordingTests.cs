@@ -66,6 +66,18 @@ public sealed class Vp8AssemblerTests
     }
 
     [Fact]
+    public void A_packet_that_makes_no_sense_costs_its_frame_and_not_the_recording()
+    {
+        // BUG-371: a VP8 descriptor that says more follows than there is ended the whole recording.
+        var assembler = new Vp8Assembler();
+        assembler.Push(Packet(1, 3000, marker: true, start: true, keyFrame: true, KeyHeader)).Should().NotBeNull();
+        assembler.Push([0x80, 96, 0, 2, 0, 0, 0x17, 0x70, 0, 0, 0, 1, 0xFC]).Should().BeNull();
+        assembler.WaitingForKeyFrame.Should().BeTrue();
+        assembler.Push(Packet(3, 9000, marker: true, start: true, keyFrame: false, [1, 2])).Should().BeNull();
+        assembler.Push(Packet(4, 12000, marker: true, start: true, keyFrame: true, KeyHeader)).Should().NotBeNull();
+    }
+
+    [Fact]
     public void Sequence_numbers_and_timestamps_keep_counting_across_their_wrap()
     {
         var assembler = new Vp8Assembler();
