@@ -13,6 +13,7 @@ import { isBlueIdConfigured, loadConfig, type RuntimeConfig } from "./config";
 import { applyLanguage, directionOf } from "./i18n";
 import { clearAppIcon } from "./layout/appIcon";
 import { AppShell } from "./layout/AppShell";
+import { LinkedPage } from "./modules/LinkedPage";
 import { ErrorPage, Loading, NotConfiguredPage, SignInPage } from "./pages/Pages";
 import { ConnectionNotice } from "./realtime/ConnectionNotice";
 import { connectGateway, onEvent } from "./realtime/gateway";
@@ -187,8 +188,8 @@ function Body({ phase }: { phase: Phase }) {
             <Routes>
               <Route path="/" element={<Navigate to="/activity" replace />} />
               <Route path="/activity" element={<ActivityPage />} />
-              <Route path="/chat" element={<ChatPage />} />
-              <Route path="/teams" element={<TeamsPage />} />
+              <Route path="/chat" element={<LinkedPage><ChatPage /></LinkedPage>} />
+              <Route path="/teams" element={<LinkedPage><TeamsPage /></LinkedPage>} />
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/meet/:code" element={<MeetPage />} />
               <Route path="/webinar/:code" element={<WebinarPage signedIn onSignIn={() => undefined} />} />

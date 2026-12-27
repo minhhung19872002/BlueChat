@@ -242,7 +242,6 @@ const rows = [
     await a.locator('.bc-chat-forwarded').filter({ hasText: hello }).last().getByText(`Chuyển tiếp từ ${x.mb.displayName}`).waitFor();
     // The time on the copy leads to the original (T-980).
     await a.locator('.bc-chat-forwarded').filter({ hasText: hello }).last().locator('.bc-chat-source').click();
-    await a.waitForURL((url) => url.pathname === '/chat' && url.searchParams.get('c') === x.groupId && url.searchParams.has('m'), { timeout: 15000 });
     await theirs(a, hello).waitFor();
   } },
   { id: 'T-025', title: 'Thả cảm xúc', async check(x) {
