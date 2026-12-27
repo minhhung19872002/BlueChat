@@ -68,6 +68,7 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
                 await ApplyGroupsAsync(tenant.Id, groups, ct);
                 await store.StringSetAsync(groupsKey, groups.DeltaToken, TimeSpan.FromDays(25));
                 await ReadOwnersAsync(tenant, ct);
+                await ReadGuestAccessAsync(tenant, ct);
             }
             while (await store.KeyDeleteAsync(againKey));
 
@@ -297,6 +298,25 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
             group.OwnerIds = await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == tenant.Id && u.DeletedAt == null && subjects.Contains(u.BlueIdUserId))
                 .OrderBy(u => u.Id).Select(u => u.Id).ToListAsync(ct);
             group.OwnersReadAt = clock.GetUtcNow();
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Whether guests may see what is in each collaboration group (contract 1.89). Asked every round: the organisation's setting changes it
+    /// without a change of the groups. What was read last stays when it cannot be read.</summary>
+    private async Task ReadGuestAccessAsync(Tenant tenant, CancellationToken ct)
+    {
+        var groups = await db.DirectoryGroups.IgnoreQueryFilters()
+            .Where(g => g.TenantId == tenant.Id && g.DeletedAt == null && g.Type == "COLLABORATION").ToListAsync(ct);
+        if (groups.Count == 0 || await owners.ClosedToGuestsAsync(tenant.BlueIdTenantId, ct) is not { } closed)
+        {
+            return;
+        }
+
+        foreach (var group in groups)
+        {
+            group.GuestAccess = !closed.Contains(group.BlueIdGroupId, StringComparer.Ordinal);
         }
 
         await db.SaveChangesAsync(ct);

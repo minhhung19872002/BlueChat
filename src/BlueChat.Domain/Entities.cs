@@ -1309,6 +1309,9 @@ public sealed class DirectoryGroup : Entity
 
     /// <summary>When <see cref="OwnerIds"/> was read; null while the group changed since.</summary>
     public DateTimeOffset? OwnersReadAt { get; set; }
+
+    /// <summary>Whether guests in a collaboration group may see what is in it (contract 1.89; docs/00 D157).</summary>
+    public bool GuestAccess { get; set; } = true;
 }
 
 /// <summary>org.directory_group_members: a person who is a direct member of a directory group (nested groups are not

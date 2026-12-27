@@ -129,7 +129,9 @@ public sealed class BlueChatEventHandler(BlueChatDbContext db, SessionRecords se
         await ReactAsync(e, ct);
         // Every change of a person (created, renamed, moved, locked, deleted…) or of a group reaches the directory copy (D83, D86).
         if ((e.Type.StartsWith("user.", StringComparison.Ordinal) && e.Type is not "user.sessions_revoked" and not "user.credentials_changed")
-            || e.Type.StartsWith("group.", StringComparison.Ordinal))
+            || e.Type.StartsWith("group.", StringComparison.Ordinal)
+            // Contract 1.89: guests may or may not see what is in the organisation's collaboration groups any more.
+            || e.Type is "tenant.collaboration_groups_changed")
         {
             await directory.SyncTenantAsync(e.TenantId, ct);
         }

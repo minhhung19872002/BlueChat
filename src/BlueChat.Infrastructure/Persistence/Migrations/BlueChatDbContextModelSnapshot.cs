@@ -3527,6 +3527,12 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("display_name");
 
+                    b.Property<bool>("GuestAccess")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("guest_access");
+
                     b.Property<string>("Mail")
                         .HasMaxLength(320)
                         .HasColumnType("character varying(320)")

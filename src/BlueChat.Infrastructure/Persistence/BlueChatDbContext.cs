@@ -1524,6 +1524,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Type).HasMaxLength(32);
             e.Property(x => x.Visibility).HasMaxLength(20);
             e.Property(x => x.OwnerIds).HasDefaultValueSql("'{}'");
+            e.Property(x => x.GuestAccess).HasDefaultValue(true);
             e.HasIndex(x => new { x.TenantId, x.BlueIdGroupId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });

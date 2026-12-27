@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BlueChat.Domain;
@@ -50,6 +52,40 @@ public sealed class GroupTeamsTests(StackFixture stack)
         {
             [org.Ben.Id] = (int)TeamMemberRole.Owner, [org.Cat.Id] = (int)TeamMemberRole.Member, [org.Gia.Id] = (int)TeamMemberRole.Guest,
         });
+    }
+
+    [Fact]
+    public async Task Guests_are_out_of_the_groups_teams_while_the_organisation_does_not_let_them_in()
+    {
+        var org = await OrgAsync("Guest Co");
+        stack.BlueId.PutCollaborationGroup(org.Tid, org.Group, "Đối tác", [org.Ben.Subject, org.Gia.Subject], [org.Ann.Subject]);
+        await SyncAsync(org.Tid);
+        var team = (await TeamsAsync(org.Gia)).Should().ContainSingle().Subject;
+        var id = team.GetProperty("id").GetGuid();
+        var posts = $"/api/v1/teams/{id}/channels/{team.GetProperty("channels")[0].GetProperty("id").GetGuid()}/posts";
+        (await org.Gia.Client.GetAsync(posts)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Only the event says it: no group changed. Gia is still in the group at BlueID.
+        stack.BlueId.SetGuestsMayAccessGroups(org.Tid, false);
+        await PushAsync(org.Tid, false);
+        (await TeamsAsync(org.Gia)).Should().BeEmpty();
+        (await org.Gia.Client.GetAsync(posts)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await MembersAsync(org.Ann, id)).Keys.Should().BeEquivalentTo([org.Ann.Id, org.Ben.Id]);
+
+        // Missed events are caught up with by the next round.
+        stack.BlueId.SetGuestsMayAccessGroups(org.Tid, true);
+        await SyncAsync(org.Tid);
+        (await TeamsAsync(org.Gia)).Should().ContainSingle().Which.GetProperty("id").GetGuid().Should().Be(id);
+        (await org.Gia.Client.GetAsync(posts)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    private async Task PushAsync(string tid, bool allowed)
+    {
+        using var client = stack.Client();
+        using var content = new StringContent(stack.BlueId.SecurityEvent("tenant.collaboration_groups_changed", tid, "tenant", tid,
+            "{\"guestsMayAccess\":" + (allowed ? "true" : "false") + "}"), Encoding.ASCII);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/secevent+jwt");
+        (await client.PostAsync("/blueid/events", content)).StatusCode.Should().Be(HttpStatusCode.Accepted);
     }
 
     [Fact]

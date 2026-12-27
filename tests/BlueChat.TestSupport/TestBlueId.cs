@@ -54,6 +54,7 @@ public sealed class TestBlueId : IAsyncDisposable
     private int _tabExchanges;
     private readonly Dictionary<string, List<(long Seq, string Id, string? Name, string[]? Members)>> _groups = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Tenant, string Group), (string Visibility, string[] Owners)> _collaboration = new();
+    private readonly ConcurrentDictionary<string, bool> _closedToGuests = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Tenant, string Mail), string> _guests = new();
     private readonly ConcurrentDictionary<string, string> _guestRefusals = new(StringComparer.Ordinal);
     private int _refreshCount;
@@ -174,6 +175,9 @@ public sealed class TestBlueId : IAsyncDisposable
         _collaboration[(tid, id)] = (visibility, owners);
         PutDirectoryGroup(tid, id, name, members);
     }
+
+    /// <summary>The organisation's setting for guests in all its collaboration groups (contract 1.89); no group changes with it.</summary>
+    public void SetGuestsMayAccessGroups(string tid, bool allowed) => _closedToGuests[tid] = !allowed;
 
     /// <summary>Deletes a group from the directory of <paramref name="tid"/>.</summary>
     public void RemoveDirectoryGroup(string tid, string id)
@@ -384,6 +388,7 @@ public sealed class TestBlueId : IAsyncDisposable
         app.MapGet("/directory/v1/users/delta", (HttpContext ctx) => self.UsersDelta(ctx));
         app.MapGet("/directory/v1/users/{id}/photo", (HttpContext ctx, string id) => self.Photo(ctx, id));
         app.MapGet("/directory/v1/groups/delta", (HttpContext ctx) => self.GroupsDelta(ctx));
+        app.MapGet("/directory/v1/groups", (HttpContext ctx) => self.CollaborationGroups(ctx));
         app.MapGet("/directory/v1/groups/{id}/owners", (HttpContext ctx, string id) => AppTenantOwners(self, ctx, id));
         app.MapGet("/internal/v1/tenants", (HttpContext ctx) => self.ServedTenants(ctx));
         app.MapGet("/directory/v1/crossTenantAccess/{partner}", (HttpContext ctx, string partner) => self.CrossTenantAccess(ctx, partner));
@@ -893,6 +898,13 @@ public sealed class TestBlueId : IAsyncDisposable
         AppTenant(ctx) is not { } tid ? Results.Unauthorized()
         : Results.Json(new { success = true, message = (string?)null, errors = Array.Empty<object>(), data = new { nextCursor = (string?)null,
             items = (self._collaboration.TryGetValue((tid, id), out var group) ? group.Owners : []).Select(owner => new { type = "user", id = owner }) } });
+
+    private IResult CollaborationGroups(HttpContext ctx) =>
+        AppTenant(ctx) is not { } tid ? Results.Unauthorized()
+        : ctx.Request.Query["filter"] != "type eq \"COLLABORATION\"" ? Results.BadRequest()
+        : Results.Json(new { success = true, message = (string?)null, errors = Array.Empty<object>(), data = new { nextCursor = (string?)null,
+            items = _collaboration.Keys.Where(key => key.Tenant == tid)
+                .Select(key => new { id = key.Group, type = "COLLABORATION", guestAccess = !_closedToGuests.GetValueOrDefault(tid) }) } });
 
     private IResult ServedTenants(HttpContext ctx)
     {

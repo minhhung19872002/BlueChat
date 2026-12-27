@@ -3508,3 +3508,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   khi được thêm qua danh bạ.
 - BlueAdmin (hợp đồng 5.4 và 10.6): `GET /blueadmin/v1/groups/{id}` trả `state` (`PENDING`, `PROVISIONED`, `CLOSED`) và liên kết mở nhóm chat; báo
   cáo `groupActivity` có một dòng mỗi nhóm chưa xoá: ngày cuối có người viết, số tin trong kênh, số người viết trong kỳ.
+
+## D157. Khách trong nhóm cộng tác theo thiết lập chung của tổ chức (2026-12-27, hợp đồng BlueID 1.89)
+
+- Tổ chức tắt quyền của khách ở mọi nhóm cộng tác thì khách ra khỏi các nhóm chat tương ứng: không thấy nhóm, không đọc được bài, tệp. Ở BlueID họ vẫn
+  là thành viên, nên bật lại là vào lại ngay, nhưng phải được thêm lại vào kênh riêng tư (như người được mở khoá, D156).
+- Quyết theo `guestAccess` của từng nhóm, không theo `allowGuests` (chỉ nói có thêm khách mới được không). BlueID cũ hơn 1.89 không trả trường này: khách
+  được xem.
+- Thiết lập đổi mà không nhóm nào đổi, nên không có trong `groups/delta`: mỗi lượt đồng bộ đọc lại danh sách nhóm cộng tác, sự kiện
+  `tenant.collaboration_groups_changed` gọi một lượt ngay. Không đọc được thì giữ kết quả lần trước.

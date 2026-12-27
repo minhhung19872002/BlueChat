@@ -54,8 +54,9 @@ public sealed class GroupTeams(BlueChatDbContext db, ITenantContext tenant, Team
             .ToLookup(m => m.TeamId);
         foreach (var group in groups)
         {
-            // Owners are people of the team even when the group does not list them as members.
-            var wanted = group.OwnerIds.Concat(inGroups[group.Id]).Distinct().Where(people.ContainsKey).Take(TeamLimits.MaxMembers)
+            // Owners are people of the team even when the group does not list them as members. Guests are in it only while the organisation lets
+            // them see what is in its groups (D157).
+            var wanted = group.OwnerIds.Concat(inGroups[group.Id]).Distinct().Where(id => people.TryGetValue(id, out var guest) && (!guest || group.GuestAccess)).Take(TeamLimits.MaxMembers)
                 .ToDictionary(id => id, id => people[id] ? TeamMemberRole.Guest : group.OwnerIds.Contains(id) ? TeamMemberRole.Owner : TeamMemberRole.Member);
             var team = teams.FirstOrDefault(t => t.GroupId == group.BlueIdGroupId);
             // Most passes change nothing: that costs no lock.
