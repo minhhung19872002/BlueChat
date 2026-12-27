@@ -616,10 +616,11 @@ describe("when the meeting starts and ends (T-998)", () => {
   it("shows who has one occurrence only when the series is edited, and invites them to all of it (T-960)", async () => {
     const series = { id: "m1", title: "Weekly", descriptionHtml: null, startAt: "2027-03-01T09:00:00Z", endAt: "2027-03-01T10:00:00Z", timeZone: "UTC",
       recurrence: "FREQ=WEEKLY;COUNT=3", joinCode: "1", invitees: [{ userId: "an", email: null, displayName: "An", required: true, response: 0 },
-        { userId: "binh", email: null, displayName: "Binh", required: true, response: 0, onlyOccurrence: "2027-03-08T09:00:00Z" }] } as unknown as Meeting;
+        { userId: "binh", email: null, displayName: "Binh", required: true, response: 0, onlyOccurrence: "2027-03-08T09:00:00Z",
+          alsoOccurrences: ["2027-03-15T09:00:00Z"] }] } as unknown as Meeting;
     update.mockReset().mockResolvedValue(series);
     show("UTC", { edit: series });
-    expect(screen.getByText(/^Binh · only .*8/)).toBeTruthy();
+    expect(screen.getByText(/^Binh · only .*8.*, .*15/)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Whole series" }));
     expect(screen.getByText("Binh")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Send update" }));

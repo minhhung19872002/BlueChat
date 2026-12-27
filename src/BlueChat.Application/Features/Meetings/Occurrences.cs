@@ -50,9 +50,40 @@ public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess acces
 
     private static string Key(Guid? userId, string? email) => userId?.ToString() ?? email!.Trim().ToLowerInvariant();
 
-    /// <summary>Invited again to an occurrence they had been taken off.</summary>
-    public static void TakeBack(MeetingInvitee invitee, DateTimeOffset original) =>
-        invitee.NotOccurrences = [.. invitee.NotOccurrences.Where(o => o != original)];
+    /// <summary>Someone invited to single occurrences has the meeting's chat until the last of them ends (T-553), also once one is moved
+    /// (<paramref name="changed"/>, perhaps not saved yet). Being <paramref name="invited"/> brings back those whose time in it an earlier one ended.</summary>
+    public static async Task KeepChatAsync(BlueChatDbContext db, Meeting meeting, MeetingInvitee invitee, DateTimeOffset now, CancellationToken ct,
+        MeetingOccurrence? changed = null, bool invited = false)
+    {
+        if (invitee.UserId is not { } userId || invitee.Singles() is not { Count: > 0 } singles)
+        {
+            return;
+        }
+
+        var moved = (await db.MeetingOccurrences.Where(o => o.MeetingId == meeting.Id && singles.Contains(o.OriginalStart)).ToListAsync(ct))
+            .ToDictionary(o => o.OriginalStart, o => o.EndAt);
+        if (changed is not null)
+        {
+            moved[changed.OriginalStart] = changed.EndAt;
+        }
+
+        var until = singles.Max(o => moved.TryGetValue(o, out var end) ? end : Recurrence.EndOf(meeting, o));
+        if (await db.ConversationMembers.FirstOrDefaultAsync(m => m.ConversationId == meeting.ConversationId && m.UserId == userId, ct) is not { } member)
+        {
+            if (invited)
+            {
+                await AddToChatAsync(db, meeting, userId, until, now, ct);
+            }
+        }
+        else if (invited && member.LeftAt is not null)
+        {
+            (member.LeftAt, member.HistoryToSequence, member.JoinedAt, member.AccessEndsAt) = (null, null, now, until);
+        }
+        else if (member.AccessEndsAt is not null)
+        {
+            member.AccessEndsAt = until;
+        }
+    }
 
     /// <summary>Takes people off this occurrence alone (T-1013); returns those who were invited to it. Someone invited to no other one is no
     /// longer invited at all. Their answer to it goes, so that an old one does not count when they are invited to it again.</summary>
@@ -65,13 +96,18 @@ public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess acces
             .Where(i => keys.Contains(Key(i.UserId, i.Email)) && i.IsInvitedTo(original)).ToList();
         foreach (var invitee in removed)
         {
-            if (invitee.OnlyOccurrence is not null)
+            if (invitee.OnlyOccurrence is null)
             {
-                invitee.DeletedAt = now; // rows are never hard-deleted (audit)
+                invitee.NotOccurrences = [.. invitee.NotOccurrences, original];
+            }
+            else if (invitee.Singles().Where(o => o != original).ToList() is { Count: > 0 } left)
+            {
+                invitee.SetSingles(left);
+                await KeepChatAsync(db, meeting, invitee, now, ct);
             }
             else
             {
-                invitee.NotOccurrences = [.. invitee.NotOccurrences, original];
+                invitee.DeletedAt = now; // rows are never hard-deleted (audit)
             }
         }
 
@@ -85,8 +121,8 @@ public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess acces
         return removed;
     }
 
-    /// <summary>Invites people to this occurrence alone (T-960), as forwarding it does (T-747); returns those who were not invited yet. Someone
-    /// invited to another single occurrence cannot have a second one: they can be invited to the whole series.</summary>
+    /// <summary>Invites people to this occurrence alone (T-960), as forwarding it does (T-747); returns those who were not invited to it yet.
+    /// Someone invited to other single occurrences has this one as well (T-1014).</summary>
     public async Task<IReadOnlyList<MeetingInvitee>> InviteAsync(Meeting meeting, MeetingOccurrence occurrence, IReadOnlyList<MeetingInviteeInput> people,
         DateTimeOffset now, CancellationToken ct)
     {
@@ -99,14 +135,10 @@ public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess acces
         {
             if (current.TryGetValue(Key(input.UserId, input.Email), out var existing))
             {
-                if (existing.OnlyOccurrence is { } other && other != occurrence.OriginalStart)
-                {
-                    throw AppException.Conflict("meeting_invited_to_another_occurrence");
-                }
-
                 if (!existing.IsInvitedTo(occurrence.OriginalStart))
                 {
-                    TakeBack(existing, occurrence.OriginalStart);
+                    existing.Include(occurrence.OriginalStart);
+                    await KeepChatAsync(db, meeting, existing, now, ct, occurrence, invited: true);
                     added.Add(existing);
                 }
 
@@ -135,11 +167,12 @@ public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess acces
         return added;
     }
 
-    /// <summary>Someone invited to one occurrence only is invited to the whole series, and the chat is theirs until <paramref name="until"/> (null: as
+    /// <summary>Someone invited to single occurrences only is invited to the whole series, and the chat is theirs until <paramref name="until"/> (null: as
     /// anyone the organiser invites).</summary>
     public static async Task InviteToAllAsync(BlueChatDbContext db, Meeting meeting, MeetingInvitee invitee, DateTimeOffset? until, CancellationToken ct)
     {
         invitee.OnlyOccurrence = null;
+        invitee.AlsoOccurrences = [];
         if (await db.ConversationMembers.FirstOrDefaultAsync(m => m.ConversationId == meeting.ConversationId && m.UserId == invitee.UserId && m.AccessEndsAt != null, ct)
             is { } member)
         {
@@ -147,13 +180,13 @@ public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess acces
         }
     }
 
-    /// <summary>The meeting's chat is theirs until their one occurrence ends (T-553), also once it is moved.</summary>
-    public async Task KeepChatUntilAsync(Meeting meeting, MeetingOccurrence occurrence, CancellationToken ct)
+    /// <summary>The meeting's chat is theirs until their last single occurrence ends (T-553), also once this one is moved.</summary>
+    public async Task KeepChatUntilAsync(Meeting meeting, MeetingOccurrence occurrence, DateTimeOffset now, CancellationToken ct)
     {
-        foreach (var member in await db.ConversationMembers.Where(m => m.ConversationId == meeting.ConversationId && m.AccessEndsAt != null
-                     && db.MeetingInvitees.Any(i => i.MeetingId == meeting.Id && i.UserId == m.UserId && i.OnlyOccurrence == occurrence.OriginalStart)).ToListAsync(ct))
+        foreach (var invitee in (await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.UserId != null && i.OnlyOccurrence != null).ToListAsync(ct))
+                     .Where(i => i.IsInvitedTo(occurrence.OriginalStart)))
         {
-            member.AccessEndsAt = occurrence.EndAt;
+            await KeepChatAsync(db, meeting, invitee, now, ct, occurrence);
         }
     }
 
@@ -273,7 +306,7 @@ public sealed class ChangeOccurrenceHandler(MeetingOccurrences occurrences, Meet
         }
 
         var now = clock.GetUtcNow();
-        await occurrences.KeepChatUntilAsync(meeting, occurrence, ct);
+        await occurrences.KeepChatUntilAsync(meeting, occurrence, now, ct);
         var removed = request.Removed is { Count: > 0 } off ? await occurrences.RemoveAsync(meeting, occurrence, off, now, ct) : [];
         var added = request.Invitees is { Count: > 0 } people ? await occurrences.InviteAsync(meeting, occurrence, people, now, ct) : [];
         await occurrences.NotifyAsync(meeting, occurrence, "REQUEST", now, ct, added, removed);

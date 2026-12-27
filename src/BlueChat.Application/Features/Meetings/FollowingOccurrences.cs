@@ -73,12 +73,24 @@ public sealed class FollowingOccurrences(BlueChatDbContext db, MeetingAccess acc
         }
 
         var invitees = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id).ToListAsync(ct);
-        // Those invited only to an occurrence that is no longer this series' (T-747).
-        var gone = invitees.Where(i => i.OnlyOccurrence >= start).ToList();
-        foreach (var invitee in gone)
+        // Those invited only to occurrences that are no longer this series' (T-747); the ones before stay theirs.
+        foreach (var invitee in invitees)
         {
-            invitee.DeletedAt = now;
-            await MeetingMails.EnqueueAsync(db, meeting, "CANCEL", [invitee], now, ct, invitee.OnlyOccurrence);
+            var (left, gone) = (invitee.Singles().Where(o => o < start).ToList(), invitee.Singles().Where(o => o >= start).ToList());
+            foreach (var original in gone)
+            {
+                await MeetingMails.EnqueueAsync(db, meeting, "CANCEL", [invitee], now, ct, original);
+            }
+
+            if (gone.Count > 0 && left.Count == 0)
+            {
+                invitee.DeletedAt = now;
+            }
+            else if (gone.Count > 0)
+            {
+                invitee.SetSingles(left);
+                await MeetingOccurrences.KeepChatAsync(db, meeting, invitee, now, ct);
+            }
         }
 
         var series = invitees.Where(i => i.OnlyOccurrence is null).ToList();
@@ -136,11 +148,11 @@ public sealed class ChangeFollowingHandler(BlueChatDbContext db, FollowingOccurr
             await RoomCheck.FreeAsync(bookings, probe, wanted, now, ct);
         }
 
-        // Those invited to one occurrence only (T-747) stay so: to that day's of the new series, or not at all when it was before.
+        // Those invited to single occurrences only (T-747) stay so: to those days' of the new series, or not at all when all were before.
         var only = await db.MeetingInvitees.AsNoTracking().Where(i => i.MeetingId == meeting.Id && i.OnlyOccurrence != null).ToListAsync(ct);
         bool IsFor(MeetingInviteeInput input, MeetingInvitee invitee) => input.UserId is { } id ? id == invitee.UserId
             : string.Equals(input.Email?.Trim(), invitee.Email, StringComparison.OrdinalIgnoreCase);
-        var ones = only.Where(i => i.OnlyOccurrence >= start && change.Invitees.Any(input => !input.WholeSeries && IsFor(input, i))).ToList();
+        var ones = only.Where(i => i.Singles().Any(o => o >= start) && change.Invitees.Any(input => !input.WholeSeries && IsFor(input, i))).ToList();
         change = change with { Invitees = [.. change.Invitees.Where(input => input.WholeSeries || !only.Any(i => IsFor(input, i)))] };
         var team = meeting.ChannelId is { } channelId ? await db.Channels.Where(c => c.Id == channelId).Select(c => (Guid?)c.TeamId).FirstOrDefaultAsync(ct) : null;
         var options = MeetingOptionsDto.Read(meeting.Options);
@@ -162,9 +174,11 @@ public sealed class ChangeFollowingHandler(BlueChatDbContext db, FollowingOccurr
             db.MeetingCategoryChoices.Add(new MeetingCategoryChoice { MeetingId = rest.Id, UserId = mine.UserId, Categories = mine.Categories });
         }
 
-        var added = ones.Select(i => new MeetingInvitee
+        var added = ones.Select(i =>
         {
-            MeetingId = rest.Id, UserId = i.UserId, Email = i.Email, Required = i.Required, OnlyOccurrence = i.OnlyOccurrence,
+            var invitee = new MeetingInvitee { MeetingId = rest.Id, UserId = i.UserId, Email = i.Email, Required = i.Required };
+            invitee.SetSingles(i.Singles().Where(o => o >= start));
+            return invitee;
         }).ToList();
         db.MeetingInvitees.AddRange(added);
         // Those taken off occurrences from here on (T-1013) stay off them.
@@ -184,22 +198,26 @@ public sealed class ChangeFollowingHandler(BlueChatDbContext db, FollowingOccurr
         var members = await db.ConversationMembers.Where(m => m.ConversationId == rest.ConversationId).Select(m => m.UserId).ToListAsync(ct);
         foreach (var invitee in added)
         {
-            if (rest.Recurrence is null || Recurrence.CountBefore(rest.StartAt, rest.TimeZone, rest.Recurrence, invitee.OnlyOccurrence!.Value) is null)
+            var met = rest.Recurrence is null ? []
+                : invitee.Singles().Where(o => Recurrence.CountBefore(rest.StartAt, rest.TimeZone, rest.Recurrence, o) is not null).ToList();
+            if (met.Count == 0)
             {
-                invitee.DeletedAt = now; // the new series does not meet that day
+                invitee.DeletedAt = now; // the new series does not meet those days
                 continue;
             }
+
+            invitee.SetSingles(met);
 
             if (invitee.UserId is { } userId && !members.Contains(userId))
             {
                 db.ConversationMembers.Add(new ConversationMember
                 {
                     ConversationId = rest.ConversationId, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now,
-                    AccessEndsAt = Recurrence.EndOf(rest, invitee.OnlyOccurrence!.Value), // the chat is theirs until then (T-553)
+                    AccessEndsAt = Recurrence.EndOf(rest, met[^1]), // the chat is theirs until then (T-553)
                 });
             }
 
-            await MeetingMails.EnqueueAsync(db, rest, "REQUEST", [invitee], now, ct, invitee.OnlyOccurrence);
+            await MeetingMails.EnqueueAsync(db, rest, "REQUEST", [invitee], now, ct);
         }
 
         await db.SaveChangesAsync(ct);

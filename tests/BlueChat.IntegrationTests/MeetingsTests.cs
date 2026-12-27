@@ -439,6 +439,65 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Someone_can_be_invited_to_several_single_occurrences_and_each_is_theirs_on_its_own()
+    {
+        // T-1014: a speaker who comes to the second and the third of four.
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var guest = $"some-{Guid.NewGuid():N}@example.com";
+        var first = new DateTimeOffset(2027, 1, 4, 2, 0, 0, TimeSpan.Zero);
+        DateTimeOffset Week(int n) => first.AddDays(7 * n);
+        const string weekly = "FREQ=WEEKLY;BYDAY=MO;COUNT=4";
+        object[] series = [new { userId = an.Id, required = true }];
+        var made = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Weekly", first, series, weekly)))).GetProperty("meeting");
+        var (id, chat) = (made.GetProperty("id").GetGuid(), made.GetProperty("conversationId").GetGuid());
+        string At(DateTimeOffset t) => Uri.EscapeDataString(t.ToString("O"));
+        Task<HttpResponseMessage> ChangeAsync(DateTimeOffset at, object change) => org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/occurrences?occurrence={At(at)}", change);
+        object Adding(DateTimeOffset at) => new
+        {
+            startAt = at, endAt = at.AddMinutes(30), invitees = new object[] { new { userId = binh.Id, required = true }, new { email = guest, required = true } },
+        };
+        async Task<List<DateTimeOffset>> SeenAsync(Guid? meeting = null) => (await StackFixture.DataAsync(
+                await binh.Client.GetAsync($"/api/v1/meetings?from={At(first.AddDays(-1))}&to={At(first.AddDays(30))}"))).EnumerateArray()
+            .Where(m => meeting is null || m.GetProperty("id").GetGuid() == meeting).Select(m => m.GetProperty("startAt").GetDateTimeOffset()).ToList();
+        async Task<DateTimeOffset?> ChatUntilAsync()
+        {
+            var (scope, db) = stack.Db();
+            await using (scope)
+            {
+                return await db.ConversationMembers.IgnoreQueryFilters().Where(m => m.ConversationId == chat && m.UserId == binh.Id && m.DeletedAt == null)
+                    .Select(m => m.AccessEndsAt).SingleAsync();
+            }
+        }
+
+        await StackFixture.DataAsync(await ChangeAsync(Week(1), Adding(Week(1))));
+        await StackFixture.DataAsync(await ChangeAsync(Week(3), Adding(Week(3))));
+        await StackFixture.DataAsync(await ChangeAsync(Week(2), Adding(Week(2))));
+        (await SeenAsync()).Should().Equal(Week(1), Week(2), Week(3));
+        (await ChatUntilAsync()).Should().Be(Week(3).AddMinutes(30));
+        (await CalendarsTo(guest, 3)).Select(Calendar).Should().HaveCount(3).And.OnlyContain(c => c.Contains("RECURRENCE-ID") && !c.Contains("RRULE:FREQ=WEEKLY"));
+
+        // Off the last one: the other two stay, and the chat ends with them.
+        await StackFixture.DataAsync(await ChangeAsync(Week(3), new { startAt = Week(3), endAt = Week(3).AddMinutes(30), removed = new object[] { new { userId = binh.Id, required = true } } }));
+        (await SeenAsync()).Should().Equal(Week(1), Week(2));
+        (await ChatUntilAsync()).Should().Be(Week(2).AddMinutes(30));
+
+        // The series moves an hour: so do both of theirs.
+        object[] everyone = [.. series, new { userId = binh.Id, required = true }, new { email = guest, required = true }];
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Body("Weekly", first.AddHours(1), everyone, weekly)));
+        (await SeenAsync()).Should().Equal(Week(1).AddHours(1), Week(2).AddHours(1));
+
+        // Split between the two: one stays with the series before, one goes on with the new series.
+        var from = Week(2).AddHours(1);
+        var rest = (await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/following?occurrence={At(from)}",
+            Body("Weekly, later", from, everyone, "FREQ=WEEKLY;BYDAY=MO;COUNT=2")))).GetProperty("id").GetGuid();
+        (await SeenAsync(id)).Should().Equal(Week(1).AddHours(1));
+        (await SeenAsync(rest)).Should().Equal(from);
+    }
+
+    [Fact]
     public async Task The_organiser_adds_people_to_one_occurrence_and_they_are_written_to_about_that_one_alone()
     {
         // T-960: "Specific occurrences of a recurring meeting can be edited to include additional individuals".
@@ -469,10 +528,7 @@ public sealed class MeetingsTests(StackFixture stack)
         var invitation = Calendar((await CalendarsTo(guest, 1)).Should().ContainSingle().Subject);
         invitation.Should().Contain("RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20270111T090000").And.NotContain("RRULE:FREQ=WEEKLY");
 
-        // Another single occurrence cannot have them too; the organiser is no invitee.
-        var refused = await ChangeAsync(third, new { userId = binh.Id, required = true });
-        (refused.StatusCode, (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString())
-            .Should().Be((HttpStatusCode.Conflict, "meeting_invited_to_another_occurrence"));
+        // The organiser is no invitee.
         (await ChangeAsync(third, new { userId = org.Id, required = true })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await SeenAsync(binh.Client)).Should().ContainSingle();
 
@@ -494,8 +550,9 @@ public sealed class MeetingsTests(StackFixture stack)
         }));
         async Task<int> CountAsync(HttpClient who) => (await SeenAsync(who)).Count(m => m.GetProperty("id").GetGuid() == other);
         ((await CountAsync(binh.Client)), (await CountAsync(chi.Client))).Should().Be((1, 1));
-        (await an.Client.PostAsJsonAsync($"/api/v1/meetings/{other}/forward", new { userIds = new[] { chi.Id }, occurrenceStart = third })).StatusCode
-            .Should().Be(HttpStatusCode.Conflict);
+        // Forwarded another occurrence, Chi has both (T-1014).
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{other}/forward", new { userIds = new[] { chi.Id }, occurrenceStart = third }));
+        (await CountAsync(chi.Client)).Should().Be(2);
         await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{other}/forward", new { userIds = new[] { chi.Id } }));
         await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{other}", Body("Other", first,
             [.. series, new { userId = binh.Id, required = true, wholeSeries = true }, new { userId = chi.Id, required = false }], weekly)));

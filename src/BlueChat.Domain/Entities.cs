@@ -2308,11 +2308,40 @@ public sealed class MeetingInvitee : Entity
     /// <summary>Invited to one occurrence of a recurring meeting only (T-747: forwarded "this occurrence"): its original start; null for all.</summary>
     public DateTimeOffset? OnlyOccurrence { get; set; }
 
+    /// <summary>The other single occurrences they are invited to (T-1014); empty unless <see cref="OnlyOccurrence"/> is set. Replaced, never changed in
+    /// place.</summary>
+    public List<DateTimeOffset> AlsoOccurrences { get; set; } = [];
+
     /// <summary>Occurrences of the series they were taken off on their own (T-1013): their original starts (UTC). Replaced, never changed in place.</summary>
     public List<DateTimeOffset> NotOccurrences { get; set; } = [];
 
     /// <summary>Whether they are invited to the occurrence the rule puts at <paramref name="original"/>.</summary>
-    public bool IsInvitedTo(DateTimeOffset original) => (OnlyOccurrence is null || OnlyOccurrence == original) && !NotOccurrences.Contains(original);
+    public bool IsInvitedTo(DateTimeOffset original) =>
+        (OnlyOccurrence is null || OnlyOccurrence == original || AlsoOccurrences.Contains(original)) && !NotOccurrences.Contains(original);
+
+    /// <summary>The single occurrences they are invited to, in order; none for someone invited to the series.</summary>
+    public IReadOnlyList<DateTimeOffset> Singles() => OnlyOccurrence is { } first ? [.. AlsoOccurrences.Append(first).Order()] : [];
+
+    /// <summary>Invited to these occurrences alone; at least one.</summary>
+    public void SetSingles(IEnumerable<DateTimeOffset> originals)
+    {
+        var all = originals.Distinct().Order().ToList();
+        OnlyOccurrence = all[0];
+        AlsoOccurrences = all[1..];
+    }
+
+    /// <summary>Invited to this occurrence as well: another single one, or one of the series they had been taken off.</summary>
+    public void Include(DateTimeOffset original)
+    {
+        if (OnlyOccurrence is null)
+        {
+            NotOccurrences = [.. NotOccurrences.Where(o => o != original)];
+        }
+        else
+        {
+            SetSingles([.. Singles(), original]);
+        }
+    }
 
     /// <summary>The secret part of the address their calendar app sends its answer to (T-977, docs/00 D141); null when their invitations name the
     /// organiser's own address.</summary>

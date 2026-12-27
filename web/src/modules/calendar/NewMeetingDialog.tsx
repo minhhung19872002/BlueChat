@@ -23,7 +23,7 @@ import "./CalendarWorkspace.css";
 
 interface Invitee { key: string; label: string; userId?: string; email?: string; required: boolean;
   /** Invited to this occurrence of the series alone (T-960), and whether to all of it from now on. */
-  only?: string; wholeSeries?: boolean }
+  only?: string[]; wholeSeries?: boolean }
 
 const asInput = (i: Invitee) => ({ ...(i.userId ? { userId: i.userId } : { email: i.email }), required: i.required, ...(i.wholeSeries ? { wholeSeries: true } : {}) });
 
@@ -96,7 +96,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   const [location, setLocation] = useState(source?.location ?? "");
   const [invitees, setInvitees] = useState<Invitee[]>(() => (source?.invitees ?? []).filter((i) => i.userId || i.email).map((i) => ({
     key: i.userId ?? i.email!, label: i.displayName ?? i.email ?? "", userId: i.userId ?? undefined, email: i.userId ? undefined : i.email ?? undefined, required: i.required,
-    ...(edit && i.onlyOccurrence ? { only: i.onlyOccurrence } : {}) })));
+    ...(edit && i.onlyOccurrence ? { only: [i.onlyOccurrence, ...i.alsoOccurrences ?? []] } : {}) })));
   // For one occurrence, only who is added to it and who is taken off it (T-1013) go with the change.
   const [before] = useState<Invitee[]>(one ? invitees : []);
   const fixed = new Set(before.map((i) => i.key));
@@ -296,7 +296,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
       {invitees.length > 0 && <ul className="bc-meeting-invitees" aria-label={t("meeting.people")}>
         {invitees.map((i) => (
           <li key={i.key}>
-            <span>{i.label}{!one && i.only && !i.wholeSeries && ` · ${t("meeting.onlyOccurrence", { day: new Date(i.only).toLocaleDateString(i18n.language, { timeZone }) })}`}</span>
+            <span>{i.label}{!one && i.only && !i.wholeSeries && ` · ${t("meeting.onlyOccurrence", { day: i.only.map((day) => new Date(day).toLocaleDateString(i18n.language, { timeZone })).join(", ") })}`}</span>
             {!one && i.only && <label><input type="checkbox" checked={!!i.wholeSeries} onChange={(e) => setInvitees((list) => list.map((x) => x.key === i.key ? { ...x, wholeSeries: e.target.checked } : x))} />{t("meeting.inviteWholeSeries")}</label>}
             {!fixed.has(i.key) && <label><input type="checkbox" checked={i.required} onChange={(e) => setInvitees((list) => list.map((x) => x.key === i.key ? { ...x, required: e.target.checked } : x))} />{t("meeting.required")}</label>}
             <button type="button" aria-label={t("meeting.remove", { name: i.label })} onClick={() => setInvitees((list) => list.filter((x) => x.key !== i.key))}>×</button>

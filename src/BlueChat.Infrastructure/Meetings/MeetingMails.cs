@@ -32,7 +32,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
     /// <summary>
     /// Queues one mail per invitee in <paramref name="to"/> that has an address (call before SaveChanges, in the same unit
     /// of work): REQUEST to those invited now, CANCEL to those dropped or to everyone when the meeting is cancelled.
-    /// Someone invited to one occurrence only is written to about that one, never the series (BUG-360).
+    /// Someone invited to single occurrences only is written to about each of those still to come, never the series (BUG-360).
     /// The passcode and the link's secret are not in the queue: they are read when the mail goes out (T-1000).
     /// </summary>
     public static async Task EnqueueAsync(BlueChatDbContext db, Meeting meeting, string method, IReadOnlyList<MeetingInvitee> to,
@@ -48,11 +48,13 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
                 continue;
             }
 
-            db.MeetingMails.Add(new MeetingMail
+            var about = occurrence is not null || invitee.OnlyOccurrence is null ? [occurrence]
+                : invitee.Singles().Where(o => WholeDays.EndOf(meeting.StartAt, meeting.EndAt, meeting.AllDay, meeting.TimeZone, o) > now)
+                    .Select(o => (DateTimeOffset?)o).ToList();
+            db.MeetingMails.AddRange(about.Select(one => new MeetingMail
             {
-                MeetingId = meeting.Id, Email = email, Name = name, Method = method, Sequence = meeting.IcsSequence,
-                NextAttemptAt = now, OccurrenceStart = occurrence ?? invitee.OnlyOccurrence,
-            });
+                MeetingId = meeting.Id, Email = email, Name = name, Method = method, Sequence = meeting.IcsSequence, NextAttemptAt = now, OccurrenceStart = one,
+            }));
         }
     }
 

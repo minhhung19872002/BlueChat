@@ -17,6 +17,8 @@ export interface MeetingInvitee {
   proposedEndAt?: string | null;
   /** Invited to this occurrence of a series alone (T-747, T-960). */
   onlyOccurrence?: string | null;
+  /** The other single occurrences they are invited to (T-1014). */
+  alsoOccurrences?: string[] | null;
 }
 
 /** When one person is taken (T-347): busy (0) or tentative (1), times only; and the time zone they set, if any (T-983). */
