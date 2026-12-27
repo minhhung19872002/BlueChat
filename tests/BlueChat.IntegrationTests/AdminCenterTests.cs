@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Persistence;
 using BlueChat.TestSupport;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static BlueChat.IntegrationTests.StackFixture;
 
 namespace BlueChat.IntegrationTests;
@@ -95,6 +97,16 @@ public sealed class AdminCenterTests(StackFixture stack)
         var health = (await EnvelopeAsync(await Admin(ann).GetAsync("/blueadmin/v1/health"), HttpStatusCode.OK)).GetProperty("data");
         health.GetProperty("components").EnumerateArray().Select(c => c.GetProperty("key").GetString()).Should().Equal("messaging", "calls", "recording");
         health.GetProperty("components")[0].GetProperty("status").GetString().Should().Be("OPERATIONAL");
+        // P-CHAT-22: no recorder on purpose is no fault; one that answers shows all the same.
+        await using var status = stack.Api.Services.CreateAsyncScope();
+        var values = Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>().Where(e => ((string)e.Key).StartsWith("BC_", StringComparison.Ordinal))
+            .ToDictionary(e => (string)e.Key, e => (string?)e.Value);
+        values["BC_RECORDING_DEPLOYED"] = "false";
+        var without = await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BlueChat.Application.Features.AdminCenter.GetAdminCenterHealthHandler>(
+            status.ServiceProvider, BlueChat.Infrastructure.Configuration.BcSettings.Load(Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(
+                new Microsoft.Extensions.Configuration.ConfigurationBuilder(), values).Build()))
+            .Handle(new BlueChat.Application.Features.AdminCenter.GetAdminCenterHealth(), CancellationToken.None);
+        without.Components.Where(c => c.Status == "INTERRUPTED").Should().NotContain(c => c.Key == "recording");
         var links = (await EnvelopeAsync(await Admin(ann).GetAsync("/blueadmin/v1/links"), HttpStatusCode.OK)).GetProperty("data").GetProperty("items");
         links[0].GetProperty("key").GetString().Should().Be("admin_center");
         links[0].GetProperty("url").GetString().Should().EndWith("/admin");
@@ -135,6 +147,7 @@ public sealed class AdminCenterTests(StackFixture stack)
         fields["meetingPolicy"].GetProperty("constraints").GetProperty("options").EnumerateArray().Select(o => o.GetProperty("value").GetString())
             .Should().Equal("default", strict.ToString(), standard.ToString());
         fields["meetingPolicy"].GetProperty("constraints").GetProperty("options")[0].GetProperty("label").GetString().Should().Be("Organisation default (Standard)");
+        (fields["meetingPolicy"].GetProperty("required").GetBoolean(), fields["ownedTeams"].GetProperty("required").GetBoolean()).Should().Be((true, false));
         fields["meetingRecording"].GetProperty("value").GetBoolean().Should().BeTrue();
         fields["ownedTeams"].GetProperty("value")[0].GetProperty("label").GetString().Should().Be("Kho");
 
@@ -194,6 +207,12 @@ public sealed class AdminCenterTests(StackFixture stack)
         var steps = (await EnvelopeAsync(await admin.GetAsync(url), HttpStatusCode.OK)).GetProperty("data").GetProperty("steps");
         steps.EnumerateArray().Select(s => (s.GetProperty("id").GetString(), s.GetProperty("defaultSelected").GetBoolean()))
             .Should().Equal(("transferTeamOwnership", true), ("removeFromTeams", true));
+
+        // P-CHAT-23: nothing to hand over for someone who never used BlueChat; running steps for them is refused.
+        var unknown = $"/blueadmin/v1/users/{Guid.NewGuid()}/offboarding";
+        (await EnvelopeAsync(await admin.GetAsync(unknown), HttpStatusCode.OK)).GetProperty("data").GetProperty("steps").GetArrayLength().Should().Be(0);
+        FirstCode(await EnvelopeAsync(await admin.PostAsJsonAsync(unknown, new { steps = new[] { new { id = "removeFromTeams" } }, dryRun = true, requestId = Guid.NewGuid() }), HttpStatusCode.NotFound))
+            .Should().Be("user_not_found");
 
         object Run(bool dryRun, Guid requestId) => new
         {
@@ -599,6 +618,18 @@ public sealed class AdminCenterTests(StackFixture stack)
         (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/audit?from={from}&to={to}&top=1&cursor={next}"), HttpStatusCode.OK))
             .GetProperty("data").GetProperty("items")[0].GetProperty("action").GetString().Should().Be("team.create");
 
+        // P-CHAT-20: someone BlueChat has never seen has no entries, although the system has.
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
+            var tenantId = await db.Tenants.IgnoreQueryFilters().Where(t => db.Teams.IgnoreQueryFilters().Any(x => x.Id == team && x.TenantId == t.Id)).Select(t => t.Id).SingleAsync();
+            await scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Audit.AuditWriter>()
+                .WriteAsync(new BlueChat.Infrastructure.Audit.AuditEntry("retention.sweep", AuditResult.Success, tenantId, null), CancellationToken.None);
+        }
+
+        var stranger = (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/audit?from={from}&to={to}&actor={Guid.NewGuid()}"), HttpStatusCode.OK)).GetProperty("data");
+        (stranger.GetProperty("items").GetArrayLength(), stranger.GetProperty("nextCursor").ValueKind).Should().Be((0, JsonValueKind.Null));
+
         var far = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-100).ToString("O"));
         FirstCode(await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/audit?from={far}&to={to}"), HttpStatusCode.BadRequest)).Should().Be("range_too_large");
         (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/audit?to={to}"), HttpStatusCode.BadRequest)).GetProperty("errors").EnumerateArray()
@@ -620,6 +651,8 @@ public sealed class AdminCenterTests(StackFixture stack)
         JsonElement Field(JsonElement doc, string key) => doc.GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("key").GetString() == key);
         (Field(data, "guestAccess").GetProperty("value").GetBoolean(), Field(data, "guestAccess").GetProperty("editable").GetBoolean()).Should().Be((true, true));
         Field(data, "guestAccess").GetProperty("tags").EnumerateArray().Select(t => t.GetString()).Should().Equal("security");
+        // P-CHAT-21: what a change to null is refused for says so.
+        (Field(data, "guestAccess").GetProperty("required").GetBoolean(), Field(data, "messageRetentionDays").GetProperty("required").GetBoolean()).Should().Be((true, false));
         Field(data, "recordingExpirationDays").GetProperty("value").GetInt32().Should().Be(120);
         Field(data, "messageRetentionDays").GetProperty("value").ValueKind.Should().Be(JsonValueKind.Null);
         data.GetProperty("etag").GetString().Should().Be(etag);

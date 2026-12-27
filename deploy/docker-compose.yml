@@ -97,6 +97,7 @@ services:
     environment:
       <<: *server-env
       BC_DB_MAX_POOL: "40"
+      BC_RECORDING_DEPLOYED: ${BC_RECORDING_DEPLOYED:-true}
     read_only: true
     tmpfs: ["/tmp:uid=10001,gid=10001", "/var/log/bluechat:uid=10001,gid=10001"]
     depends_on: { postgres: { condition: service_healthy }, valkey: { condition: service_healthy } }

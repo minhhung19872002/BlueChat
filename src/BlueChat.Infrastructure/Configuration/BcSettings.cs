@@ -104,6 +104,9 @@ public sealed class BcSettings
     /// <summary>Where recorders put finished recordings (docs/00 D43).</summary>
     public string RecordingsBucket { get; init; } = "bc-recordings";
 
+    /// <summary>BC_RECORDING_DEPLOYED=false: this installation runs no recorder on purpose, so none answering is no fault (P-CHAT-22).</summary>
+    public bool RecordingDeployed { get; init; } = true;
+
     /// <summary>Web Push (docs/00 D26); null (no BC_VAPID_PRIVATE_KEY) turns push off.</summary>
     public Push.PushOptions? Push { get; init; }
 
@@ -177,6 +180,7 @@ public sealed class BcSettings
             },
             FilesBucket = config["BC_S3_BUCKET_FILES"] ?? "bc-files",
             RecordingsBucket = config["BC_S3_BUCKET_RECORDINGS"] ?? "bc-recordings",
+            RecordingDeployed = !string.Equals(config["BC_RECORDING_DEPLOYED"], "false", StringComparison.OrdinalIgnoreCase),
             Push = string.IsNullOrWhiteSpace(config["BC_VAPID_PRIVATE_KEY"]) ? null : new Push.PushOptions
             {
                 VapidPrivateKey = config["BC_VAPID_PRIVATE_KEY"]!,

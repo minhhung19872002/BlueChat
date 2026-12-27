@@ -2078,6 +2078,7 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   0 giờ UTC); việc cần làm: nhóm không có chủ (`CHAT_TEAMS_OWNERLESS`), máy chủ media đầy ≥ 90 % (`CHAT_MEDIA_NODES_BUSY`).
 - health: `messaging` (PostgreSQL + Valkey, đường tin tới gateway), `calls` (nút media còn sống: không có → INTERRUPTED, tất cả đầy →
   DEGRADED), `recording` (máy ghi còn sống). TURN không báo về đâu mà API đọc được nên không liệt kê. Không lộ tên máy, địa chỉ.
+  Bản cài không chạy máy ghi (`BC_RECORDING_DEPLOYED=false`) thì bỏ `recording`, trừ khi vẫn có máy ghi trả lời (P-CHAT-22).
 - links: `admin_center`, `reports` (trang `/admin` của web). `user_settings`: BlueChat không có trang quản trị theo từng người — không trả.
 - Thẻ người (P-CHAT-04): `chính sách nhắn tin`, `chính sách họp` (enum: `default` = mặc định của tổ chức, hoặc mã một chính sách; sửa được
   khi người gọi có `policies.edit` và không phải phiên hỗ trợ), `ghi hình` và `chia sẻ màn hình` theo chính sách họp đang áp (chỉ đọc),
@@ -2090,6 +2091,7 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   rồi mới gỡ; mỗi thay đổi đi qua lệnh quản trị nhóm sẵn có nên vào nhật ký (`team.member.role`/`add`/`remove`). Cả hai nhanh → luôn
   200, `operation: null`; `dryRun` chỉ kiểm (`WOULD_SUCCEED`/`WOULD_FAIL`); `requestId` nhớ 24 giờ ở Valkey. Thao tác dài (P-CHAT-11):
   BlueChat không có, `GET /operations/{id}` luôn 404 `operation_not_found`.
+  Người chưa từng vào BlueChat: `GET` trả `steps` rỗng, `POST` vẫn 404 (P-CHAT-23); nhật ký theo người đó rỗng (P-CHAT-20).
 - Báo cáo (P-CHAT-07): `activeUsers` (người viết tin hoặc vào cuộc gọi trong ngày), `chatActivity` (tin trong chat / trong kênh),
   `meetingActivity` (số cuộc họp có người ở trong phòng, số phút người dự — tính vào ngày vào phòng), ngày UTC, `to` = hôm qua, kỳ
   D7/D30/D90/D180; `userActivity` theo người (như báo cáo sử dụng riêng, chỉ tới D90 vì báo cáo đó đọc tối đa 93 ngày). Phân trang `top`

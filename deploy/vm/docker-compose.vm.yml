@@ -30,6 +30,7 @@ services:
 
   api:
     environment:
+      BC_RECORDING_DEPLOYED: "false"    # with the recorder off above; remove both together
       BC_DB_MAX_POOL: "20"
       DOTNET_gcServer: "0"
     volumes: ["./secrets/bluechat.key.pem:/run/secrets/bluechat.key.pem:ro"]

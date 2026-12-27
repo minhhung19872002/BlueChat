@@ -21,9 +21,11 @@ public sealed record AdminCenterConstraints(IReadOnlyList<AdminCenterOption>? Op
 
 public sealed record AdminCenterListItem(string Id, string Label, string? Detail = null);
 
-/// <summary>A field descriptor of the contract (3.3): BlueAdmin draws the field from it.</summary>
+/// <summary>A field descriptor of the contract (3.3): BlueAdmin draws the field from it. <c>Required</c>: a change to null is refused
+/// (P-CHAT-21).</summary>
 public sealed record AdminCenterField(string Key, string Type, string LabelKey, string Label, object? Value, bool Editable, string? Group = null,
-    AdminCenterConstraints? Constraints = null, string? DescriptionKey = null, string? Description = null, IReadOnlyList<string>? Tags = null);
+    AdminCenterConstraints? Constraints = null, string? DescriptionKey = null, string? Description = null, IReadOnlyList<string>? Tags = null,
+    bool Required = false);
 
 public sealed record AdminCenterGroup(string Key, string LabelKey, string Label);
 
@@ -114,7 +116,7 @@ internal static class AdminCenterCards
             var key = "admin_center.card." + (type == PolicyType.Messaging ? "messaging_policy" : "meeting_policy");
             fields.Add(new AdminCenterField(FieldOf(type), "enum", key, AdminCenterTexts.Text(key),
                 assigned.TryGetValue(type, out var id) ? id.ToString() : Default, canEdit, "policies", new AdminCenterConstraints(options),
-                key + ".help", AdminCenterTexts.Text(key + ".help")));
+                key + ".help", AdminCenterTexts.Text(key + ".help"), Required: true));
         }
 
         fields.Add(new AdminCenterField("meetingRecording", "bool", "admin_center.card.recording", AdminCenterTexts.Text("admin_center.card.recording"),

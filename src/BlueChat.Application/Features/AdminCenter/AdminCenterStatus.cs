@@ -103,9 +103,9 @@ public sealed class GetAdminCenterSummaryHandler(BlueChatDbContext db, IMediator
 
 /// <summary>
 /// The service's state (contract 13): messaging (the database and the relay to the gateways), calls and meetings (live media nodes),
-/// recording (live recorders). Never names hosts or addresses. TURN servers report nowhere BlueChat reads, so they are not listed.
+/// recording (live recorders; left out where the operator runs none, P-CHAT-22). Never names hosts or addresses. TURN servers report nowhere BlueChat reads, so they are not listed.
 /// </summary>
-public sealed class GetAdminCenterHealthHandler(HealthCheckService health, MediaNodes nodes, IConnectionMultiplexer valkey, TimeProvider clock)
+public sealed class GetAdminCenterHealthHandler(HealthCheckService health, MediaNodes nodes, IConnectionMultiplexer valkey, TimeProvider clock, BcSettings settings)
     : IRequestHandler<GetAdminCenterHealth, AdminCenterHealthDto>
 {
     public async Task<AdminCenterHealthDto> Handle(GetAdminCenterHealth request, CancellationToken ct)
@@ -124,8 +124,12 @@ public sealed class GetAdminCenterHealthHandler(HealthCheckService health, Media
         {
             Component("messaging", messaging, now),
             Component("calls", media, now),
-            Component("recording", recording, now),
         };
+        if (settings.RecordingDeployed || recorders.Count > 0)
+        {
+            components.Add(Component("recording", recording, now));
+        }
+
         var worst = components.Select(c => c.Status).OrderByDescending(Rank).First();
         return new AdminCenterHealthDto(worst, components, now);
     }

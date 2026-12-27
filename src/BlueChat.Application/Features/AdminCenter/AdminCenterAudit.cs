@@ -57,8 +57,13 @@ public sealed class GetAdminCenterAuditHandler(BlueChatDbContext db, ICurrentUse
 
         if (request.Actor is { Length: > 0 } actor)
         {
-            var actorId = await db.Users.AsNoTracking().Where(u => u.BlueIdUserId == actor).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
-            rows = rows.Where(a => a.UserId == actorId);
+            // Someone BlueChat has never seen did nothing here (P-CHAT-20): rows without a person are the system's, not theirs.
+            if (await AdminCenterCards.FindAsync(db, actor, ct) is not { } who)
+            {
+                return new AdminCenterAuditDto([], null);
+            }
+
+            rows = rows.Where(a => a.UserId == who.Id);
         }
 
         if (request.Target is { Length: > 0 } target)
@@ -117,7 +122,7 @@ public sealed class GetAdminCenterAuditHandler(BlueChatDbContext db, ICurrentUse
         }
 
         var items = page.Select(a => new AdminCenterAuditItem(CursorPrefix + a.Id.ToString(CultureInfo.InvariantCulture), a.OccurredAt,
-            a.UserId is { } who ? Person(who) : new AdminCenterAuditParty("system", null, null), a.Action, Label(a.Action), Target(a),
+            a.UserId is { } by ? Person(by) : new AdminCenterAuditParty("system", null, null), a.Action, Label(a.Action), Target(a),
             a.Result == AuditResult.Success ? "SUCCESS" : "FAILURE", a.Ip, Details(a.NewValue))).ToList();
         return new AdminCenterAuditDto(items, more ? CursorPrefix + page[^1].Id.ToString(CultureInfo.InvariantCulture) : null);
     }

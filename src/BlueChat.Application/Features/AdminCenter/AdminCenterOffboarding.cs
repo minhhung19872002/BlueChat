@@ -47,7 +47,12 @@ public sealed class GetAdminCenterOffboardingHandler(BlueChatDbContext db) : IRe
 {
     public async Task<AdminCenterStepsDto> Handle(GetAdminCenterOffboarding request, CancellationToken ct)
     {
-        var user = await AdminCenterCards.FindAsync(db, request.Subject, ct) ?? throw AppException.NotFound("user_not_found");
+        // Someone who never used BlueChat has nothing here to hand over (P-CHAT-23); running steps for them is still user_not_found.
+        if (await AdminCenterCards.FindAsync(db, request.Subject, ct) is not { } user)
+        {
+            return new AdminCenterStepsDto([]);
+        }
+
         var owned = await db.TeamMembers.CountAsync(m => m.UserId == user.Id && m.Role == TeamMemberRole.Owner, ct);
         var teams = await db.TeamMembers.CountAsync(m => m.UserId == user.Id, ct);
         var manager = user.ManagerId is { } managerId

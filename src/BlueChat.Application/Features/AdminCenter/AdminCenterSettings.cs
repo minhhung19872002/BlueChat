@@ -68,7 +68,7 @@ internal static class AdminCenterSettingsBook
             var label = "admin_center.set." + f.Key;
             return new AdminCenterField(f.Key, f.Type, label, AdminCenterTexts.Text(label), f.Type == "bool" ? value.GetBoolean() : value.GetInt32(), canEdit, f.Group,
                 f.Min is null ? null : new AdminCenterConstraints(Min: f.Min, Max: f.Max), label + ".help", AdminCenterTexts.Text(label + ".help"),
-                f.Security ? ["security"] : null);
+                f.Security ? ["security"] : null, Required: true);
         }
 
         var fields = Fields.Select(Field).ToList();
