@@ -167,7 +167,7 @@
   "error.unknown_language": "Ngôn ngữ này chưa có.",
   "error.unknown_time_zone": "Không nhận ra múi giờ này.",
   "error.meeting_not_found": "Không có cuộc họp này.",
-  "error.meeting_time_invalid": "Cuộc họp phải kết thúc sau khi bắt đầu, dài tối đa 24 giờ và bắt đầu trong vòng hai năm.",
+  "error.meeting_time_invalid": "Cuộc họp phải kết thúc sau khi bắt đầu, dài tối đa 30 giờ và bắt đầu trong vòng hai năm.",
   "error.meeting_recurrence_invalid": "Kiểu lặp lại này không được hỗ trợ.",
   "error.meeting_recurrence_empty": "Kiểu lặp lại này không có buổi họp nào: hãy kiểm tra ngày cuối và các ngày đã chọn.",
   "error.meeting_invitees_invalid": "Danh sách người dự không hợp lệ.",

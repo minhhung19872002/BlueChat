@@ -8,11 +8,10 @@ import { useSession } from "../../store/session";
 import { addDays, civilDayOf, clockValue, minuteOfDay, offeredStart, zonedInstant } from "../calendar/calendarDates";
 import { bookChosenRoom, formSpan, useRoomChoice } from "../calendar/RoomChoice";
 import { useSendShortcuts } from "../calendar/useSendShortcuts";
+import { useWhen, WhenFields } from "../calendar/WhenFields";
 import { SavedTemplates, templateDetails } from "./SavedTemplates";
 import "./WebinarPage.css";
 import "../calendar/CalendarWorkspace.css";
-
-const DURATIONS = [30, 60, 90, 120, 180, 240];
 
 /**
  * A new town hall (T-189, docs/00 D61): title, time, presenters from the organisation, and who may watch — the organisation
@@ -31,9 +30,10 @@ export function NewTownHallDialog({ day, timeZone, from, onClose, onCreated }: {
     return zonedInstant(today, minuteOfDay(new Date(from.startAt), timeZone), timeZone) > now ? today : addDays(today, 1);
   });
   const [title, setTitle] = useState(from?.title ?? "");
-  const [date, setDate] = useState(first.toISOString().slice(0, 10));
-  const [time, setTime] = useState(() => clockValue(from ? minuteOfDay(new Date(from.startAt), timeZone) : offeredStart(first, 10 * 60, timeZone)));
-  const [minutes, setMinutes] = useState(() => from ? Math.round((Date.parse(from.endAt) - Date.parse(from.startAt)) / 60_000) : 60);
+  const [initial] = useState(() => ({ date: first.toISOString().slice(0, 10),
+    time: clockValue(from ? minuteOfDay(new Date(from.startAt), timeZone) : offeredStart(first, 10 * 60, timeZone)),
+    minutes: from ? Math.round((Date.parse(from.endAt) - Date.parse(from.startAt)) / 60_000) : 60 }));
+  const when = useWhen(initial, timeZone);
   const [details, setDetails] = useState(() => templateDetails(from));
   const [presenters, setPresenters] = useState<{ userId: string; displayName: string }[]>([]);
   const [query, setQuery] = useState("");
@@ -43,7 +43,8 @@ export function NewTownHallDialog({ day, timeZone, from, onClose, onCreated }: {
   const [isPublic, setPublic] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A room for the event, free or busy at its time before it is scheduled (T-523).
-  const span = formSpan(date, time, minutes, timeZone);
+  const span = formSpan(when.date, when.time, when.minutes, timeZone);
+  const timed = span.from !== "" && !when.problem;
   const roomChoice = useRoomChoice(span.from, span.to, presenters.length + 1);
   const [created, setCreated] = useState<Meeting | null>(null);
   const [templateId, setTemplateId] = useState("");
@@ -73,12 +74,10 @@ export function NewTownHallDialog({ day, timeZone, from, onClose, onCreated }: {
 
   const create = async () => {
     setError(null);
-    const [hours, mins] = time.split(":").map(Number);
-    const start = zonedInstant(new Date(`${date}T00:00:00Z`), (hours ?? 0) * 60 + (mins ?? 0), timeZone);
     try {
       const scheduled = await townHallsApi.create({
         title: title.trim(), descriptionHtml: from && details === templateDetails(from) ? from.descriptionHtml : details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
-        startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
+        startAt: span.from, endAt: span.to, timeZone,
         presenterIds: presenters.map((p) => p.userId), public: isPublic, ...(templateId ? { templateId } : {}), ...(from ? { duplicateOf: from.id } : {}),
       });
       const meeting = await bookChosenRoom(scheduled, roomChoice.room, setError, t("meeting.failed"));
@@ -90,7 +89,7 @@ export function NewTownHallDialog({ day, timeZone, from, onClose, onCreated }: {
   };
 
   // Ctrl+S / Ctrl+Enter schedule it, Esc discards (T-846, as for meetings: T-394, T-397).
-  useSendShortcuts({ active: !created, ready: title.trim().length > 0 && !roomChoice.busy && !copying,
+  useSendShortcuts({ active: !created, ready: title.trim().length > 0 && timed && !roomChoice.busy && !copying,
     typed: title.trim() !== (from?.title ?? "") || details !== templateDetails(from),
     send: create, onClose, discardPrompt: t("meeting.discardDraft") });
 
@@ -115,20 +114,12 @@ export function NewTownHallDialog({ day, timeZone, from, onClose, onCreated }: {
         if (!chosen) return;
         setTitle(chosen.title);
         setDetails(templateDetails(chosen));
-        setMinutes(chosen.minutes);
+        when.last(chosen.minutes);
         setPresenters(chosen.presenters);
         setPublic(publicAllowed && chosen.townHallPublic === true);
       }} />}
       <label>{t("meeting.title")}<input value={title} maxLength={256} onChange={(e) => setTitle(e.target.value)} /></label>
-      <div className="bc-meeting-when">
-        <label>{t("meeting.date")}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <label>{t("meeting.time")}<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
-        <label>{t("meeting.length")}
-          <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
-            {[...new Set([...DURATIONS, minutes])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{t("meeting.minutes", { count: m })}</option>)}
-          </select>
-        </label>
-      </div>
+      <WhenFields when={when} dateLabel={t("meeting.date")} kindFixed />
       <p className="bc-meeting-hint">{t("calendar.timeZone", { zone: timeZone })}</p>
       {roomChoice.view}
       <label>{t("webinar.presenters")}<input value={query} placeholder={t("webinar.presentersHint")} onChange={(e) => setQuery(e.target.value)} /></label>
@@ -151,7 +142,7 @@ export function NewTownHallDialog({ day, timeZone, from, onClose, onCreated }: {
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
-        <button type="button" className="bc-primary" disabled={!title.trim() || roomChoice.busy || copying} onClick={() => void create()}>{t("webinar.schedule")}</button>
+        <button type="button" className="bc-primary" disabled={!title.trim() || !timed || roomChoice.busy || copying} onClick={() => void create()}>{t("webinar.schedule")}</button>
       </div>
     </div>
   );

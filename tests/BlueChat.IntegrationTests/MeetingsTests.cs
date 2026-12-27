@@ -1686,12 +1686,15 @@ public sealed class MeetingsTests(StackFixture stack)
         (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/meetings?from=2027-03-28T00:00:00Z&to=2027-03-29T00:00:00Z"))).EnumerateArray()
             .Single(m => m.GetProperty("id").GetGuid() == id).GetProperty("allDay").GetBoolean().Should().BeTrue();
 
-        // A client that does not know of whole days leaves them whole; one that does gives the meeting a time again, which is 24 hours at most.
+        // A client that does not know of whole days leaves them whole; one that does gives the meeting a time again, which is 30 hours at most (T-1019).
         Span(await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Days("2027-03-29T10:00:00Z", "2027-03-31T10:00:00Z", null))))
             .Should().Be((At("2027-03-28T22:00Z"), At("2027-03-31T22:00Z")));
         var tooLong = await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Days("2027-03-29T10:00:00Z", "2027-03-31T10:00:00Z", false));
         tooLong.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await tooLong.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("meeting_time_invalid");
+        (await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Days("2027-03-29T10:00:00Z", "2027-03-30T16:01:00Z", false))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        Span(await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Days("2027-03-29T10:00:00Z", "2027-03-30T16:00:00Z", false))))
+            .Should().Be((At("2027-03-29T10:00Z"), At("2027-03-30T16:00Z")));
         var timed = await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Days("2027-03-29T10:00:00Z", "2027-03-29T11:00:00Z", false)));
         timed.GetProperty("allDay").GetBoolean().Should().BeFalse();
         Span(timed).Should().Be((At("2027-03-29T10:00Z"), At("2027-03-29T11:00Z")));

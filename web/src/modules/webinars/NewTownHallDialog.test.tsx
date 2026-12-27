@@ -36,6 +36,26 @@ describe("a room for a town hall (T-523)", () => {
   });
 });
 
+describe("when a town hall ends (T-1019)", () => {
+  it("lasts to the end typed, 30 hours at most, and is not scheduled while that end cannot be", async () => {
+    meetings.bookableRooms.mockResolvedValue([]);
+    townHalls.create.mockResolvedValue({ id: "th4", title: "Telethon", joinCode: "9" });
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewTownHallDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="UTC" onClose={vi.fn()} onCreated={vi.fn()} />
+    </QueryClientProvider>);
+    const schedule = () => screen.getByRole<HTMLButtonElement>("button", { name: "Schedule" });
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Telethon" } });
+    expect(screen.queryByLabelText("All day")).toBeNull();
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2027-03-02" } });
+    fireEvent.change(screen.getByLabelText("End"), { target: { value: "16:01" } });
+    expect(screen.getByRole("alert").textContent).toBe("A meeting or event can last 30 hours at most.");
+    expect(schedule().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("End"), { target: { value: "16:00" } });
+    fireEvent.click(schedule());
+    await waitFor(() => expect(townHalls.create).toHaveBeenCalledWith(expect.objectContaining({ startAt: "2027-03-01T10:00:00.000Z", endAt: "2027-03-02T16:00:00.000Z" })));
+  });
+});
+
 describe("a town hall from one's own template (T-920)", () => {
   it("offers town hall templates only, fills in all but the time and sends which one it was", async () => {
     meetings.bookableRooms.mockResolvedValue([]);

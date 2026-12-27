@@ -35,6 +35,20 @@ describe("saving or publishing a new webinar (T-860)", () => {
   });
 });
 
+describe("when a webinar ends (T-1019)", () => {
+  it("lasts to the end typed, and neither saves nor publishes one that ends before it starts", async () => {
+    webinars.create.mockResolvedValue({ id: "w3", title: "Workshop", joinCode: "1" });
+    show();
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Workshop" } });
+    fireEvent.change(screen.getByLabelText("End"), { target: { value: "09:30" } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save draft" }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Publish site" }).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("End"), { target: { value: "15:20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Publish site" }));
+    await waitFor(() => expect(webinars.create).toHaveBeenCalledWith(expect.objectContaining({ startAt: "2027-03-01T10:00:00.000Z", endAt: "2027-03-01T15:20:00.000Z" })));
+  });
+});
+
 describe("your saved templates (T-862)", () => {
   it("fills in everything but the date and time from a template, and deletes one", async () => {
     webinars.templates.mockResolvedValue([{ id: "tp1", name: "Demo day", description: "Monthly", title: "Monthly demo", descriptionHtml: "<p>What shipped</p>",

@@ -520,11 +520,12 @@ describe("when the meeting starts and ends (T-998)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(shown().slice(1)).toEqual(["08:00", "2027-03-01", "08:45", "45 min"]);
     set("End date", "2027-03-03");
-    expect(screen.getByRole("alert").textContent).toBe("A meeting can last 24 hours at most.");
+    expect(screen.getByRole("alert").textContent).toBe("A meeting or event can last 30 hours at most.");
+    set("End", "14:15");
     set("End date", "2027-03-02");
-    expect(screen.getByRole("alert")).toBeTruthy(); // 24 h 45 min
-    set("End", "08:00");
-    expect(shown().at(-1)).toBe("24 h");
+    expect(screen.getByRole("alert")).toBeTruthy(); // 30 h 15 min
+    set("End", "14:00");
+    expect(shown().at(-1)).toBe("30 h");
     set("End", "");
     expect(screen.getByRole("alert").textContent).toBe("Choose when the meeting ends.");
     set("End", "07:00");

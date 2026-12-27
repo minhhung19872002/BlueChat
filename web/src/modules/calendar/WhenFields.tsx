@@ -7,7 +7,7 @@ import { lastOf, lengthInDays } from "./wholeDays";
 /** The lengths offered at a touch, in minutes; any other comes from the end time. */
 const LENGTHS = [15, 30, 45, 60, 90, 120, 180, 240, 480];
 /** The longest a meeting may be (the server's MeetingRules.MaxLength). */
-export const MAX_MINUTES = 24 * 60;
+export const MAX_MINUTES = 30 * 60;
 /** The most whole days one lasts (the server's WholeDays.Max). */
 export const MAX_DAYS = 366;
 
@@ -32,7 +32,7 @@ const fits = (minutes: number | null): minutes is number => minutes !== null && 
 
 /**
  * When a meeting is (T-998): its start and its length. The length is real time, so across a change of the clocks it is what people will sit
- * through; the end shown follows from it, and typing an end sets it. An end that cannot be (before the start, or more than a day later) stays as
+ * through; the end shown follows from it, and typing an end sets it. An end that cannot be (before the start, or too long after it) stays as
  * typed, with its reason, until it or the start is put right.
  */
 export function useWhen(initial: { date: string; time: string; minutes: number; start?: string; days?: number; zone?: string }, timeZone: string) {
@@ -92,7 +92,7 @@ export function useWhen(initial: { date: string; time: string; minutes: number; 
 
 /** The start, the end and the length of a meeting in the scheduling form. */
 export function WhenFields({ when, dateLabel, dateFixed = false, kindFixed = false }: { when: ReturnType<typeof useWhen>; dateLabel: string; dateFixed?: boolean;
-  /** One occurrence, or a time proposed, has a time or whole days as its meeting does (T-1008). */
+  /** One occurrence, or a time proposed, has a time or whole days as its meeting does (T-1008); an event always has a time. */
   kindFixed?: boolean }) {
   const { t } = useTranslation();
   const named = (length: number) => {

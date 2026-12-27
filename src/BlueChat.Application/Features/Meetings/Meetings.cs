@@ -85,7 +85,9 @@ public static class MeetingRules
         && list.Where(i => i.Email is not null).All(i => i.Email!.Length <= 320 && i.Email.Contains('@'))
         && list.Where(i => i.UserId is not null).Select(i => i.UserId).Distinct().Count() == list.Count(i => i.UserId is not null)
         && list.Where(i => i.Email is not null).Select(i => i.Email!.Trim().ToLowerInvariant()).Distinct().Count() == list.Count(i => i.Email is not null);
-    public static readonly TimeSpan MaxLength = TimeSpan.FromHours(24);
+    /// <summary>As long as a call goes on at most (T-1019; Microsoft Learn "Meetings and events feature comparison", updated 2026-09-17: Duration "30 hours"
+    /// for meetings and for events).</summary>
+    public static readonly TimeSpan MaxLength = BlueChat.Infrastructure.Calls.CallSweep.MaxLength;
     public static readonly TimeSpan MaxAhead = TimeSpan.FromDays(2 * 366);
 
     /// <summary>Another time can be proposed (T-1007): a single meeting whose organiser has not turned it off. Not a series, where one time says too
