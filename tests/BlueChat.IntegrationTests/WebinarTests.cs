@@ -436,6 +436,61 @@ public sealed class WebinarTests(StackFixture stack)
             .GetProperty("bio").GetString().Should().Be("Sam leads the lab.");
     }
     [Fact]
+    public async Task A_webinars_copy_has_its_external_presenters_who_are_invited_once_it_is_published()
+    {
+        // T-1017: "the event details, added people and groups, and settings will be copied over to a new one."
+        var tenant = "wdx-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var pat = await PersonAsync(tenant, "Pat");
+        var meetingId = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Talk", true, null, false, false, [], [pat.Id])))).GetProperty("id").GetGuid();
+        var email = $"sam-{tenant}@ext.test";
+        var sam = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/external-presenters", new { name = "Sam", email }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/site-presenters", new { order = new[] { sam, pat.Id }, hidden = new[] { pat.Id } }));
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/site-presenters/{sam}/bio", new { title = "Head of research", bio = "Leads the lab." }));
+
+        using var http = new HttpClient { BaseAddress = stack.MailApi };
+        async Task<List<JsonElement>> MailsAsync(int count)
+        {
+            for (var i = 0; ; i++)
+            {
+                await stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Meetings.MeetingMails>().RunAsync(CancellationToken.None);
+                var found = (await http.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={Uri.EscapeDataString("to:" + email)}")).GetProperty("messages").EnumerateArray().ToList();
+                if (found.Count >= count || i == 100)
+                {
+                    return found;
+                }
+
+                await Task.Delay(100);
+            }
+        }
+
+        async Task<JsonElement> CopyAsync() => await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{meetingId}/webinar/duplicate", null));
+        (await MailsAsync(1)).Should().HaveCount(1, "the webinar itself");
+        var copy = await CopyAsync();
+        var (copyId, code) = (copy.GetProperty("id").GetGuid(), copy.GetProperty("joinCode").GetString()!);
+        var presenter = (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{copyId}/webinar/external-presenters"))).EnumerateArray().Should().ContainSingle().Subject;
+        presenter.GetProperty("email").GetString().Should().Be(email);
+        var link = presenter.GetProperty("link").GetString()!;
+        link.Should().Contain($"/webinar/{code}?t=");
+        var site = (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{copyId}/webinar/site-presenters"))).EnumerateArray().ToList();
+        site.Select(p => (p.GetProperty("name").GetString(), p.GetProperty("hidden").GetBoolean())).Should().Equal(("Sam", false), ("Pat", true));
+        site[0].GetProperty("bio").GetString().Should().Be("Leads the lab.");
+
+        // The copy is a draft with the old date: neither moving it nor calling another copy off says a word to them; publishing it invites them.
+        var start = DateTimeOffset.UtcNow.AddDays(40);
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{copyId}", new { title = "Talk", startAt = start, endAt = start.AddHours(1), timeZone = "UTC", invitees = new[] { new { userId = pat.Id } } }));
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{(await CopyAsync()).GetProperty("id").GetGuid()}/cancel", null));
+        await MailsAsync(1);
+        await Task.Delay(1000);
+        (await MailsAsync(1)).Should().HaveCount(1, "nothing yet about a draft");
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{copyId}/webinar/publish", null));
+        var mails = await MailsAsync(2);
+        mails.Should().HaveCount(2);
+        var texts = await Task.WhenAll(mails.Select(async m => (await http.GetFromJsonAsync<JsonElement>($"/api/v1/message/{m.GetProperty("ID").GetString()}")).GetProperty("Text").GetString()!));
+        texts.Count(text => text.Contains(link[link.IndexOf("/webinar/", StringComparison.Ordinal)..])).Should().Be(1, "the link the organiser may have copied before");
+    }
+
+    [Fact]
     public async Task An_external_presenter_comes_in_with_their_own_link_as_a_presenter_past_the_lobby()
     {
         // T-864: "add up to 20 external presenters"; "a unique join link that'll allow them to enter the webinar without waiting in the lobby".

@@ -687,7 +687,7 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
                 switch (registration.Status)
                 {
                     case RegistrationStatus.Registered when registration.UserId is null || registration.Presenter:
-                        if (registrations.LinkOf(meeting, registration) is { } link && !registration.Email.EndsWith(WebinarRules.NoMailDomain, StringComparison.Ordinal))
+                        if (!await registrations.UntoldAsync(registration, ct) && registrations.LinkOf(meeting, registration) is { } link && !registration.Email.EndsWith(WebinarRules.NoMailDomain, StringComparison.Ordinal))
                         {
                             db.MeetingMails.Add(new MeetingMail
                             {
