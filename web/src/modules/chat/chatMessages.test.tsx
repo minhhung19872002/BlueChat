@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TFunction } from "i18next";
@@ -126,7 +127,7 @@ describe("chat messages", () => {
   it("Sent or Seen is the last line of a message, under what it forwards and its reactions (BUG-322)", () => {
     const view = { ...toMessageView({ ...base, bodyText: "FYI", reactions: [{ emoji: "👍", userIds: ["u2"] }],
       forwarded: [{ conversationId: "c0", messageId: "f", senderId: "u3", sentAt: base.sentAt, bodyHtml: "x", bodyText: "the plan" }] }, "me", t), status: "seen" as const };
-    render(<ChatWorkspace conversations={[{ id: "c1", title: "Group" }]} selectedId="c1" messages={[view]} onSend={vi.fn()} />);
+    render(<ChatWorkspace conversations={[{ id: "c1", title: "Group" }]} selectedId="c1" messages={[view]} onSend={vi.fn()} />, { wrapper: MemoryRouter });
     const receipt = screen.getByText("chat.seen");
     for (const above of [document.querySelector(".bc-chat-forwarded")!, document.querySelector(".bc-chat-reactions")!])
       expect(above.compareDocumentPosition(receipt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -144,7 +145,7 @@ describe("chat messages", () => {
       replyTo: { id: "o", sequence: 1, senderId: "me", preview: "lunch?", isDeleted: false },
       forwarded: [{ conversationId: "c0", messageId: "f", senderId: "u3", sentAt: base.sentAt, bodyHtml: "x", bodyText: "x" }] }, "me", t);
     expect(view.quote).toEqual({ author: "chat.you {}", text: "lunch?", deleted: false });
-    expect(view.forwarded).toEqual([{ author: "posts.someone {}", text: "x" }]);
+    expect(view.forwarded).toEqual([{ author: "posts.someone {}", text: "x", source: { conversationId: "c0", messageId: "f", sentAt: base.sentAt } }]);
   });
 
   it("shares one image of a message to another chat with a note (T-542)", async () => {

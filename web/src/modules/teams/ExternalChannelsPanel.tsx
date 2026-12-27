@@ -138,7 +138,7 @@ function ExternalMessage({ channel, postId, message, run }: { channel: ExternalC
     link.href = url; link.download = name; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }));
-  return <span className="bc-external-message">{message.bodyText}{message.forwarded && <ForwardedCopies copies={forwardedViews(message.forwarded, channel.meId, t("chat.you"), () => "")} />}{message.editedAt && <small> {t("chat.edited")}</small>}
+  return <span className="bc-external-message">{message.bodyText}{message.forwarded && <ForwardedCopies copies={forwardedViews(message.forwarded, channel.meId, t("chat.you"), () => "", false)} />}{message.editedAt && <small> {t("chat.edited")}</small>}
     {(message.attachments ?? []).map((a) => <button key={a.fileId} type="button" className="bc-external-file" onClick={() => openFile(a.fileId, a.name)}>
       📎 {a.name}</button>)}
     {" "}<button type="button" aria-pressed={liked} aria-label={t("teams.externalLike", { count: likes.length })}

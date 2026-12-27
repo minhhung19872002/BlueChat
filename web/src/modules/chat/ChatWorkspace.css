@@ -70,6 +70,7 @@
 .bc-chat-quote span { display: block; font-weight: 700; color: var(--bc-text); }
 .bc-chat-forwarded { margin: 0.4rem 0 0; padding: 0.4rem 0.6rem; border: 1px dashed var(--bc-border); border-radius: 0.5rem; }
 .bc-chat-forwarded figcaption { font-size: 0.75rem; color: var(--bc-textMuted); }
+.bc-chat-source { min-height: 0; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .bc-chat-pinned, .bc-chat-replying { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 1.75rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); font-size: 0.875rem; }
 .bc-chat-replying { border-block: 1px solid var(--bc-border); }
 /* Not the pin itself: it took half of the bar, and the message kept only the other half. */

@@ -1,7 +1,7 @@
 import { insufficientClaims, sessionHeaders, signIn } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChannelDetails, ChannelPins, FeedbackBody } from "./types";
+import type { MessagePlace, ChannelDetails, ChannelPins, FeedbackBody } from "./types";
 import type { DiscoverPost, ChatJoinLink, ChatJoinPreview, TeamAnalytics, TeamAnalyticsRow, ChatMessage, ChatSection, SharedFile, SharedLink, PersonProfile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 import { isLeaving } from "./leaving";
@@ -340,6 +340,8 @@ export const api = {
   formerMembers: (conversationId: string) => request<{ userId: string; displayName: string }[]>("GET", `/api/v1/chats/${conversationId}/former-members`),
   saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number, html = "", revision = 0) =>
     request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance, html: html || null, revision, device: DRAFT_DEVICE }),
+  /** Where a forwarded message's original stands, if I may read it there (T-980). */
+  messagePlace: (conversationId: string, messageId: string) => request<MessagePlace>("GET", `/api/v1/messages/${conversationId}/${messageId}/place`),
   /** A copy of a file I may read, ready to attach in this chat (T-335). */
   copyFileToChannel: (teamId: string, channelId: string, fileId: string) =>
     request<{ id: string; name: string; size: number }>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/files/copy`, { fileId }),

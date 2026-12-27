@@ -19,4 +19,9 @@ public sealed class SearchController(IMediator mediator) : ControllerBase
         CancellationToken ct = default) =>
         ApiResponse.Ok(await mediator.Send(new GlobalSearch(q ?? "", scope, from, after, before, hasFile, mentionsMe, limit, teamId, channelId, cursor, fileType,
             subject, chatId, hideApps), ct));
+
+    /// <summary>Where a forwarded message's original stands, a chat's or a channel's, for those who may read it there (T-980).</summary>
+    [HttpGet("/api/v1/messages/{conversationId:guid}/{messageId:guid}/place")]
+    public async Task<ApiResponse<MessagePlaceDto>> Place(Guid conversationId, Guid messageId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMessagePlace(conversationId, messageId), ct));
 }

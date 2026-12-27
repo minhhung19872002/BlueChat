@@ -497,6 +497,9 @@ export interface QuotedMessage {
   guestName?: string | null;
 }
 
+/** Where a message stands; the team and channel only for a post or reply, whose conversation is the post. */
+export interface MessagePlace { conversationId: string; messageId: string; sequence: number; teamId: string | null; channelId: string | null }
+
 export interface ForwardedMessage {
   conversationId: string;
   messageId: string;

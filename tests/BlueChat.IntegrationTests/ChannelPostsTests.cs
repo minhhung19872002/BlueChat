@@ -859,6 +859,10 @@ public sealed class ChannelPostsTests(StackFixture stack)
     private static object[] Sources(params (JsonElement Post, JsonElement Message)[] items) =>
         items.Select(item => (object)new { conversationId = item.Post.GetProperty("postId").GetGuid(), messageId = item.Message.GetProperty("id").GetGuid() }).ToArray();
 
+    /// <summary>Where the original of a forwarded message stands (T-980).</summary>
+    private static Task<HttpResponseMessage> PlaceAsync(Person person, JsonElement post, JsonElement message) =>
+        person.Client.GetAsync($"/api/v1/messages/{post.GetProperty("postId").GetGuid()}/{message.GetProperty("id").GetGuid()}/place");
+
     private static async Task<HttpResponseMessage> ForwardToChatAsync(Person person, Guid chat, object[] forward, string text = "") =>
         await person.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text, forward });
 
@@ -889,6 +893,11 @@ public sealed class ChannelPostsTests(StackFixture stack)
         // Someone who cannot open the channel learns neither its name nor its team's, nor their ids, and still cannot open the post.
         received.GetRawText().Should().NotContain("Nhóm bài").And.NotContain("Chung").And.NotContain(team.ToString()).And.NotContain(channel.ToString());
         await Expect(await outsider.Client.GetAsync($"{Base(team, channel)}/posts/{post.GetProperty("postId").GetGuid()}"), HttpStatusCode.NotFound, "team_not_found");
+
+        // The time of the copy opens the original for Ben, who reads the channel; for the outsider it does not exist.
+        var place = await StackFixture.DataAsync(await PlaceAsync(ben, post, reply));
+        (place.GetProperty("teamId").GetGuid(), place.GetProperty("channelId").GetGuid(), place.GetProperty("sequence").GetInt64()).Should().Be((team, channel, 2L));
+        await Expect(await PlaceAsync(outsider, post, reply), HttpStatusCode.NotFound, "message_not_found");
 
         // To a channel: a new post. Forwarding on what one was only sent is not possible.
         var elsewhere = await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Khác", firstChannelName = "Tin", memberIds = Array.Empty<Guid>() }));
@@ -921,7 +930,11 @@ public sealed class ChannelPostsTests(StackFixture stack)
         await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{team}/channels/{hidden}/members/{ben.Id}"));
         await Expect(await ForwardToChatAsync(ben, self, Sources((secret, secret.GetProperty("post")))), HttpStatusCode.BadRequest, "forward_source_invalid");
 
+        await Expect(await PlaceAsync(ben, secret, secret.GetProperty("post")), HttpStatusCode.NotFound, "message_not_found");
+
+        await StackFixture.DataAsync(await PlaceAsync(ben, post, post.GetProperty("post")));
         await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{team}/members/{ben.Id}"));
+        await Expect(await PlaceAsync(ben, post, post.GetProperty("post")), HttpStatusCode.NotFound, "message_not_found");
         await Expect(await ForwardToChatAsync(ben, self, Sources((post, post.GetProperty("post")))), HttpStatusCode.BadRequest, "forward_source_invalid");
     }
 

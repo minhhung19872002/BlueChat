@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/errors";
 import type { ChatMessage } from "../../api/types";
@@ -23,7 +24,7 @@ const posts: ChannelPostView[] = [
 const forwardWith = (onSend = vi.fn().mockResolvedValue(undefined)) => ({ onStart: vi.fn(), onSend,
   targets: [{ id: "c1", title: "Ben" }, { id: "channel:t2:k2", title: "# News · Sales" }] });
 const show = (props: Partial<React.ComponentProps<typeof ChannelPosts>>) => render(<ChannelPosts loading={false} nameOf={(id) => id.toUpperCase()} formatTime={() => "today"} canPost
-  onShowAllReplies={vi.fn()} onOrderChange={vi.fn()} newestFirst onPost={vi.fn()} onReply={vi.fn()} posts={posts} {...props} />);
+  onShowAllReplies={vi.fn()} onOrderChange={vi.fn()} newestFirst onPost={vi.fn()} onReply={vi.fn()} posts={posts} {...props} />, { wrapper: MemoryRouter });
 const block = (id: string) => within(document.getElementById(`bc-post-msg-${id}`)!);
 
 describe("forwarding from a channel (T-980)", () => {

@@ -69,6 +69,12 @@ public sealed class ChatReplyForwardPinSaveTests(StackFixture stack)
         seen.GetProperty("forwarded")[0].GetProperty("bodyText").GetString().Should().Be("one");
         (await carol.Client.GetAsync($"/api/v1/chats/{source}/messages")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
+        // "Select the timestamp to open the original": for those who may read it there; Carol learns nothing, not even that it exists (T-980).
+        var place = await DataAsync(await bob.Client.GetAsync($"/api/v1/messages/{source}/{ids[2]}/place"));
+        (place.GetProperty("sequence").GetInt64(), place.GetProperty("teamId").ValueKind).Should().Be((3L, JsonValueKind.Null));
+        await ExpectCodeAsync(await carol.Client.GetAsync($"/api/v1/messages/{source}/{ids[2]}/place"), HttpStatusCode.NotFound, "message_not_found");
+        await ExpectCodeAsync(await alice.Client.GetAsync($"/api/v1/messages/{target}/{ids[2]}/place"), HttpStatusCode.NotFound, "message_not_found");
+
         // Carol cannot forward from a chat she is not in, a note-less forward is fine, more than five is refused.
         await ExpectCodeAsync(await carol.Client.PostAsJsonAsync($"/api/v1/chats/{target}/messages", new
         {
