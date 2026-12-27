@@ -157,6 +157,19 @@ describe("team panels", () => {
     expect(screen.queryByRole("button", { name: "teams.leave" })).toBeNull();
   });
 
+  it("leaves people, name and privacy to the directory group of its team (D156)", () => {
+    const props = { members, deleted: [], search: vi.fn().mockResolvedValue([]), onRename: vi.fn(), onSettings: vi.fn(), onAdd: vi.fn(), onRole: vi.fn(),
+      onRemove: vi.fn(), onRestore: vi.fn(), onLeave: vi.fn(), onClose: vi.fn(), onInviteGuest: vi.fn(), onCode: vi.fn(), onDelete: vi.fn(), onArchive: vi.fn() };
+    render(<TeamManagePanel team={{ ...team, managedByGroup: true }} currentUserId="me" {...props} />);
+    expect(screen.getByText("teams.managedByGroup")).toBeTruthy();
+    expect(screen.getByLabelText("teams.name")).toHaveProperty("readOnly", true);
+    for (const name of ["teams.removeMember", "teams.makeOwner", "teams.addMembers", "teams.generateCode", "teams.leave", "teams.deleteTeam"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.getByRole("button", { name: "teams.save" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "teams.archive" })).toBeTruthy();
+  });
+
   it("lets owners pick one of the built-in avatars as the team image (T-064)", async () => {
     const onAvatar = vi.fn().mockResolvedValue(undefined);
     const props = { members, deleted: [], search: vi.fn().mockResolvedValue([]), onRename: vi.fn(), onSettings: vi.fn(), onAdd: vi.fn(), onRole: vi.fn(),

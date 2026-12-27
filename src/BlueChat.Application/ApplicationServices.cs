@@ -25,6 +25,8 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Application.Features.Teams.TeamAccess>();
         services.AddScoped<BlueChat.Application.Features.Teams.OrgWideTeams>();
         services.AddScoped<BlueChat.Infrastructure.Identity.IDirectoryListener>(sp => sp.GetRequiredService<BlueChat.Application.Features.Teams.OrgWideTeams>());
+        services.AddScoped<BlueChat.Application.Features.Teams.GroupTeams>();
+        services.AddScoped<BlueChat.Infrastructure.Identity.IDirectoryListener>(sp => sp.GetRequiredService<BlueChat.Application.Features.Teams.GroupTeams>());
         services.AddScoped<BlueChat.Application.Features.Admin.BarrierEnforcement>();
         services.AddScoped<BlueChat.Application.Features.Polls.PollAccess>();
         services.AddScoped<BlueChat.Application.Features.Calls.CallAccess>();

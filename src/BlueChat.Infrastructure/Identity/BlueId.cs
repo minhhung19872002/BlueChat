@@ -99,6 +99,7 @@ public static class BlueIdAuthentication
             o.BackchannelHandler = TrustedHandler(settings.BlueIdCaFile);
         });
         services.AddScoped<DirectorySync>();
+        services.AddScoped<DirectoryGroupOwners>();
         services.AddScoped<TenantNames>();
         services.AddHttpContextAccessor();
         services.AddScoped<UserAccessToken>();

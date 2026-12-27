@@ -149,7 +149,9 @@ public sealed record TeamDto(Guid Id, string Name, string? Description, TeamVisi
     /// <summary>Tags are on in the organisation, and whether its choice of who manages them holds in every team (T-895).</summary>
     bool TagsEnabled = true, bool TagsLocked = false,
     /// <summary>The team's sensitivity label (T-918); null without one.</summary>
-    TeamLabelDto? Label = null);
+    TeamLabelDto? Label = null,
+    /// <summary>A BlueID collaboration group decides the team's name, privacy and people (docs/00 D156).</summary>
+    bool ManagedByGroup = false);
 
 public sealed record TeamMemberDto(Guid UserId, string DisplayName, string? Email, TeamMemberRole Role);
 
@@ -478,7 +480,7 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, tagging.Apply(TeamSettings.Parse(team.Settings)), channels, team.ArchivedAt is not null,
             myRole == TeamMemberRole.Owner ? team.JoinCode : null, team.AvatarKey, ExpiresAt: TeamExpiry.ExpiresAt(team, lifetime, since),
             TagsEnabled: tagging.Enabled, TagsLocked: tagging.Locked,
-            Label: await TeamLabelRules.OfAsync(db, team, ct) is { } label ? TeamLabelDto.Of(label) : null);
+            Label: await TeamLabelRules.OfAsync(db, team, ct) is { } label ? TeamLabelDto.Of(label) : null, ManagedByGroup: GroupTeams.IsManaged(team));
     }
 
     public async Task<IReadOnlyList<TeamMemberDto>> MembersAsync(Guid teamId, CancellationToken ct) =>
@@ -494,6 +496,15 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         if (team.ArchivedAt is not null)
         {
             throw AppException.BadRequest("team_archived");
+        }
+    }
+
+    /// <summary>The people, name and privacy of a collaboration group's team are changed in the group (docs/00 D156).</summary>
+    public static void RequireOwnPeople(Team team)
+    {
+        if (GroupTeams.IsManaged(team))
+        {
+            throw AppException.Conflict("team_managed_by_group");
         }
     }
 
@@ -577,7 +588,7 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
                 .ToList(),
             item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null, item.team.AvatarKey,
             !mineIds.Contains(item.team.Id), mineIds.Contains(item.team.Id) ? TeamExpiry.ExpiresAt(item.team, lifetime, since) : null,
-            tagging.Enabled, tagging.Locked, item.team.LabelId is { } labelId ? labels.GetValueOrDefault(labelId) : null)).ToList();
+            tagging.Enabled, tagging.Locked, item.team.LabelId is { } labelId ? labels.GetValueOrDefault(labelId) : null, GroupTeams.IsManaged(item.team))).ToList();
     }
 }
 
@@ -727,6 +738,11 @@ public sealed class UpdateTeamHandler(BlueChatDbContext db, TeamAccess access, I
             asked = set;
         }
 
+        if (request.Name.Trim() != team.Name || (asked is { } privacy && privacy != team.Visibility))
+        {
+            TeamAccess.RequireOwnPeople(team);
+        }
+
         if (asked is { } visibility && visibility != team.Visibility)
         {
             if (visibility == TeamVisibility.OrgWide || team.Visibility == TeamVisibility.OrgWide)
@@ -804,6 +820,7 @@ public sealed class AddTeamMembersHandler(BlueChatDbContext db, TeamAccess acces
     {
         // Microsoft: owners add members; others "submit a request" (T-056, not in this slice).
         var (team, _) = await access.RequireOwnerAsync(request.TeamId, ct);
+        TeamAccess.RequireOwnPeople(team);
         await access.RequireActiveUsersAsync(request.UserIds.ToList(), ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(request.TeamId, ct);
@@ -845,7 +862,7 @@ public sealed class ChangeTeamMemberRoleHandler(BlueChatDbContext db, TeamAccess
 {
     public async Task<IReadOnlyList<TeamMemberDto>> Handle(ChangeTeamMemberRole request, CancellationToken ct)
     {
-        await access.RequireOwnerAsync(request.TeamId, ct);
+        TeamAccess.RequireOwnPeople((await access.RequireOwnerAsync(request.TeamId, ct)).Team);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(request.TeamId, ct);
         var target = await db.TeamMembers.FirstOrDefaultAsync(member => member.TeamId == request.TeamId && member.UserId == request.UserId, ct)
@@ -897,7 +914,7 @@ public sealed class RemoveTeamMemberHandler(BlueChatDbContext db, ICurrentUser c
             throw AppException.BadRequest("remove_self_invalid");
         }
 
-        await access.RequireOwnerAsync(request.TeamId, ct);
+        TeamAccess.RequireOwnPeople((await access.RequireOwnerAsync(request.TeamId, ct)).Team);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(request.TeamId, ct);
         var target = await db.TeamMembers.FirstOrDefaultAsync(member => member.TeamId == request.TeamId && member.UserId == request.UserId, ct)
@@ -916,7 +933,7 @@ public sealed class LeaveTeamHandler(BlueChatDbContext db, ICurrentUser currentU
 {
     public async Task Handle(LeaveTeam request, CancellationToken ct)
     {
-        await access.RequireMemberAsync(request.TeamId, ct);
+        TeamAccess.RequireOwnPeople((await access.RequireMemberAsync(request.TeamId, ct)).Team);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(request.TeamId, ct);
         var member = await db.TeamMembers.FirstOrDefaultAsync(item => item.TeamId == request.TeamId && item.UserId == currentUser.UserId, ct)
@@ -974,6 +991,7 @@ public sealed class DeleteTeamHandler(BlueChatDbContext db, TeamAccess access, T
         var (team, _) = await access.RequireOwnerAsync(request.TeamId, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(team.Id, ct);
+        TeamAccess.RequireOwnPeople(team);
         // Everyone who was in the team hears of it, before the rows that list them disappear from view.
         var members = await db.TeamMembers.Where(member => member.TeamId == team.Id).Select(member => member.UserId).ToListAsync(ct);
         team.DeletedAt = clock.GetUtcNow();
@@ -1024,6 +1042,7 @@ public sealed class SetTeamCodeHandler(BlueChatDbContext db, TeamAccess access) 
     {
         var (team, member) = await access.RequireOwnerAsync(request.TeamId, ct);
         TeamAccess.RequireActive(team);
+        TeamAccess.RequireOwnPeople(team);
         for (var attempt = 0; ; attempt++)
         {
             team.JoinCode = request.Generate ? TeamCodes.New() : null;
@@ -1097,6 +1116,7 @@ internal static class TeamJoining
 
     public static async Task<TeamCodeJoinDto> JoinOrRequestAsync(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access, Team team, CancellationToken ct)
     {
+        TeamAccess.RequireOwnPeople(team);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(team.Id, ct);
         var members = await db.TeamMembers.Where(member => member.TeamId == team.Id).Select(member => member.UserId).ToListAsync(ct);
@@ -1157,6 +1177,7 @@ public sealed class RequestTeamMembersHandler(BlueChatDbContext db, ICurrentUser
     public async Task<IReadOnlyList<TeamJoinRequestDto>> Handle(RequestTeamMembers request, CancellationToken ct)
     {
         var (team, member) = await access.RequireMemberAsync(request.TeamId, ct);
+        TeamAccess.RequireOwnPeople(team);
         if (member.Role != TeamMemberRole.Member)
         {
             // Owners add people directly; guests do not add anyone.
@@ -1219,6 +1240,7 @@ public sealed class AnswerTeamJoinRequestHandler(BlueChatDbContext db, TeamAcces
         pending.DeletedAt = clock.GetUtcNow();
         if (request.Accept)
         {
+            TeamAccess.RequireOwnPeople(team);
             // The person may have left the organisation, or been added meanwhile.
             await access.RequireActiveUsersAsync([request.UserId], ct);
             var count = await db.TeamMembers.CountAsync(item => item.TeamId == team.Id, ct);
@@ -1258,7 +1280,7 @@ public sealed class SearchPublicTeamsHandler(BlueChatDbContext db, ICurrentUser 
         // With "Discover private teams" (T-812) private ones are found too, to request to join.
         var discover = (await policies.TeamsAsync(currentUser.UserId, ct)).EnablePrivateTeamDiscovery;
         var teams = db.Teams.AsNoTracking().Where(team => (team.Visibility == TeamVisibility.Public || discover && team.Visibility == TeamVisibility.Private)
-            && team.ArchivedAt == null
+            && team.ArchivedAt == null && team.BlueIdGroupId == null // joining one is joining its group
             // A label may keep its private teams out of discovery (T-918).
             && (team.Visibility == TeamVisibility.Public || !db.TeamLabels.Any(label => label.Id == team.LabelId && !label.Discoverable))
             && !db.TeamMembers.Any(member => member.TeamId == team.Id && member.UserId == currentUser.UserId));
@@ -1284,6 +1306,7 @@ public sealed class JoinPublicTeamHandler(BlueChatDbContext db, ICurrentUser cur
         // Private teams are reported as missing to people outside them.
         var team = await db.Teams.FirstOrDefaultAsync(item => item.Id == request.TeamId && item.Visibility == TeamVisibility.Public && item.ArchivedAt == null, ct)
             ?? throw AppException.NotFound("team_not_found");
+        TeamAccess.RequireOwnPeople(team);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(team.Id, ct);
         var members = await db.TeamMembers.Where(member => member.TeamId == team.Id).Select(member => member.UserId).ToListAsync(ct);

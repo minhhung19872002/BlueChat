@@ -71,7 +71,7 @@ public sealed class GetAdminCenterSummaryHandler(BlueChatDbContext db, IMediator
                                   join m in db.Meetings on c.ConversationId equals m.ConversationId
                                   where c.AnsweredAt >= today || (c.AnsweredAt == null && c.CreatedAt >= today)
                                   select c.Id).CountAsync(ct);
-        var ownerless = await db.Teams.CountAsync(t => !db.TeamMembers.Any(m => m.TeamId == t.Id && m.Role == TeamMemberRole.Owner), ct);
+        var ownerless = await db.Teams.CountAsync(t => t.BlueIdGroupId == null && !db.TeamMembers.Any(m => m.TeamId == t.Id && m.Role == TeamMemberRole.Owner), ct);
         var busy = (await nodes.LiveAsync()).Count(n => n.Capacity > 0 && n.Participants >= NodeBusyShare * n.Capacity);
 
         var metrics = new List<AdminCenterMetric>

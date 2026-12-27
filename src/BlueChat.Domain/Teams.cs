@@ -55,6 +55,9 @@ public sealed class Team : Entity
 
     /// <summary>The team's sensitivity label (T-918); a deleted label no longer counts.</summary>
     public Guid? LabelId { get; set; }
+
+    /// <summary>The BlueID collaboration group whose chat space this is (docs/00 D156); null for an ordinary team.</summary>
+    public string? BlueIdGroupId { get; set; }
 }
 
 /// <summary>team.labels: a sensitivity label for teams (T-918): what its teams' owners cannot change.</summary>

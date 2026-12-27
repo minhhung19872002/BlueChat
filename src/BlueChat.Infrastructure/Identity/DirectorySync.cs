@@ -20,7 +20,7 @@ namespace BlueChat.Infrastructure.Identity;
 /// locked (DISABLED) or deleted. Resource accounts (rooms, shared mailboxes) are not people of BlueChat and are left out.
 /// </summary>
 public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, IConnectionMultiplexer valkey, DirectoryListeners listeners, TimeProvider clock,
-    ILogger<DirectorySync> log)
+    DirectoryGroupOwners owners, ILogger<DirectorySync> log)
 {
     private static readonly TimeSpan LockFor = TimeSpan.FromMinutes(5);
 
@@ -43,7 +43,8 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
         {
             // "v2": the first round with photos (T-968) is a full one, so people whose photo was set long ago have it too.
             var tokenKey = $"bc:directory:users:v2:{tenant.Id:N}";
-            var groupsKey = $"bc:directory:groups:{tenant.Id:N}";
+            // "v2": the first round that keeps the kind of each group (D156) is a full one.
+            var groupsKey = $"bc:directory:groups:v2:{tenant.Id:N}";
             var directory = tenants.Directory(tenant.BlueIdTenantId);
             do
             {
@@ -66,6 +67,7 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
                 var groups = await directory.DeltaAsync("groups", groupsToken.IsNullOrEmpty ? null : groupsToken.ToString(), ct);
                 await ApplyGroupsAsync(tenant.Id, groups, ct);
                 await store.StringSetAsync(groupsKey, groups.DeltaToken, TimeSpan.FromDays(25));
+                await ReadOwnersAsync(tenant, ct);
             }
             while (await store.KeyDeleteAsync(againKey));
 
@@ -225,6 +227,9 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
 
             group.DisplayName = Text(item, "displayName") is { Length: > 0 } name ? name[..Math.Min(name.Length, 256)] : group.DisplayName;
             group.Mail = Text(item, "mail");
+            group.Type = Text(item, "type");
+            group.Visibility = Text(item, "visibility");
+            group.OwnersReadAt = null;
             if (item.TryGetProperty("membersDelta", out var delta) && delta.ValueKind == JsonValueKind.Object)
             {
                 memberships.Add((group, Members(delta, "added"), Members(delta, "removed")));
@@ -275,6 +280,26 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
                     .Select(m => Text(m, "id") is { } sub && people.TryGetValue(sub, out var userId) ? userId : Guid.Empty)
                     .Where(userId => userId != Guid.Empty).ToList()
                 : [];
+    }
+
+    /// <summary>The owners of collaboration groups that changed since they were last read; one that cannot be read keeps the owners it had.</summary>
+    private async Task ReadOwnersAsync(Tenant tenant, CancellationToken ct)
+    {
+        var stale = await db.DirectoryGroups.IgnoreQueryFilters()
+            .Where(g => g.TenantId == tenant.Id && g.DeletedAt == null && g.Type == "COLLABORATION" && g.OwnersReadAt == null).ToListAsync(ct);
+        foreach (var group in stale)
+        {
+            if (await owners.GetAsync(tenant.BlueIdTenantId, group.BlueIdGroupId, ct) is not { } subjects)
+            {
+                continue;
+            }
+
+            group.OwnerIds = await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == tenant.Id && u.DeletedAt == null && subjects.Contains(u.BlueIdUserId))
+                .OrderBy(u => u.Id).Select(u => u.Id).ToListAsync(ct);
+            group.OwnersReadAt = clock.GetUtcNow();
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>The version of a person's photo (T-968): BlueID's etag of it, null without a photo.</summary>

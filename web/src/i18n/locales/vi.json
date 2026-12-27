@@ -1043,6 +1043,7 @@
     "hiddenSection": "Nhóm đã ẩn",
     "archivedSection": "NHÓM ĐÃ LƯU TRỮ",
     "archivedBadge": "Đã lưu trữ",
+    "managedByGroup": "Thành viên, tên và quyền riêng tư của nhóm này theo một nhóm trong danh bạ. Hãy đổi ở nhóm đó.",
     "archivedNotice": "Nhóm đã lưu trữ: vẫn đọc được nhưng không đăng thêm được.",
     "archive": "Lưu trữ nhóm",
     "unarchive": "Khôi phục nhóm",

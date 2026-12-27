@@ -547,18 +547,22 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   const { error, busy, run } = useAction();
   const canRestore = !team.archived && (owner || (team.myRole === TeamRole.Member && team.settings.membersCanDeleteRestoreChannels));
   const editable = owner && !team.archived;
+  // A directory group's team (D156): people are added and removed in the group.
+  const managed = team.managedByGroup === true;
+  const ownsPeople = owner && !managed;
   const day = (iso: string) => dateFormat(i18n.language, { dateStyle: "medium" }).format(new Date(iso));
   return <Panel title={t("teams.manage", { name: team.name })} onClose={onClose}>
     {team.archived && <p className="bc-teams-archived" role="status">{t("teams.archivedNotice")}</p>}
+    {managed && <p className="bc-teams-archived" role="note">{t("teams.managedByGroup")}</p>}
     {onAnalytics && <button type="button" className="bc-chat-action" onClick={onAnalytics}>{t("teams.analytics.open")}</button>}
     {editable && <>
       <h3>{t("teams.about")}</h3>
-      <input aria-label={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />
+      <input aria-label={t("teams.name")} value={name} maxLength={256} readOnly={managed} onChange={(event) => setName(event.target.value)} />
       <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
       <TeamLabelSelect labels={team.visibility === TeamVisibility.OrgWide ? labels.filter((item) => item.privacy === null) : labels} value={labelId} onChange={setLabelId}
         fixed={!!team.label && team.channels.some((channel) => channel.type === ChannelType.Shared)} />
       {team.visibility !== TeamVisibility.OrgWide && <label>{t("teams.visibility")}{" "}
-        <select value={visibility} disabled={label?.privacy != null} onChange={(event) => setVisibility(Number(event.target.value))}>
+        <select value={visibility} disabled={managed || label?.privacy != null} onChange={(event) => setVisibility(Number(event.target.value))}>
           <option value={TeamVisibility.Private}>{t("teams.private")}</option>
           <option value={TeamVisibility.Public}>{t("teams.public")}</option>
         </select>{label?.privacy != null && <small> {t("teams.labels.privacyLocked")}</small>}</label>}
@@ -610,7 +614,7 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
         .then(() => setLinkCopied(true))}>{t("teams.copyLink")}</button>
       {linkCopied && <span role="status">{t("teams.linkCopied")}</span>}
     </div>
-    {editable && onCode && <>
+    {editable && !managed && onCode && <>
       <h3>{t("teams.code")}</h3>
       <p className="bc-teams-status">{t("teams.codeHint")}</p>
       {team.joinCode ? <div className="bc-team-code">
@@ -623,7 +627,7 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
     <h3>{t("teams.members", { count: members.length })}</h3>
     <ul className="bc-people-members">{members.map((member) => <li key={member.userId} className="bc-team-member">
       <span><PersonFace userId={member.userId} name={member.displayName} /><strong>{member.displayName}</strong> <small>{t(member.role === TeamRole.Owner ? "teams.roleOwner" : member.role === TeamRole.Guest ? "teams.roleGuest" : "teams.roleMember")}</small></span>
-      {owner && member.userId !== currentUserId && member.role !== TeamRole.Guest && <>
+      {ownsPeople && member.userId !== currentUserId && member.role !== TeamRole.Guest && <>
         <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onRole(member.userId, member.role === TeamRole.Owner ? TeamRole.Member : TeamRole.Owner))}>
           {t(member.role === TeamRole.Owner ? "teams.makeMember" : "teams.makeOwner")}</button>
         <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.removeMember", { name: member.displayName })} onClick={() => void run(() => onRemove(member.userId))}>{t("teams.remove")}</button>
@@ -639,12 +643,12 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
         </>}
       </li>)}</ul>
     </>}
-    {!owner && team.myRole === TeamRole.Member && onRequest && <>
+    {!owner && !managed && team.myRole === TeamRole.Member && onRequest && <>
       <h3>{t("teams.askToAdd")}</h3>
       <PeoplePicker search={search} chosen={people} onChange={setPeople} exclude={[...members.map((member) => member.userId), ...requests.map((item) => item.userId)]} />
       <button type="button" className="bc-people-primary" disabled={busy || people.length === 0} onClick={() => void run(async () => { await onRequest(people.map((person) => person.userId)); setPeople([]); })}>{t("teams.sendRequest")}</button>
     </>}
-    {owner && <>
+    {ownsPeople && <>
       <PeoplePicker search={search} chosen={people} onChange={setPeople} exclude={members.map((member) => member.userId)} />
       <button type="button" className="bc-people-primary" disabled={busy || people.length === 0} onClick={() => void run(async () => { await onAdd(people.map((person) => person.userId)); setPeople([]); })}>{t("teams.addMembers")}</button>
       {onInviteGuest && team.visibility !== TeamVisibility.OrgWide && !team.archived && <GuestInvite busy={busy} run={run} onInvite={onInviteGuest} />}
@@ -695,9 +699,9 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
     <div className="bc-team-danger">
       {owner && onArchive && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onArchive(!team.archived))}>
         {t(team.archived ? "teams.unarchive" : "teams.archive")}</button>}
-      {owner && onDelete && <button type="button" className="bc-chat-action bc-team-leave" disabled={busy}
+      {ownsPeople && onDelete && <button type="button" className="bc-chat-action bc-team-leave" disabled={busy}
         onClick={() => { if (window.confirm(t("teams.deleteTeamConfirm", { name: team.name }))) void run(onDelete); }}>{t("teams.deleteTeam")}</button>}
-      {team.visibility !== TeamVisibility.OrgWide && <button type="button" className="bc-chat-action bc-team-leave" disabled={busy} onClick={() => void run(onLeave)}>{t("teams.leave")}</button>}
+      {!managed && team.visibility !== TeamVisibility.OrgWide && <button type="button" className="bc-chat-action bc-team-leave" disabled={busy} onClick={() => void run(onLeave)}>{t("teams.leave")}</button>}
     </div>
   </Panel>;
 }

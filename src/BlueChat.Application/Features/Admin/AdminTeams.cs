@@ -293,6 +293,7 @@ public sealed class AdminRestoreTeamHandler(BlueChatDbContext db, TeamAccess acc
         var team = await db.Teams.IgnoreQueryFilters()
             .FirstOrDefaultAsync(t => t.Id == request.TeamId && t.TenantId == user.TenantId && t.DeletedAt != null && t.DeletedAt > since, ct)
             ?? throw AppException.NotFound("team_not_found");
+        TeamAccess.RequireOwnPeople(team);
         team.DeletedAt = null;
         // A team that expired starts a new lifetime when it comes back (T-741).
         team.RenewedAt = clock.GetUtcNow();

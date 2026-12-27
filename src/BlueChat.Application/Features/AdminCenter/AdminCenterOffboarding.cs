@@ -39,6 +39,9 @@ internal static class AdminCenterOffboardingSteps
 
     public static readonly TimeSpan RememberRequests = TimeSpan.FromHours(24);
 
+    /// <summary>Memberships BlueChat decides: a collaboration group's people are changed in BlueID, whose own offboarding does it (D156).</summary>
+    public static IQueryable<TeamMember> Own(BlueChatDbContext db) => db.TeamMembers.Where(m => !db.Teams.Any(t => t.Id == m.TeamId && t.BlueIdGroupId != null));
+
     public static AdminCenterStepResult Result(string id, string status, string? key = null, params object[] args) =>
         new(id, status, key, key is null ? null : AdminCenterTexts.Text(key, args));
 }
@@ -53,8 +56,8 @@ public sealed class GetAdminCenterOffboardingHandler(BlueChatDbContext db) : IRe
             return new AdminCenterStepsDto([]);
         }
 
-        var owned = await db.TeamMembers.CountAsync(m => m.UserId == user.Id && m.Role == TeamMemberRole.Owner, ct);
-        var teams = await db.TeamMembers.CountAsync(m => m.UserId == user.Id, ct);
+        var owned = await AdminCenterOffboardingSteps.Own(db).CountAsync(m => m.UserId == user.Id && m.Role == TeamMemberRole.Owner, ct);
+        var teams = await AdminCenterOffboardingSteps.Own(db).CountAsync(m => m.UserId == user.Id, ct);
         var manager = user.ManagerId is { } managerId
             ? await db.Users.AsNoTracking().Where(u => u.Id == managerId).Select(u => new AdminCenterUserRef(u.BlueIdUserId, u.DisplayName)).FirstOrDefaultAsync(ct)
             : null;
@@ -121,7 +124,7 @@ public sealed class RunAdminCenterOffboardingHandler(BlueChatDbContext db, IMedi
                 : e.ValueKind == JsonValueKind.Object && e.TryGetProperty("id", out var sub) ? sub.GetString() : null).OfType<string>());
         }
 
-        var teams = await db.TeamMembers.AsNoTracking().Where(m => m.UserId == user.Id && m.Role == TeamMemberRole.Owner).Select(m => m.TeamId).ToListAsync(ct);
+        var teams = await AdminCenterOffboardingSteps.Own(db).AsNoTracking().Where(m => m.UserId == user.Id && m.Role == TeamMemberRole.Owner).Select(m => m.TeamId).ToListAsync(ct);
         if (teams.Count == 0)
         {
             return AdminCenterOffboardingSteps.Result(id, "SKIPPED", "admin_center.off.no_owned_teams");
@@ -163,7 +166,7 @@ public sealed class RunAdminCenterOffboardingHandler(BlueChatDbContext db, IMedi
     private async Task<AdminCenterStepResult> RemoveAsync(UserCache user, bool dryRun, CancellationToken ct)
     {
         const string id = AdminCenterOffboardingSteps.Remove;
-        var teams = await db.TeamMembers.AsNoTracking().Where(m => m.UserId == user.Id).Select(m => m.TeamId).ToListAsync(ct);
+        var teams = await AdminCenterOffboardingSteps.Own(db).AsNoTracking().Where(m => m.UserId == user.Id).Select(m => m.TeamId).ToListAsync(ct);
         if (teams.Count == 0)
         {
             return AdminCenterOffboardingSteps.Result(id, "SKIPPED", "admin_center.off.no_teams");

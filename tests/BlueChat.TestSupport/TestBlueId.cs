@@ -53,6 +53,7 @@ public sealed class TestBlueId : IAsyncDisposable
     private readonly ConcurrentDictionary<(string Tenant, string ClientId), byte> _tabApis = new();
     private int _tabExchanges;
     private readonly Dictionary<string, List<(long Seq, string Id, string? Name, string[]? Members)>> _groups = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string Tenant, string Group), (string Visibility, string[] Owners)> _collaboration = new();
     private readonly ConcurrentDictionary<(string Tenant, string Mail), string> _guests = new();
     private readonly ConcurrentDictionary<string, string> _guestRefusals = new(StringComparer.Ordinal);
     private int _refreshCount;
@@ -165,6 +166,13 @@ public sealed class TestBlueId : IAsyncDisposable
         {
             GroupChanges(tid).Add((++_directorySeq, id, name, members.Distinct(StringComparer.Ordinal).ToArray()));
         }
+    }
+
+    /// <summary>Puts a collaboration group (contract 1.84) with its people and owners; giving it again with other owners is a change of the group.</summary>
+    public void PutCollaborationGroup(string tid, string id, string name, string[] members, string[] owners, string visibility = "PRIVATE")
+    {
+        _collaboration[(tid, id)] = (visibility, owners);
+        PutDirectoryGroup(tid, id, name, members);
     }
 
     /// <summary>Deletes a group from the directory of <paramref name="tid"/>.</summary>
@@ -376,6 +384,7 @@ public sealed class TestBlueId : IAsyncDisposable
         app.MapGet("/directory/v1/users/delta", (HttpContext ctx) => self.UsersDelta(ctx));
         app.MapGet("/directory/v1/users/{id}/photo", (HttpContext ctx, string id) => self.Photo(ctx, id));
         app.MapGet("/directory/v1/groups/delta", (HttpContext ctx) => self.GroupsDelta(ctx));
+        app.MapGet("/directory/v1/groups/{id}/owners", (HttpContext ctx, string id) => AppTenantOwners(self, ctx, id));
         app.MapGet("/internal/v1/tenants", (HttpContext ctx) => self.ServedTenants(ctx));
         app.MapGet("/directory/v1/crossTenantAccess/{partner}", (HttpContext ctx, string partner) => self.CrossTenantAccess(ctx, partner));
         app.MapGet("/directory/v1/external/users/by-address", (HttpContext ctx) => self.ExternalByAddress(ctx));
@@ -868,7 +877,9 @@ public sealed class TestBlueId : IAsyncDisposable
                 }).ToArray());
                 items.Add(new JsonObject
                 {
-                    ["id"] = now.Id, ["displayName"] = now.Name, ["mail"] = null, ["type"] = "SECURITY", ["membership"] = "ASSIGNED",
+                    ["id"] = now.Id, ["displayName"] = now.Name, ["mail"] = null, ["membership"] = "ASSIGNED",
+                    ["type"] = _collaboration.ContainsKey((tid, now.Id)) ? "COLLABORATION" : "SECURITY",
+                    ["visibility"] = _collaboration.TryGetValue((tid, now.Id), out var kept) ? kept.Visibility : "PRIVATE",
                     ["membersDelta"] = new JsonObject { ["added"] = Of(now.Members.Except(had)), ["removed"] = Of(had.Except(now.Members)) },
                 });
             }
@@ -877,6 +888,11 @@ public sealed class TestBlueId : IAsyncDisposable
         var data = new JsonObject { ["items"] = items, ["nextCursor"] = null, ["deltaToken"] = reached.ToString(System.Globalization.CultureInfo.InvariantCulture) };
         return Results.Json(new JsonObject { ["success"] = true, ["data"] = data, ["message"] = null, ["errors"] = new JsonArray() });
     }
+
+    private static IResult AppTenantOwners(TestBlueId self, HttpContext ctx, string id) =>
+        AppTenant(ctx) is not { } tid ? Results.Unauthorized()
+        : Results.Json(new { success = true, message = (string?)null, errors = Array.Empty<object>(), data = new { nextCursor = (string?)null,
+            items = (self._collaboration.TryGetValue((tid, id), out var group) ? group.Owners : []).Select(owner => new { type = "user", id = owner }) } });
 
     private IResult ServedTenants(HttpContext ctx)
     {

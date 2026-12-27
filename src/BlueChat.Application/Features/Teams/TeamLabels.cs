@@ -218,7 +218,7 @@ public sealed class UpdateTeamLabelHandler(BlueChatDbContext db, ICurrentUser cu
         {
             // Deleted teams too: one that comes back has its label's privacy.
             await db.Teams.IgnoreQueryFilters()
-                .Where(t => t.TenantId == currentUser.TenantId && t.LabelId == label.Id && t.Visibility != set && t.Visibility != TeamVisibility.OrgWide)
+                .Where(t => t.TenantId == currentUser.TenantId && t.LabelId == label.Id && t.Visibility != set && t.Visibility != TeamVisibility.OrgWide && t.BlueIdGroupId == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.Visibility, set), ct);
         }
 

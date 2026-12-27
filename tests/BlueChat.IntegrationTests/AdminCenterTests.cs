@@ -267,7 +267,7 @@ public sealed class AdminCenterTests(StackFixture stack)
 
         var admin = Admin(adminUser);
         var list = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports"), HttpStatusCode.OK)).GetProperty("data").GetProperty("items");
-        list.EnumerateArray().Select(r => r.GetProperty("name").GetString()).Should().Equal("activeUsers", "chatActivity", "meetingActivity", "userActivity", "adoption", "experience", "deviceUsage");
+        list.EnumerateArray().Select(r => r.GetProperty("name").GetString()).Should().Equal("activeUsers", "chatActivity", "meetingActivity", "userActivity", "adoption", "experience", "deviceUsage", "groupActivity");
 
         var active = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/activeUsers?period=D7"), HttpStatusCode.OK)).GetProperty("data");
         var day = DateOnly.FromDateTime(yesterday).ToString("yyyy-MM-dd");

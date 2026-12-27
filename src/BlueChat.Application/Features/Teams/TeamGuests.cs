@@ -34,6 +34,7 @@ public sealed class InviteTeamGuestHandler(BlueChatDbContext db, ICurrentUser cu
     {
         var (team, _) = await access.RequireOwnerAsync(request.TeamId, ct);
         TeamAccess.RequireActive(team);
+        TeamAccess.RequireOwnPeople(team);
         if (team.Visibility == TeamVisibility.OrgWide)
         {
             // Learn: guests are not part of org-wide teams.

@@ -3491,3 +3491,20 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Quy trình trả lời thay chủ của nó nên có đúng quyền của người đó. Bot và webhook đi là người viết riêng dù tin lưu dưới tên người thêm nó: chỉ trả lời
   được dưới bài của chính nó. Nếu không, nhắc một webhook do chủ nhóm tạo sẽ là đường vòng qua luật.
 - Thư gửi tới kênh và tin chuyển tiếp luôn thành bài mới nên không liên quan.
+
+## D156. Nhóm chat của nhóm cộng tác BlueID (2026-12-27, P-CHAT-24)
+
+- Mỗi nhóm `type = COLLABORATION` của BlueID (hợp đồng 1.84, 8.7) có đúng một nhóm trong BlueChat, tạo khi đồng bộ danh bạ thấy nhóm lần đầu, nhận
+  ra nhau bằng id nhóm (duy nhất trong tổ chức, kể cả nhóm đã xoá). Nhóm bảo mật và nhóm phân phối không có nhóm chat.
+- **Nhóm trong danh bạ quyết định** tên, riêng tư/công khai, thành viên và chủ nhóm. Sửa những thứ đó trong BlueChat bị từ chối với
+  `team_managed_by_group`: thêm, xoá, đổi vai trò, rời, mời khách, mã và liên kết tham gia, xoá, khôi phục từ trang quản trị. Kênh, bài, mô tả, ảnh,
+  quyền của thành viên và lưu trữ vẫn do chủ nhóm làm.
+- Chủ nhóm không có trong `groups/delta` nên đọc riêng ở `GET groups/{id}/owners`, chỉ khi nhóm có đổi. Đọc lỗi thì giữ chủ nhóm cũ, lượt sau đọc
+  lại. Chủ nhóm luôn ở trong nhóm chat dù không nằm trong danh sách thành viên. Khách luôn là khách, kể cả khi làm chủ nhóm ở BlueID.
+- Xoá nhóm ở BlueID thì nhóm chat ẩn đi, dữ liệu giữ nguyên; khôi phục nhóm thì đúng nhóm chat đó trở lại.
+- Các nhóm này không hết hạn theo chính sách của BlueChat, không hiện trong danh sách nhóm để tham gia, và không nằm trong bước bàn giao, gỡ
+  thành viên của BlueAdmin (BlueID làm việc đó). Chính sách riêng tư của nhãn không đổi được nhóm này.
+- Người đang bị khoá không ở trong nhóm chat, được thêm lại khi mở khoá (nhưng phải được thêm lại vào kênh riêng tư). Chưa báo trong mục Hoạt động
+  khi được thêm qua danh bạ.
+- BlueAdmin (hợp đồng 5.4 và 10.6): `GET /blueadmin/v1/groups/{id}` trả `state` (`PENDING`, `PROVISIONED`, `CLOSED`) và liên kết mở nhóm chat; báo
+  cáo `groupActivity` có một dòng mỗi nhóm chưa xoá: ngày cuối có người viết, số tin trong kênh, số người viết trong kỳ.

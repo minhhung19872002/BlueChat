@@ -738,6 +738,8 @@ export interface Team {
   tagsLocked?: boolean;
   /** The team's sensitivity label (T-918). */
   label?: import("./teamLabels").TeamLabel | null;
+  /** A directory group decides the team's name, privacy and people (docs/00 D156). */
+  managedByGroup?: boolean;
 }
 
 /** One team in the analytics across teams (T-593). */

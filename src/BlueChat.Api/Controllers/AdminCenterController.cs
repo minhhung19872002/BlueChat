@@ -40,6 +40,12 @@ public sealed class AdminCenterController(IMediator mediator, ICurrentUser me) :
 
     public sealed record CardPatchBody(System.Text.Json.JsonElement Values);
 
+    /// <summary>BlueChat's part of a BlueID collaboration group: its team (contract 5.4, P-CHAT-24).</summary>
+    [HttpGet("groups/{id}")]
+    [AdminCenterAccess(Permissions.TeamsView)]
+    public async Task<AdminCenterResponse<AdminCenterGroupDto>> Group(string id, CancellationToken ct) =>
+        ApiResponse.AdminCenter(await mediator.Send(new GetAdminCenterGroup(id), ct));
+
     /// <summary>The usage reports BlueChat offers (contract 10.1).</summary>
     [HttpGet("reports")]
     [AdminCenterAccess(Permissions.ReportsView, App = true)]

@@ -37,13 +37,16 @@ internal sealed record DailyNetworkExperience(DateOnly Day, string? Network, int
 
 internal sealed record DailyDevices(DateOnly Day, int Users, int Web, int Desktop, int Mobile);
 
+internal sealed record GroupActivity(string GroupId, string Name, DateOnly? LastDay, int ChannelMessages, int ActiveUsers);
+
 internal sealed record AdoptionDays(Guid UserId, int Communication, int Meetings, int Teamwork, int Mobility, DateOnly LastDay);
 
 /// <summary>
 /// Usage reports for BlueAdmin (contract 10, docs/00 D81), days in UTC up to yesterday: <c>activeUsers</c> (people who wrote or joined
 /// a call that day), <c>chatActivity</c> (messages in chats and in channels), <c>meetingActivity</c> (meetings held and minutes spent
 /// in them), <c>userActivity</c> per person (as BlueChat's own usage report, which reads at most 93 days) and <c>adoption</c> per person
-/// (contract 10.3, P-CHAT-12: days with chat messages, meetings, channel posts and the phone app).
+/// (contract 10.3, P-CHAT-12: days with chat messages, meetings, channel posts and the phone app). <c>groupActivity</c> has a row for the
+/// team of every collaboration group (contract 10.6, P-CHAT-24).
 /// </summary>
 internal static class AdminCenterReportBook
 {
@@ -67,6 +70,8 @@ internal static class AdminCenterReportBook
         Info("experience", "DAILY", ["D7", "D30"], [Column("date", "date"), Column("sessions", "int", true), Column("poorSessions", "int", true)]),
         Info("deviceUsage", "DAILY", Days.Keys.ToList(),
             [Column("date", "date"), Column("users", "int", true), Column("web", "int", true), Column("desktop", "int", true), Column("mobile", "int", true)]),
+        Info("groupActivity", "PER_GROUP", Days.Keys.ToList(),
+            [Column("group", "group"), Column("lastActivityDate", "date"), Column("channelMessages", "int"), Column("activeUsers", "int")]),
     ];
 
     private static AdminCenterReportInfo Info(string name, string kind, IReadOnlyList<string> periods, IReadOnlyList<AdminCenterColumn> columns)
@@ -128,6 +133,26 @@ internal static class AdminCenterReportBook
                     """).ToListAsync(ct))
                 {
                     rows.Add(new() { ["date"] = Date(d.Day), ["chatMessages"] = d.ChatMessages, ["channelMessages"] = d.ChannelMessages });
+                }
+
+                break;
+            case "groupActivity":
+                // What people wrote in the channels of each collaboration group's team; a quiet group has zeros, a deleted one no row.
+                foreach (var g in await db.Database.SqlQuery<GroupActivity>($"""
+                    SELECT t.blue_id_group_id AS group_id, t.name AS name, max((m.created_at AT TIME ZONE 'UTC')::date) AS last_day,
+                        count(m.id)::int AS channel_messages, count(DISTINCT m.sender_id)::int AS active_users
+                    FROM team.teams t
+                    LEFT JOIN chat.conversations c ON c.team_id = t.id AND c.type = 'ChannelThread'
+                    LEFT JOIN chat.messages m ON m.conversation_id = c.id AND m.deleted_at IS NULL AND m.kind = 'Text' AND m.created_at >= {start} AND m.created_at < {end}
+                    WHERE t.tenant_id = {tenant} AND t.deleted_at IS NULL AND t.blue_id_group_id IS NOT NULL
+                    GROUP BY t.id, t.blue_id_group_id, t.name ORDER BY lower(t.name), t.id
+                    """).ToListAsync(ct))
+                {
+                    rows.Add(new()
+                    {
+                        ["group"] = new AdminCenterReportGroup(g.GroupId, g.Name), ["lastActivityDate"] = g.LastDay is { } last ? Date(last) : null,
+                        ["channelMessages"] = g.ChannelMessages, ["activeUsers"] = g.ActiveUsers,
+                    });
                 }
 
                 break;
@@ -263,6 +288,8 @@ internal static class AdminCenterReportBook
 
 public sealed record AdminCenterReportUser(string Id, string DisplayName, string? UserPrincipalName);
 
+public sealed record AdminCenterReportGroup(string Id, string DisplayName);
+
 public sealed class GetAdminCenterReportsHandler : IRequestHandler<GetAdminCenterReports, AdminCenterReportsDto>
 {
     public Task<AdminCenterReportsDto> Handle(GetAdminCenterReports request, CancellationToken ct) => Task.FromResult(new AdminCenterReportsDto(AdminCenterReportBook.All()));
@@ -309,6 +336,7 @@ public sealed class ExportAdminCenterReportHandler(BlueChatDbContext db, IMediat
             csv.Append(string.Join(',', info.Columns.Select(c => row.GetValueOrDefault(c.Key) switch
             {
                 AdminCenterReportUser u => BlueChat.Application.Features.Calls.CsvCells.Text(u.UserPrincipalName ?? u.DisplayName),
+                AdminCenterReportGroup g => BlueChat.Application.Features.Calls.CsvCells.Text(g.DisplayName),
                 DateTimeOffset t => BlueChat.Application.Features.Calls.CsvCells.Time(t),
                 null => "",
                 var v => BlueChat.Application.Features.Calls.CsvCells.Text(Convert.ToString(v, CultureInfo.InvariantCulture)),

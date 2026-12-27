@@ -1297,6 +1297,18 @@ public sealed class DirectoryGroup : Entity
     public required string DisplayName { get; set; }
 
     public string? Mail { get; set; }
+
+    /// <summary>BlueID's kind of group (SECURITY, DISTRIBUTION, COLLABORATION…); kinds BlueChat does not know are kept as they are.</summary>
+    public string? Type { get; set; }
+
+    /// <summary>PUBLIC or PRIVATE.</summary>
+    public string? Visibility { get; set; }
+
+    /// <summary>Who owns a collaboration group (docs/00 D156); not read for other kinds.</summary>
+    public List<Guid> OwnerIds { get; set; } = [];
+
+    /// <summary>When <see cref="OwnerIds"/> was read; null while the group changed since.</summary>
+    public DateTimeOffset? OwnersReadAt { get; set; }
 }
 
 /// <summary>org.directory_group_members: a person who is a direct member of a directory group (nested groups are not

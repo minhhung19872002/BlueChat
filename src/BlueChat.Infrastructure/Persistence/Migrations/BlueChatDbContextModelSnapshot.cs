@@ -3532,9 +3532,25 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(320)")
                         .HasColumnName("mail");
 
+                    b.PrimitiveCollection<List<Guid>>("OwnerIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("owner_ids")
+                        .HasDefaultValueSql("'{}'");
+
+                    b.Property<DateTimeOffset?>("OwnersReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("owners_read_at");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
+
+                    b.Property<string>("Type")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("type");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -3543,6 +3559,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("UpdatedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
+
+                    b.Property<string>("Visibility")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("visibility");
 
                     b.HasKey("Id")
                         .HasName("pk_directory_groups");
@@ -8320,6 +8341,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("avatar_key");
 
+                    b.Property<string>("BlueIdGroupId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("blue_id_group_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -8388,6 +8414,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_teams_tenant_id");
+
+                    b.HasIndex("TenantId", "BlueIdGroupId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_teams_tenant_id_blue_id_group_id")
+                        .HasFilter("blue_id_group_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "JoinCode")
                         .IsUnique()

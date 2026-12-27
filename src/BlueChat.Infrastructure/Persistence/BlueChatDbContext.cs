@@ -430,6 +430,9 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Settings).HasColumnType("jsonb");
             e.HasIndex(x => new { x.TenantId, x.Visibility });
             e.Property(x => x.JoinCode).HasMaxLength(16);
+            e.Property(x => x.BlueIdGroupId).HasMaxLength(64);
+            // One team per collaboration group, a deleted one included: a restored group gets its own team back (D156).
+            e.HasIndex(x => new { x.TenantId, x.BlueIdGroupId }).IsUnique().HasFilter("blue_id_group_id IS NOT NULL");
             // A code names one live team of the organisation (lesson 1: uniqueness is a database rule).
             e.HasIndex(x => new { x.TenantId, x.JoinCode }).IsUnique().HasFilter("join_code IS NOT NULL AND deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
@@ -1517,6 +1520,9 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.BlueIdGroupId).HasMaxLength(64);
             e.Property(x => x.DisplayName).HasMaxLength(256);
             e.Property(x => x.Mail).HasMaxLength(320);
+            e.Property(x => x.Type).HasMaxLength(32);
+            e.Property(x => x.Visibility).HasMaxLength(20);
+            e.Property(x => x.OwnerIds).HasDefaultValueSql("'{}'");
             e.HasIndex(x => new { x.TenantId, x.BlueIdGroupId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });

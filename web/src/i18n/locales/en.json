@@ -1043,6 +1043,7 @@
     "hiddenSection": "Hidden teams",
     "archivedSection": "ARCHIVED TEAMS",
     "archivedBadge": "Archived",
+    "managedByGroup": "A group in the directory decides who is in this team, its name and its privacy. Change them in the group.",
     "archivedNotice": "This team is archived: you can read it, but nothing new can be posted.",
     "archive": "Archive the team",
     "unarchive": "Restore the team",

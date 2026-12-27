@@ -34,7 +34,8 @@ public static class TeamExpiry
 
     public static DateTimeOffset? ExpiresAt(Team team, int? lifetimeDays, DateTimeOffset? since)
     {
-        if (lifetimeDays is not { } days)
+        // A collaboration group has its own lifetime in BlueID (D156).
+        if (lifetimeDays is not { } days || team.BlueIdGroupId is not null)
         {
             return null;
         }
@@ -152,7 +153,7 @@ public sealed class TeamExpirySweep(BlueChatDbContext db, IServiceScopeFactory s
             // Only teams that may need something now: at most 30 days before the earliest possible expiry.
             var edge = now - TimeSpan.FromDays(tenant.Days - TeamExpiry.NoticeDays[0]);
             var candidates = await db.Teams.IgnoreQueryFilters().AsNoTracking()
-                .Where(team => team.TenantId == tenant.Id && team.DeletedAt == null && (team.RenewedAt ?? team.CreatedAt) <= edge)
+                .Where(team => team.TenantId == tenant.Id && team.DeletedAt == null && team.BlueIdGroupId == null && (team.RenewedAt ?? team.CreatedAt) <= edge)
                 .OrderBy(team => team.RenewedAt ?? team.CreatedAt).Select(team => team.Id).Take(BatchSize).ToListAsync(ct);
             foreach (var teamId in candidates)
             {
