@@ -73,6 +73,27 @@ const rows = [
     }
     x.roomOfB = where(mb.displayName) + 1;
   } },
+  { id: 'T-1022', title: 'Phòng nhóm: nhập từ tệp CSV rồi xếp ngẫu nhiên', shot: true, async check(x) {
+    const { a, mb, mc } = x;
+    const rooms = await open(a, 'Phòng nhóm');
+    const name = `CSV ${run}`;
+    const stranger = `khong.co.${run}@acme.test`;
+    const chooser = a.waitForEvent('filechooser');
+    await rooms.getByRole('button', { name: 'Nhập từ CSV' }).click();
+    await (await chooser).setFiles({ name: 'rooms.csv', mimeType: 'text/csv',
+      buffer: Buffer.from(`Phòng;Email\r\n${name};${loginB}\r\n${name};${loginC}\r\n${name};${stranger}\r\n`) });
+    await rooms.getByText(`Số người đã xếp vào phòng: 2. Không có trong cuộc họp này: ${stranger}`).waitFor({ timeout: 15000 });
+    const made = await room(a, name).innerText();
+    if (!made.includes(mb.displayName) || !made.includes(mc.displayName)) throw new Error(`the file's room holds ${JSON.stringify(made)}`);
+    // Without that room both are unassigned; shuffled, one goes to each of the other two.
+    await rooms.getByRole('button', { name: `Xoá phòng ${name}` }).click();
+    await room(a, name).waitFor({ state: 'detached', timeout: 15000 });
+    await rooms.getByRole('button', { name: 'Xếp ngẫu nhiên mọi người' }).click();
+    const texts = async () => [await room(a, 1).innerText(), await room(a, 2).innerText()];
+    await until(async () => { const [one, two] = await texts(); return [[mb, mc], [mc, mb]].some(([p, q]) => one.includes(p.displayName) && two.includes(q.displayName)); },
+      'one person in each room after the shuffle', 15000);
+    x.roomOfB = (await texts()).findIndex((t) => t.includes(mb.displayName)) + 1;
+  } },
   { id: 'T-170', title: 'Phòng nhóm: chuyển người, mở, người tổ chức vào/ra, đóng tất cả', async check(x) {
     const { a, b, c, mc } = x;
     const rooms = await open(a, 'Phòng nhóm');
@@ -152,6 +173,39 @@ const rows = [
     await item.getByRole('button', { name: 'Bỏ bình chọn (1)' }).waitFor({ timeout: 15000 });
     await aQa.getByRole('listitem').filter({ hasText: question }).first().getByRole('button', { name: 'Đánh dấu đã trả lời' }).click();
     await item.getByText('Đã trả lời').waitFor({ timeout: 20000 });
+    for (const p of [a, b, c]) await close(p, 'Hỏi đáp');
+  } },
+  { id: 'T-1021', title: 'Hỏi đáp: trả lời riêng, đăng thì mất, lưu trữ và đưa lại', shot: true, async check(x) {
+    const { a, b, c } = x;
+    const question = `Bao giờ công bố kết quả ${run} ${x.size.name}?`;
+    const cQa = await open(c, 'Hỏi đáp');
+    const [aQa, bQa] = [await open(a, 'Hỏi đáp'), await open(b, 'Hỏi đáp')];
+    await cQa.getByRole('textbox', { name: 'Đặt câu hỏi' }).fill(question);
+    await cQa.getByRole('button', { name: 'Hỏi', exact: true }).click();
+    const of = (qa) => qa.getByRole('listitem').filter({ hasText: question }).first();
+    const answer = async (qa, words) => {
+      await of(qa).getByRole('button', { name: 'Trả lời riêng' }).click();
+      await of(qa).getByRole('textbox', { name: `Trả lời: ${question}` }).fill(words);
+      await of(qa).getByRole('button', { name: 'Gửi', exact: true }).click();
+    };
+    await of(aQa).waitFor({ timeout: 20000 });
+    await answer(aQa, 'Bạn hỏi kỳ nào?');
+    await cQa.getByText('Bạn hỏi kỳ nào?').waitFor({ timeout: 20000 });
+    await answer(cQa, 'Kỳ này ạ');
+    await aQa.getByText('Kỳ này ạ').waitFor({ timeout: 20000 });
+    if (await bQa.getByText(question).count()) throw new Error('another attendee sees the private exchange');
+    await a.screenshot({ path: `accept/out/meeting-c-private-${x.size.name}.png` });
+    // Published, everyone sees the question and nobody the private replies.
+    await of(aQa).getByRole('button', { name: 'Đăng' }).click();
+    await of(bQa).waitFor({ timeout: 20000 });
+    for (const qa of [aQa, bQa, cQa]) await until(async () => (await qa.getByText(/Bạn hỏi kỳ nào|Kỳ này ạ/).count()) === 0, 'private replies gone', 20000);
+    // Archived, it leaves the list; brought back, it returns.
+    await of(aQa).getByRole('button', { name: 'Lưu trữ', exact: true }).click();
+    await of(bQa).waitFor({ state: 'detached', timeout: 20000 });
+    await aQa.getByLabel('Hiện').selectOption({ label: 'Đã lưu trữ' });
+    await of(aQa).getByRole('button', { name: 'Đưa lại vào danh sách' }).click();
+    await of(bQa).waitFor({ timeout: 20000 });
+    await aQa.getByLabel('Hiện').selectOption({ label: 'Câu hỏi' });
     for (const p of [a, b, c]) await close(p, 'Hỏi đáp');
   } },
   { id: 'T-173', title: 'Ghi chú cuộc họp soạn chung', shot: true, async check(x) {

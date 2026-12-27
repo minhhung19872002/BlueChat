@@ -7,7 +7,7 @@ Không có mật khẩu, khoá hay token trong tệp này. Bản bàn giao gốc
 - `wip/cloud-handoff` (cũ): việc trong đó đã vào `main` bằng commit khác. Không tự xoá: hỏi Hung.
 
 ## Migration
-Phiên máy 2026-12-28 thêm `QaPrivateRepliesAndArchive` (T-1021): chỉ thêm ba cột cho câu hỏi và câu trả lời; mới chạy trên CSDL của phép thử, chưa trên CSDL dev.
+Phiên máy 2026-12-28 thêm `QaPrivateRepliesAndArchive` (T-1021): chỉ thêm ba cột cho câu hỏi và câu trả lời; đã chạy trên CSDL dev (43 câu hỏi cũ còn nguyên). E2E: meeting-c 8/8 (có T-1021, T-1022) và webinar 3/3, ở cả hai khổ.
 
 Sáu migration của phiên cloud, chỉ thêm bảng hoặc cột: `InvitationReplies`, `FollowNewPosts`, `TeamLabelForwarding`, `ScheduledPosts`,
 `MeetingLinkSecrets`, `RepliesLimited`. Sau đó có thêm `MeetingLocation` (T-1006) và `MeetingProposalsAndOccurrencePlaces` (T-1006, T-1007): chỉ thêm cột cho phép trống. Đã chạy trên CSDL dev có dữ liệu:
