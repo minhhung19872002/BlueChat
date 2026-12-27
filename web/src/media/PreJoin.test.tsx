@@ -44,6 +44,23 @@ describe("before joining a meeting", () => {
     expect(mic.enabled).toBe(false);
   });
 
+  it("remembers whether I joined muted last time, not what Don't use audio did (T-1028)", async () => {
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn(() => Promise.resolve(stream([track("audio")]))), enumerateDevices: () => Promise.resolve([]) } });
+    const open = async () => {
+      cleanup();
+      render(<PreJoin title="Standup" onJoin={() => undefined} onCancel={() => undefined} />);
+      await waitFor(() => expect((screen.getByRole("button", { name: "Join now" }) as HTMLButtonElement).disabled).toBe(false));
+    };
+    await open();
+    fireEvent.click(screen.getByRole("radio", { name: "Don't use audio" }));
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Mute" }));
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+    await open();
+    expect(screen.getByRole("button", { name: "Mute" })).toBeTruthy();
+  });
+
   it("joins muted and without sound with Don't use audio; unmuting takes it back (T-700)", async () => {
     const mic = track("audio");
     vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn(() => Promise.resolve(stream([mic]))), enumerateDevices: () => Promise.resolve([]) } });

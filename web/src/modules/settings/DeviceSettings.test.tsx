@@ -52,12 +52,15 @@ describe("Settings > Devices (T-468)", () => {
     expect(readDevicePrefs().microphone).toBe("mic-2");
     fireEvent.click(screen.getByRole("switch", { name: "Noise suppression" }));
     expect(readDevicePrefs().noiseSuppression).toBe(false);
+    fireEvent.click(screen.getByRole("switch", { name: "Level my microphone automatically" })); // T-1029
+    expect(readDevicePrefs().autoGain).toBe(false);
 
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Check my devices" })); });
     await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
     const asked = getUserMedia.mock.calls[0]![0];
     expect((asked.audio as MediaTrackConstraints).deviceId).toEqual({ ideal: "mic-2" });
     expect((asked.audio as MediaTrackConstraints).noiseSuppression).toBe(false);
+    expect((asked.audio as MediaTrackConstraints).autoGainControl).toBe(false);
     expect(screen.getByLabelText("Camera preview")).toBeTruthy();
     expect(screen.getByRole("meter", { name: "Microphone level" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stop checking" }));

@@ -79,7 +79,7 @@ export function DeviceSettings() {
       stream?.getTracks().forEach((track) => track.stop());
       setLevel(0);
     };
-  }, [checking, prefs.microphone, prefs.camera, prefs.noiseSuppression]);
+  }, [checking, prefs.microphone, prefs.camera, prefs.noiseSuppression, prefs.autoGain]);
 
   // The preview shows the camera as the others will see it, touched up (T-989).
   const seen = useTouchedCamera(camera, prefs);
@@ -110,6 +110,11 @@ export function DeviceSettings() {
     <Form.Item label={t("devices.noiseSuppression")}>
       <Switch aria-label={t("devices.noiseSuppression")} checked={prefs.noiseSuppression && !prefs.musicMode} disabled={prefs.musicMode}
         onChange={(noiseSuppression) => change({ noiseSuppression })} />
+    </Form.Item>
+    {/* T-1029; Microsoft Support "Manage audio settings in Microsoft Teams meetings", read 2026-12-28: "Turn on the Automatically adjust mic
+        sensitivity toggle to ensure everyone hears you at a level volume during a meeting." */}
+    <Form.Item label={t("devices.autoGain")} extra={t("devices.autoGainHelp")}>
+      <Switch aria-label={t("devices.autoGain")} checked={prefs.autoGain && !prefs.musicMode} disabled={prefs.musicMode} onChange={(autoGain) => change({ autoGain })} />
     </Form.Item>
     {/* High-fidelity music mode (T-499): for playing music, not for talking (it uses more bandwidth). */}
     {/* Spatial audio (T-587; Microsoft Support "Spatial audio in Microsoft Teams meetings", read 2026-12-15: Settings > Devices >

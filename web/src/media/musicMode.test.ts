@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { MUSIC_BITRATE, micConstraints, withMusicBitrate, type DevicePrefs } from "./devicePrefs";
 
-const prefs: DevicePrefs = { microphone: "", camera: "", speaker: "", noiseSuppression: true, musicMode: false, echoCancellation: true, spatialAudio: false, secondaryRinger: "", brighten: false, soften: false };
+const prefs: DevicePrefs = { microphone: "", camera: "", speaker: "", noiseSuppression: true, musicMode: false, echoCancellation: true, spatialAudio: false, secondaryRinger: "", brighten: false, soften: false, autoGain: true, joinMuted: false };
 
 describe("high-fidelity music mode (T-499)", () => {
   it("drops the speech filters, keeping echo cancellation unless turned off", () => {
     expect(micConstraints(prefs)).toEqual({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
     expect(micConstraints({ ...prefs, noiseSuppression: false }, "mic-2")).toEqual({ echoCancellation: true, noiseSuppression: false,
       autoGainControl: true, deviceId: { ideal: "mic-2" } });
+    expect(micConstraints({ ...prefs, autoGain: false }).autoGainControl).toBe(false); // T-1029
     const music = { ...prefs, musicMode: true };
     expect(micConstraints(music)).toEqual({ echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } });
     expect(micConstraints({ ...music, echoCancellation: false }).echoCancellation).toBe(false);

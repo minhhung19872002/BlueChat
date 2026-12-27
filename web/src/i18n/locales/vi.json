@@ -211,6 +211,8 @@
     "microphone": "Micro",
     "camera": "Camera",
     "noiseSuppression": "Lọc tiếng ồn",
+    "autoGain": "Tự chỉnh độ nhạy micro",
+    "autoGainHelp": "Mọi người nghe tiếng bạn đều, không lúc to lúc nhỏ. Áp dụng từ cuộc gọi sau.",
     "systemDefault": "Mặc định của hệ thống",
     "check": "Kiểm tra thiết bị",
     "stopCheck": "Dừng kiểm tra",

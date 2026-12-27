@@ -12,11 +12,15 @@ export interface DevicePrefs { microphone: string; camera: string; speaker: stri
   /** "set one as your secondary ringer so it rings when a call comes in" (T-773): an output that rings too; empty for none. */
   secondaryRinger: string;
   /** My camera brightened when the room is dark, and softened (T-989); off until turned on. */
-  brighten: boolean; soften: boolean }
+  brighten: boolean; soften: boolean;
+  /** "Automatically adjust mic sensitivity" (T-1029): the browser levels my volume; on unless turned off. */
+  autoGain: boolean;
+  /** I last chose to join muted (T-1028), on the screen before a meeting. */
+  joinMuted: boolean }
 
 const KEY = "bc.devices";
 const DEFAULTS: DevicePrefs = { microphone: "", camera: "", speaker: "", noiseSuppression: true, musicMode: false, echoCancellation: true, spatialAudio: false,
-  secondaryRinger: "", brighten: false, soften: false };
+  secondaryRinger: "", brighten: false, soften: false, autoGain: true, joinMuted: false };
 
 export function readDevicePrefs(): DevicePrefs {
   try {
@@ -32,6 +36,8 @@ export function readDevicePrefs(): DevicePrefs {
       secondaryRinger: typeof saved.secondaryRinger === "string" ? saved.secondaryRinger : "",
       brighten: saved.brighten === true,
       soften: saved.soften === true,
+      autoGain: saved.autoGain !== false,
+      joinMuted: saved.joinMuted === true,
     };
   } catch {
     return { ...DEFAULTS };
@@ -53,14 +59,14 @@ export const canChooseSpeaker = typeof HTMLMediaElement !== "undefined" && "setS
 /**
  * The microphone as the settings ask (T-499; Microsoft Support "Use high-fidelity music mode to play music in Microsoft Teams", read
  * 2026-12-14: speech filters "can dramatically alter music"; echo cancellation is on by default and can be turned off, noise suppression
- * and gain control are not applied). Speech: the browser's echo cancellation, gain control and the chosen noise suppression.
+ * and gain control are not applied). Speech: the browser's echo cancellation, the chosen gain control and noise suppression.
  */
 export function micConstraints(prefs: DevicePrefs, microphone = prefs.microphone): MediaTrackConstraints {
   const music = prefs.musicMode;
   return {
     echoCancellation: music ? prefs.echoCancellation : true,
     noiseSuppression: music ? false : prefs.noiseSuppression,
-    autoGainControl: !music,
+    autoGainControl: !music && prefs.autoGain,
     ...(music ? { channelCount: { ideal: 2 } } : {}),
     ...(microphone ? { deviceId: { ideal: microphone } } : {}),
   };

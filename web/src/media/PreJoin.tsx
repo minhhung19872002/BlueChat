@@ -45,7 +45,9 @@ export function PreJoin({ title, conversationId, onJoin, onCancel }: { title: st
   const setSpeaker = (value: string) => { setSpeakerState(value); saveDevicePrefs({ speaker: value }); };
   const setMicrophone = (value: string) => { setMicrophoneState(value); saveDevicePrefs({ microphone: value }); };
   const setCamera = (value: string) => { setCameraState(value); saveDevicePrefs({ camera: value }); };
-  const [micOn, setMicOn] = useState(true);
+  // Microsoft Support "Mute and unmute your mic in Microsoft Teams", read 2026-12-28: "Teams will remember the mic preference you set here
+  // when you join future meetings." (T-1028)
+  const [micOn, setMicOn] = useState(!prefs.joinMuted);
   // Audio for the meeting (T-700; Microsoft Support "Manage audio settings in Microsoft Teams meetings", read 2026-12-15: "Computer
   // audio" — "Your computer's default speaker and mic will be used during the meeting."; "Don't use audio" — "You'll join the meeting
   // muted."; back with "select Unmute in the Teams meeting controls").
@@ -168,6 +170,7 @@ export function PreJoin({ title, conversationId, onJoin, onCancel }: { title: st
         <button type="button" aria-pressed={!micShown} aria-label={micShown ? t("call.mute") : t("call.unmute")} onClick={() => {
           if (noAudio) { useAudio(true); return; }
           setMicOn(!micShown);
+          saveDevicePrefs({ joinMuted: micShown });
           if (!micShown && trouble.mic) setAttempt((n) => n + 1);
         }}>
           {micShown ? <AudioOutlined aria-hidden="true" /> : <AudioMutedOutlined aria-hidden="true" />}
