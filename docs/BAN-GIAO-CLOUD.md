@@ -15,6 +15,9 @@ rồi mới áp lên CSDL dev, 3662 tin nhắn, 314 nhóm và 266 cuộc họp c
 - P-CHAT-27 (khách theo `guestAccess`) với BlueID dev 1.89 và một khách thật, 27/12: Admin thử bật, tắt, bật lại, đạt. Kênh riêng tư khi khách trở lại mới có phép thử tự động (`GroupTeamsTests.cs`).
 
 ## Kết quả kiểm trên máy của Hung, với gói BlueID.AspNetCore 1.26.0 thật
+- **27/12 tối, mã `f74d322c`** (gồm T-864, T-834, T-980, T-1015): đủ mọi lớp test tích hợp máy chủ, 919 đạt, 0 đỏ; web 1730/1730. Sau đó chỉ sửa
+  BUG-369 (web) và kịch bản nghiệm thu. E2E với BlueID dev trên mã đã sửa: chat-b 16/16, townhall 2/2, activity 16/16, search 6/6, shell 3/3, channels 19/19, ở cả hai khổ. Người của tổ chức khác chat trong
+  cuộc họp (T-1015) mới có phép thử tự động, chưa thử bằng hai tổ chức thật.
 - **E2E với BlueID dev, 27/12 17:52, mã `c9179c69`:** bots 1/1, webhooks 2/2, org-apps 4/4, group-teams 2/2, calendar 10/10, channels 19/19, teams 15/15,
   meeting-a 10/10, đều ở khổ máy tính và điện thoại (trừ org-apps, không có giao diện). Còn chưa chạy: org-tiles (cần BlueAdmin). App Windows: thử thật
   cửa sổ nội dung chia sẻ và chống chụp màn hình với cuộc họp mẫu.

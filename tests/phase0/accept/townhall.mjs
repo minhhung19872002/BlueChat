@@ -72,7 +72,10 @@ const rows = [
     if (!dialogFit.ok) throw new Error(`the external presenters scroll sideways: ${dialogFit.scroll} > ${dialogFit.width}`);
     await outside.getByRole('button', { name: 'Xong', exact: true }).click();
     const own = (await api(a, 'GET', `/api/v1/meetings/${meeting.id}/webinar/external-presenters`)).body.data[0].link;
-    const context = await a.context().browser().newContext({ viewport: { width: size.width, height: size.height }, locale: 'vi-VN', ignoreHTTPSErrors: true, permissions: ['microphone', 'camera'] });
+    // As a person's browser: an automated one is taken for a bot and waits in the lobby, whatever the link.
+    const userAgent = (await a.evaluate(() => navigator.userAgent)).replace('HeadlessChrome', 'Chrome');
+    const context = await a.context().browser().newContext({ userAgent, viewport: { width: size.width, height: size.height }, locale: 'vi-VN', ignoreHTTPSErrors: true, permissions: ['microphone', 'camera'] });
+    await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
     x.outside = await context.newPage();
     await x.outside.goto(`${base}${new URL(own).pathname}${new URL(own).search}`);
 
@@ -92,8 +95,9 @@ const rows = [
     await cardOf(c, title).getByRole('button', { name: 'Tham gia', exact: true }).click();
     await c.getByRole('region', { name: `Tham gia ${title}` }).getByRole('button', { name: 'Vào ngay' }).click();
     await callView(c).getByText('Bạn là người trình bày').waitFor({ timeout: 30000 });
-    await x.outside.getByRole('button', { name: 'Vào ngay' }).click();
-    await callView(x.outside).getByText('Bạn là người trình bày').waitFor({ timeout: 30000 });
+    // Without an account the page is in English (the owner's decision of 2026-12-14).
+    await x.outside.getByRole('button', { name: 'Join now' }).click();
+    await x.outside.getByRole('region', { name: 'Call', exact: true }).getByText("You're a presenter").waitFor({ timeout: 30000 });
     if (await callView(b).isVisible().catch(() => false) && await callView(b).getByText('Bạn là người dự').isVisible().catch(() => false)) {
       throw new Error('an attendee is in before the start');
     }
