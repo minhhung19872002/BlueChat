@@ -287,6 +287,19 @@ describe("how a meeting repeats (T-979)", () => {
     expect(screen.getByText(/29 February comes only in leap years/)).toBeTruthy();
   });
 
+  it("repeats on the same weekday of the month", async () => {
+    open({ day: new Date("2027-03-09T00:00:00Z") });
+    repeat("custom");
+    fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "MONTHLY" } });
+    const which = screen.getByLabelText("Which day") as HTMLSelectElement;
+    expect([...which.options].map((o) => o.textContent)).toEqual(["On day 9", "On the second Tuesday"]);
+    fireEvent.change(which, { target: { value: "nth" } });
+    expect(screen.getByText("Every month on the second Tuesday, 10 times.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Never" }));
+    send();
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ recurrence: "FREQ=MONTHLY;BYDAY=2TU", startAt: "2027-03-09T02:00:00.000Z" })));
+  });
+
   it("keeps any rule a series has and says it; a custom repeat starts from it", async () => {
     update.mockReset();
     const series = { id: "s1", title: "Board", descriptionHtml: null, startAt: "2027-01-12T02:00:00Z", endAt: "2027-01-12T03:00:00Z",
@@ -300,6 +313,7 @@ describe("how a meeting repeats (T-979)", () => {
     expect((screen.getByLabelText("How many") as HTMLInputElement).value).toBe("3");
     expect((screen.getByLabelText("Unit") as HTMLSelectElement).value).toBe("MONTHLY");
     expect((screen.getByLabelText("Last day") as HTMLInputElement).value).toBe("2028-12-31");
+    expect((screen.getByLabelText("Which day") as HTMLSelectElement).value).toBe("nth");
   });
 });
 

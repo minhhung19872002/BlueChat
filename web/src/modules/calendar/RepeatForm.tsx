@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { dateTimeFormat } from "../../dateFormats";
 import { localeWeekStart } from "../../format";
 import { useSession } from "../../store/session";
-import { describeRepeat, UNITS, WEEKDAYS, weekdayOf, type Cadence, type RepeatEnd, type Unit, type Weekday } from "./repeat";
+import { cadenceRule, describeDay, describeRepeat, monthDayFor, monthDaysOf, UNITS, WEEKDAYS, weekdayOf, type Cadence, type MonthDay, type RepeatEnd, type Unit, type Weekday } from "./repeat";
 
 /** A whole number between two bounds. While it is typed the field may be empty; the last good number counts until then. */
 function NumberField({ value, max, label, disabled, onChange }: { value: number; max: number; label: string; disabled?: boolean; onChange: (value: number) => void }) {
@@ -19,7 +19,7 @@ function NumberField({ value, max, label, disabled, onChange }: { value: number;
 /**
  * How a meeting repeats and until when (T-979; Microsoft Support "Schedule and join a meeting", read 2026-12-26: "choose whether you want the
  * meeting to repeat daily, weekly, monthly, or yearly, or customize a cadence."): for a custom repeat its interval, unit and, by the week, its
- * days; its end; then the whole rule in words, with the first day when the chosen one is not among its days.
+ * days, by the month or year whether it keeps the date or the weekday (first to fourth, or the last one: Microsoft Q&A 4704920, read 2026-12-27); its end; then the whole rule in words, with the first day when the chosen one is not among its days.
  */
 export function RepeatForm({ custom, cadence, onCadence, end, onEnd, date, firstDay, rule, neverMeets, timeZone }: {
   custom: boolean; cadence: Cadence; onCadence: (cadence: Cadence) => void; end: RepeatEnd; onEnd: (end: RepeatEnd) => void;
@@ -32,6 +32,7 @@ export function RepeatForm({ custom, cadence, onCadence, end, onEnd, date, first
   const weekStart = useSession((s) => s.settings.weekStart) ?? localeWeekStart(i18n.language);
   const format = (day: Date, options: Intl.DateTimeFormatOptions) => dateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(day);
   const first = new Date(`${firstDay}T00:00:00Z`);
+  const chosen = new Date(`${date}T00:00:00Z`);
   const days: Weekday[] = cadence.days ?? (date ? [weekdayOf(new Date(`${date}T00:00:00Z`))] : []);
   const ordered = WEEKDAYS.map((_, i) => WEEKDAYS[(i + weekStart + 6) % 7]!);
   const byDate = rule && !/BYDAY/.test(rule) ? /FREQ=(MONTHLY|YEARLY)/.exec(rule)?.[1] : undefined;
@@ -54,6 +55,11 @@ export function RepeatForm({ custom, cadence, onCadence, end, onEnd, date, first
             {format(day, { weekday: "short" })}</button>;
         })}
       </div>}
+      {(cadence.unit === "MONTHLY" || cadence.unit === "YEARLY") && date && <select value={monthDayFor(cadence.on, chosen)} aria-label={t("meeting.repeatMonthDay")}
+        onChange={(e) => onCadence({ ...cadence, on: e.target.value as MonthDay })}>
+        {monthDaysOf(chosen).map((on) => <option key={on} value={on}>
+          {t("meeting.repeatOnDay", { on: describeDay(cadenceRule({ ...cadence, on }, chosen), chosen, t, i18n.language) })}</option>)}
+      </select>}
     </fieldset>}
     <fieldset className="bc-meeting-repeat">
       <legend>{t("meeting.repeatEnds")}</legend>

@@ -2970,6 +2970,8 @@
     "unit_YEARLY": "năm",
     "units_YEARLY": "năm",
     "repeatWeekdays": "Vào các ngày",
+    "repeatMonthDay": "Vào ngày nào",
+    "repeatOnDay": "Vào {on}",
     "repeatNever": "Không bao giờ",
     "repeatFirst": "Buổi đầu tiên là {date}.",
     "repeatShortMonths": "Tháng không có ngày {day} thì bỏ qua.",

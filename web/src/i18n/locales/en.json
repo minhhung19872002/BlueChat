@@ -2970,6 +2970,8 @@
     "unit_YEARLY": "year",
     "units_YEARLY": "years",
     "repeatWeekdays": "On these days",
+    "repeatMonthDay": "Which day",
+    "repeatOnDay": "On {on}",
     "repeatNever": "Never",
     "repeatFirst": "The first meeting is on {date}.",
     "repeatShortMonths": "Months without day {day} are left out.",

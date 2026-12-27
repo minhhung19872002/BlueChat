@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import i18n from "../../i18n";
-import { customFrom, describeRepeat, firstDayOf } from "./repeat";
+import { cadenceRule, customFrom, describeRepeat, firstDayOf, monthDaysOf } from "./repeat";
 
 const day = (text: string) => new Date(`${text}T00:00:00Z`);
 
@@ -39,6 +39,22 @@ describe("the first day of a series", () => {
     expect(first("FREQ=WEEKLY;INTERVAL=2;BYDAY=SU", "2027-01-02")).toBe("2027-01-03");
     expect(first("FREQ=MONTHLY", "2027-01-31")).toBe("2027-01-31");
   });
+});
+
+it("a monthly or yearly repeat keeps the date or the weekday, a fifth one only as the last", () => {
+  const rule = (on: "nth" | "last" | "date", iso: string, unit: "MONTHLY" | "YEARLY" = "MONTHLY") => cadenceRule({ unit, every: 1, days: null, on }, day(iso));
+  expect(monthDaysOf(day("2027-03-09"))).toEqual(["date", "nth"]);
+  expect(monthDaysOf(day("2027-03-26"))).toEqual(["date", "nth", "last"]);
+  expect(monthDaysOf(day("2027-03-31"))).toEqual(["date", "last"]);
+  expect(monthDaysOf(day("2027-02-22"))).toEqual(["date", "nth", "last"]);
+  expect(rule("date", "2027-03-09")).toBe("FREQ=MONTHLY");
+  expect(rule("nth", "2027-03-09")).toBe("FREQ=MONTHLY;BYDAY=2TU");
+  expect(rule("last", "2027-03-26")).toBe("FREQ=MONTHLY;BYDAY=-1FR");
+  expect(rule("nth", "2027-03-31")).toBe("FREQ=MONTHLY;BYDAY=-1WE"); // another day chosen: the choice follows it
+  expect(rule("last", "2027-03-09")).toBe("FREQ=MONTHLY;BYDAY=2TU");
+  expect(rule("nth", "2027-03-09", "YEARLY")).toBe("FREQ=YEARLY;BYDAY=2TU;BYMONTH=3");
+  expect(customFrom("FREQ=MONTHLY;BYDAY=-1FR", "UTC").cadence).toEqual({ unit: "MONTHLY", every: 1, days: null, on: "last" });
+  expect(customFrom("FREQ=MONTHLY;BYDAY=3FR", "UTC").cadence.on).toBe("nth");
 });
 
 it("a custom repeat takes over the interval, days and end a series has", () => {

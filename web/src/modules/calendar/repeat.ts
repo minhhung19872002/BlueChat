@@ -23,11 +23,32 @@ export const REPEATS: Record<string, (day: Date) => string | null> = {
 export const UNITS = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const;
 export type Unit = (typeof UNITS)[number];
 
-/** A custom repeat: every so many days, weeks, months or years; for weeks, on these days (none chosen yet: the start's). */
-export interface Cadence { unit: Unit; every: number; days: Weekday[] | null }
+/** Which day of its month a monthly or yearly repeat keeps: the date, its weekday counted from the month's start, or the month's last such weekday. */
+export type MonthDay = "date" | "nth" | "last";
 
-export function cadenceRule({ unit, every, days }: Cadence, start: Date): string {
+/** A custom repeat: every so many days, weeks, months or years; for weeks, on these days (none chosen yet: the start's). */
+export interface Cadence { unit: Unit; every: number; days: Weekday[] | null; on?: MonthDay }
+
+const monthLength = (day: Date) => new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate();
+
+/** What a day can be in its month. A fifth weekday is only offered as the last one, as not every month has five. */
+export const monthDaysOf = (day: Date): MonthDay[] =>
+  ["date", ...(day.getUTCDate() <= 28 ? ["nth" as const] : []), ...(day.getUTCDate() > monthLength(day) - 7 ? ["last" as const] : [])];
+
+/** The choice that holds for a day: "the last Friday" on a day that is not becomes "the second Friday", and the other way round. */
+export function monthDayFor(on: MonthDay | undefined, day: Date): MonthDay {
+  const offered = monthDaysOf(day);
+  return !on || on === "date" ? "date" : offered.includes(on) ? on : offered.find((choice) => choice !== "date")!;
+}
+
+export function cadenceRule({ unit, every, days, on: monthDay }: Cadence, start: Date): string {
   const rule = every > 1 ? `FREQ=${unit};INTERVAL=${every}` : `FREQ=${unit}`;
+  if (unit === "MONTHLY" || unit === "YEARLY") {
+    const kept = monthDayFor(monthDay, start);
+    if (kept === "date") return rule;
+    const nth = kept === "last" ? -1 : Math.ceil(start.getUTCDate() / 7);
+    return `${rule};BYDAY=${nth}${weekdayOf(start)}${unit === "YEARLY" ? `;BYMONTH=${start.getUTCMonth() + 1}` : ""}`;
+  }
   const on = WEEKDAYS.filter((day) => days?.includes(day));
   return unit === "WEEKLY" ? `${rule};BYDAY=${on.length > 0 ? on.join(",") : weekdayOf(start)}` : rule;
 }
@@ -57,8 +78,9 @@ export function customFrom(rule: string, timeZone: string): { cadence: Cadence; 
   const every = Number(parts.INTERVAL ?? 1);
   // "Every weekday" is a daily rule; in the form it is every week on those days.
   const weekly = parts.FREQ === "WEEKLY" || (parts.FREQ === "DAILY" && named.length > 0 && every === 1);
+  const nth = /^(-1|[1-4])[A-Z]{2}$/.exec(parts.BYDAY ?? "")?.[1];
   return {
-    cadence: { unit: weekly ? "WEEKLY" : parts.FREQ as Unit, every, days: weekly && named.length > 0 ? named : null },
+    cadence: { unit: weekly ? "WEEKLY" : parts.FREQ as Unit, every, days: weekly && named.length > 0 ? named : null, ...(nth ? { on: nth === "-1" ? "last" : "nth" } : {}) },
     end: parts.COUNT ? { kind: "count", count: Number(parts.COUNT) } : parts.UNTIL ? { kind: "until", day: untilDay(parts.UNTIL, timeZone).toISOString().slice(0, 10) } : { kind: "never" },
   };
 }
@@ -77,21 +99,48 @@ export function firstDayOf(rule: string | null, start: Date): Date {
   return start;
 }
 
-/**
- * A series' rule in words (T-979), whatever the rule: "Every 2 weeks on Monday and Thursday, until 30 June 2027". <paramref>start</paramref>
- * is a day the series meets, in its own zone: a rule without a day means that one.
- */
-export function describeRepeat(rule: string, start: Date, timeZone: string, t: TFunction, language: string): string {
+/** The pieces of a rule and the words for its days. */
+function reading(rule: string, language: string) {
   const parts = partsOf(rule);
   const date = (day: Date, options: Intl.DateTimeFormatOptions) => dateTimeFormat(language, { ...options, timeZone: "UTC" }).format(day);
   // 1 January 2024 was a Monday.
   const weekday = (code: string) => date(new Date(Date.UTC(2024, 0, 1 + WEEKDAYS.indexOf(code as Weekday))), { weekday: "long" });
   const list = (items: string[], type: "conjunction" | "disjunction" = "conjunction") => new Intl.ListFormat(language, { type }).format(items);
-  const n = Number(parts.INTERVAL ?? 1);
   const byDay = (parts.BYDAY?.split(",") ?? []).map((token) => ({ nth: token.slice(0, -2), day: token.slice(-2) }))
     .sort((a, b) => WEEKDAYS.indexOf(a.day as Weekday) - WEEKDAYS.indexOf(b.day as Weekday));
-  const codes = byDay.map((d) => d.day).join(",");
+  return { parts, date, weekday, list, byDay, codes: byDay.map((d) => d.day).join(",") };
+}
+
+/** The day of a monthly or yearly rule in words: "the second Tuesday", "day 12", "March 1". */
+export function describeDay(rule: string, start: Date, t: TFunction, language: string): string {
+  const { parts, date, weekday, list, byDay, codes } = reading(rule, language);
   const plain = byDay.every((d) => d.nth === "");
+  const yearly = parts.FREQ === "YEARLY";
+  const month = Number(parts.BYMONTH ?? start.getUTCMonth() + 1);
+  const nthOf = (nth: string, day: string) => t("meeting.nthDay", { nth: t(`meeting.nth_${nth}`), day });
+  let on: string;
+  if (byDay.length > 0) {
+    const each = byDay.map((d) => d.nth === "" ? t("meeting.everyNamed", { day: weekday(d.day) }) : nthOf(d.nth, weekday(d.day)));
+    on = !parts.BYSETPOS ? list(each)
+      : !plain ? t("meeting.nthOfThese", { nth: t(`meeting.nth_${parts.BYSETPOS}`), days: list(each, "disjunction") })
+        : nthOf(parts.BYSETPOS, codes === WORKDAYS ? t("meeting.aWeekday") : codes === "SA,SU" ? t("meeting.aWeekendDay") : byDay.length === 7 ? t("meeting.aDay")
+          : list(byDay.map((d) => weekday(d.day)), "disjunction"));
+  } else if (parts.BYMONTHDAY === "-1") on = t("meeting.lastDay");
+  else {
+    const day = Number(parts.BYMONTHDAY ?? start.getUTCDate());
+    on = yearly ? date(new Date(Date.UTC(2024, month - 1, day)), { day: "numeric", month: "long" }) : t("meeting.dayOfMonth", { day });
+  }
+  if (yearly && (byDay.length > 0 || parts.BYMONTHDAY === "-1")) on = t("meeting.ofMonth", { on, month: date(new Date(Date.UTC(2024, month - 1, 1)), { month: "long" }) });
+  return on;
+}
+
+/**
+ * A series' rule in words (T-979), whatever the rule: "Every 2 weeks on Monday and Thursday, until 30 June 2027". <paramref>start</paramref>
+ * is a day the series meets, in its own zone: a rule without a day means that one.
+ */
+export function describeRepeat(rule: string, start: Date, timeZone: string, t: TFunction, language: string): string {
+  const { parts, date, weekday, list, byDay, codes } = reading(rule, language);
+  const n = Number(parts.INTERVAL ?? 1);
 
   let words: string;
   if (parts.FREQ === "DAILY" || parts.FREQ === "WEEKLY") {
@@ -100,23 +149,7 @@ export function describeRepeat(rule: string, start: Date, timeZone: string, t: T
       words = byDay.length === 0 ? t("meeting.everyDays", { n }) : t("meeting.everyDaysOnly", { n, days: list(byDay.map((d) => weekday(d.day))) });
     else words = t("meeting.everyWeeks", { n, days: list(byDay.length === 0 ? [weekday(weekdayOf(start))] : byDay.map((d) => weekday(d.day))) });
   } else {
-    const yearly = parts.FREQ === "YEARLY";
-    const month = Number(parts.BYMONTH ?? start.getUTCMonth() + 1);
-    const nthOf = (nth: string, day: string) => t("meeting.nthDay", { nth: t(`meeting.nth_${nth}`), day });
-    let on: string;
-    if (byDay.length > 0) {
-      const each = byDay.map((d) => d.nth === "" ? t("meeting.everyNamed", { day: weekday(d.day) }) : nthOf(d.nth, weekday(d.day)));
-      on = !parts.BYSETPOS ? list(each)
-        : !plain ? t("meeting.nthOfThese", { nth: t(`meeting.nth_${parts.BYSETPOS}`), days: list(each, "disjunction") })
-          : nthOf(parts.BYSETPOS, codes === WORKDAYS ? t("meeting.aWeekday") : codes === "SA,SU" ? t("meeting.aWeekendDay") : byDay.length === 7 ? t("meeting.aDay")
-            : list(byDay.map((d) => weekday(d.day)), "disjunction"));
-    } else if (parts.BYMONTHDAY === "-1") on = t("meeting.lastDay");
-    else {
-      const day = Number(parts.BYMONTHDAY ?? start.getUTCDate());
-      on = yearly ? date(new Date(Date.UTC(2024, month - 1, day)), { day: "numeric", month: "long" }) : t("meeting.dayOfMonth", { day });
-    }
-    if (yearly && (byDay.length > 0 || parts.BYMONTHDAY === "-1")) on = t("meeting.ofMonth", { on, month: date(new Date(Date.UTC(2024, month - 1, 1)), { month: "long" }) });
-    words = t(yearly ? "meeting.everyYears" : "meeting.everyMonths", { n, on });
+    words = t(parts.FREQ === "YEARLY" ? "meeting.everyYears" : "meeting.everyMonths", { n, on: describeDay(rule, start, t, language) });
   }
   if (parts.COUNT) return t("meeting.repeatForTimes", { pattern: words, count: Number(parts.COUNT) });
   if (parts.UNTIL) return t("meeting.repeatUntilDay", { pattern: words, date: date(untilDay(parts.UNTIL, timeZone), { dateStyle: "medium" }) });
