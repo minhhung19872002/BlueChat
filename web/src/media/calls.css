@@ -977,7 +977,7 @@
 .bc-call-rewound { grid-column: 1 / -1; grid-row: 2 / 4; position: relative; z-index: 1; min-block-size: 0; overflow: auto; display: grid; gap: 0.5rem; align-content: center;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); background: var(--bc-call-bg, #0f1a2b); }
 .bc-call-rewound > p { grid-column: 1 / -1; text-align: center; }
-.bc-call-rewound figure { position: relative; margin: 0; aspect-ratio: 16 / 9; max-block-size: 100%; border-radius: 0.75rem; overflow: hidden; background: #1c2a40; }
+.bc-call-rewound figure { position: relative; margin: 0; inline-size: 100%; aspect-ratio: 16 / 9; max-block-size: 100%; border-radius: 0.75rem; overflow: hidden; background: #1c2a40; }
 .bc-call-rewound figure[hidden] { display: none; }
 .bc-call-rewound video { inline-size: 100%; block-size: 100%; object-fit: contain; }
 .bc-call-rewound figcaption { position: absolute; inset-block-end: 0.4rem; inset-inline-start: 0.4rem; padding: 0 0.4rem; border-radius: 0.3rem; background: rgb(0 0 0 / 0.55); font-size: 0.8rem; }

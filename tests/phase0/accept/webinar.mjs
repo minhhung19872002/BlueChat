@@ -70,8 +70,8 @@ const rows = [
     await a.getByRole('button', { name: 'Webinar mới', exact: true }).click();
     const dialog = a.getByRole('dialog', { name: 'Webinar mới' });
     await dialog.getByRole('textbox', { name: 'Tiêu đề' }).fill(title);
-    await dialog.getByLabel('Ngày').fill(localDate(start));
-    await dialog.getByLabel('Bắt đầu').fill(localTime(start));
+    await dialog.getByLabel('Ngày', { exact: true }).fill(localDate(start));
+    await dialog.getByLabel('Bắt đầu', { exact: true }).fill(localTime(start));
     await dialog.getByRole('spinbutton', { name: 'Sức chứa' }).fill('1');
     await dialog.getByRole('checkbox', { name: 'Danh sách chờ khi đủ chỗ' }).check();
     await dialog.getByRole('button', { name: 'Thêm câu hỏi' }).click();

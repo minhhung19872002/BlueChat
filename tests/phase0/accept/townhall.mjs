@@ -1,8 +1,8 @@
-// Acceptance group "townhall" (docs/doi-chieu-teams.md: T-189, T-190) through the web app against BlueID dev and the host media node,
+// Acceptance group "townhall" (docs/doi-chieu-teams.md: T-189, T-190, T-1020) through the web app against BlueID dev and the host media node,
 // at both sizes. A schedules a town hall from the calendar with C presenting; B and D open its link and wait; A and C are in the
 // green room; A starts it; B and D watch the stage and react, without microphone or camera, and do not see each other.
 //   PASSWORD=… node accept/townhall.mjs
-import { runGroup, signIn, api, base, fits } from './lib.mjs';
+import { runGroup, signIn, api, base, fits, until } from './lib.mjs';
 import { loginA, loginB, loginC, loginD, pressControl } from './chat-lib.mjs';
 
 const run = Date.now() % 100000;
@@ -45,8 +45,8 @@ const rows = [
     await a.getByRole('button', { name: 'Họp toàn thể mới', exact: true }).click();
     const dialog = a.getByRole('dialog', { name: 'Họp toàn thể mới' });
     await dialog.getByRole('textbox', { name: 'Tiêu đề' }).fill(title);
-    await dialog.getByLabel('Ngày').fill(localDate(start));
-    await dialog.getByLabel('Bắt đầu').fill(localTime(start));
+    await dialog.getByLabel('Ngày', { exact: true }).fill(localDate(start));
+    await dialog.getByLabel('Bắt đầu', { exact: true }).fill(localTime(start));
     await dialog.getByRole('textbox', { name: 'Người trình bày' }).fill(x.mc.displayName);
     await dialog.getByRole('button', { name: x.mc.displayName, exact: true }).click();
     await dialog.getByRole('list', { name: 'Người trình bày' }).getByText(x.mc.displayName).waitFor();
@@ -120,6 +120,52 @@ const rows = [
     if (!fit.ok) throw new Error(`the attendee's view scrolls sideways: ${fit.scroll} > ${fit.width}`);
     void mb;
     x.live = true; // T-190 goes on in this town hall
+    return b;
+  } },
+  // Needs the recorder too (scripts/dev-blueid.sh recorder): what was shown is kept in parts of 20 s.
+  { id: 'T-1020', title: 'Town hall: người dự tua lại phần đã chiếu trong khi đang phát, có hình và tiếng, rồi về trực tiếp', shot: true, async check(x) {
+    const { a, b, c } = x;
+    if (!x.live) throw new Error('T-189 did not run first');
+    const on = control(c, 'Bật camera');
+    if (await on.isVisible().catch(() => false)) await on.click();
+    const bar = callView(b).getByRole('group', { name: 'Tua lại buổi họp toàn thể' });
+    const position = bar.getByRole('slider', { name: 'Vị trí trong buổi họp' });
+    // Two whole parts, so that playing goes over from one to the next.
+    await until(async () => (await position.count()) && Number(await position.getAttribute('max')) >= 38000, 'two parts to rewind to', 120000);
+    if (await callView(a).getByRole('group', { name: 'Tua lại buổi họp toàn thể' }).count()) throw new Error('an organiser is offered rewinding');
+    await bar.getByRole('button', { name: 'Xem từ đầu' }).click();
+    const player = callView(b).getByRole('region', { name: 'Đoạn trước của buổi họp toàn thể' });
+    await player.waitFor({ timeout: 15000 });
+    // From a moment in the first part (the camera was on by then), over its end.
+    await position.fill('14000');
+    const playing = () => player.evaluate((el) => {
+      const video = [...el.querySelectorAll('figure:not([hidden]) video')].find((v) => v.videoWidth > 0);
+      if (!video) return null;
+      const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 36 });
+      const pen = canvas.getContext('2d');
+      pen.drawImage(video, 0, 0, 64, 36);
+      const pixels = pen.getImageData(0, 0, 64, 36).data;
+      return { source: video.src, time: video.currentTime, bright: Math.max(...pixels.filter((_, i) => i % 4 !== 3)) };
+    });
+    const first = await until(async () => { const p = await playing(); return p && p.bright > 40 && p; }, 'a picture of the first part', 20000);
+    const second = await until(async () => { const p = await playing(); return p && p.source !== first.source && p.bright > 40 && p.time > 0.5 && p; }, 'a picture of the second part', 30000);
+    void second;
+    const loudest = await player.evaluate(async (el) => {
+      const context = new OfflineAudioContext(1, 48000, 48000);
+      let peak = 0;
+      for (const audio of el.querySelectorAll('audio')) {
+        const sound = await context.decodeAudioData(await (await fetch(audio.src)).arrayBuffer());
+        for (const v of sound.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
+      }
+      return peak;
+    });
+    if (loudest < 0.01) throw new Error(`the kept sound is silent (${loudest})`);
+    const fit = await fits(b);
+    if (!fit.ok) throw new Error(`rewinding scrolls sideways: ${fit.scroll} > ${fit.width}`);
+    await b.screenshot({ path: `accept/out/townhall-rewound-${x.size.name}.png` });
+    await bar.getByRole('button', { name: 'Xem trực tiếp' }).click();
+    await player.waitFor({ state: 'detached', timeout: 10000 });
+    await bar.getByText('Trực tiếp', { exact: true }).waitFor();
     return b;
   } },
   { id: 'T-190', title: 'Town hall: Hỏi & Đáp kiểm duyệt sẵn — câu hỏi của người dự chờ người tổ chức đăng, người khác bình chọn, người tổ chức trả lời và ẩn', async check(x) {
