@@ -175,6 +175,8 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
       {step.kind === "waiting" && <section role="status">
         <h2>{step.join.title}</h2>
         <p>{t(step.join.state === GuestState.NotStarted ? "guest.notStarted" : "guest.lobby")}</p>
+        {typeof step.join.peopleIn === "number" && <p>
+          {t("meeting.peopleIn", { count: step.join.peopleIn })} · {t(step.join.organizerIn ? "meeting.organizerIn" : "meeting.organizerNotIn")}</p>}
         {/* The organisers' lobby chat (T-732), read-only, as for people with an account (T-711). */}
         {(step.join.lobbyMessages?.length ?? 0) > 0 && <section className="bc-lobby-chat" aria-label={t("call.lobbyChat")}>
           <h3>{t("call.lobbyChat")}</h3>

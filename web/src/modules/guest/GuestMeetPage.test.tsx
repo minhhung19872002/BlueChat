@@ -135,6 +135,18 @@ describe("joining a meeting without an account", () => {
     expect(chat.querySelector("input")).toBeNull();
   });
 
+  it("shows who is in while waiting in the lobby, when the meeting says so (T-604)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    guestJoin.mockResolvedValueOnce({ pass: "p", state: 1, title: "Open day", ticket: null, peopleIn: null, organizerIn: null })
+      .mockResolvedValueOnce({ pass: "p", state: 1, title: "Open day", ticket: null, peopleIn: 3, organizerIn: false });
+    show();
+    await fill();
+    await screen.findByText("Someone in the meeting will let you in soon.");
+    expect(screen.queryByText(/In the meeting:/)).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(GUEST_POLL_MS); });
+    expect(await screen.findByText(/^In the meeting: 3 · /)).toBeTruthy();
+  });
+
   it("shows the meeting's consent message and asks again agreeing to it (T-495)", async () => {
     guestJoin.mockResolvedValueOnce({ pass: "p", state: 4, title: "Open day", ticket: null, consentMessage: "Recorded for training." })
       .mockResolvedValueOnce({ pass: "p", state: 1, title: "Open day", ticket: null });

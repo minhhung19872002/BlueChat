@@ -42,7 +42,11 @@ public sealed record GuestJoinDto(string Pass, GuestState State, string Title, C
     /// <summary>When let in (T-804): whether to offer the feedback survey once the meeting ends (FeedbackSurveyForAnonymousUsers).</summary>
     bool Survey = false,
     /// <summary>When let in (T-1001): whether the meeting's chat is theirs to read, through <see cref="GetGuestChat"/>.</summary>
-    bool Chat = false);
+    bool Chat = false,
+    /// <summary>In the lobby, "Show meeting info on join screen" (T-604): how many are in the meeting; null unless it is on and shown to everyone.</summary>
+    int? PeopleIn = null,
+    /// <summary>With the same option: whether the organiser is in the meeting yet.</summary>
+    bool? OrganizerIn = null);
 
 /// <summary>
 /// Someone without an account joins a meeting by its link with a name (T-178, docs/00 D47). The browser calls this again
@@ -260,8 +264,12 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             case CallResponse.Denied:
                 return new GuestJoinDto(sealedPass, GuestState.Denied, meeting.Title, null);
             case CallResponse.Lobby or CallResponse.Pending:
+                // Who waits does not bypass the lobby: the organiser's policy (T-618) must show it to everyone.
+                var inRoom = options.ShowJoinInfo && meetingPolicy.AllowedUsersForMeetingDetails == BlueChat.Infrastructure.Policies.MeetingDetailsUsers.Everyone
+                    ? await db.CallParticipants.Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined).Select(p => p.UserId).ToListAsync(ct) : null;
                 return new GuestJoinDto(sealedPass, GuestState.Lobby, meeting.Title, null,
-                    LobbyMessages: participant.LobbyAt is { } since ? await LobbyChat.SinceAsync(db, call.Id, since, ct) : []);
+                    LobbyMessages: participant.LobbyAt is { } since ? await LobbyChat.SinceAsync(db, call.Id, since, ct) : [],
+                    PeopleIn: inRoom?.Count, OrganizerIn: inRoom?.Contains(meeting.OrganizerId));
         }
 
         var now = clock.GetUtcNow();

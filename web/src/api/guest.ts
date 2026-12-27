@@ -16,7 +16,10 @@ export interface GuestJoin { pass: string; state: number; title: string; ticket:
   /** When let in (T-804): offer the feedback survey once the meeting ends, unless the organisation turned it off. */
   survey?: boolean;
   /** When let in (T-1001): the meeting's chat is mine to read and write while I am in it. */
-  chat?: boolean }
+  chat?: boolean;
+  /** In the lobby (T-604): how many are in the meeting and whether the organiser is, when the meeting shows it to everyone. */
+  peopleIn?: number | null;
+  organizerIn?: boolean | null }
 
 /** The guest's pass for one meeting, kept for this tab only (a reload keeps their place in the lobby). */
 const passKey = (code: string) => `bc.guest.${code}`;

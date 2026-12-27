@@ -805,6 +805,12 @@ public sealed class MeetingRoomTests(StackFixture stack)
         options["lobbyBypass"] = "Organizers";
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
         (await DataAsync(await walkIn.Client.GetAsync($"/api/v1/meetings/by-code/{code}"))).GetProperty("peopleIn").ValueKind.Should().Be(JsonValueKind.Null);
+        // Someone without an account waits in the lobby by the same rule.
+        var passcode = created.GetProperty("passcode").GetString();
+        async Task<JsonElement> GuestAsync() => await DataAsync(await stack.Client(language: "en").PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { name = "Vy", passcode }));
+        var guest = await GuestAsync();
+        guest.GetProperty("state").GetInt32().Should().Be(1);
+        guest.GetProperty("peopleIn").ValueKind.Should().Be(JsonValueKind.Null);
         var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
         var policy = new Policy { Type = PolicyType.Meeting, Name = "Details for all", Settings = """{"allowedUsersForMeetingDetails":"Everyone"}""" };
         var (scope, db) = stack.Db(tenantId);
@@ -816,6 +822,8 @@ public sealed class MeetingRoomTests(StackFixture stack)
         }
 
         (await DataAsync(await walkIn.Client.GetAsync($"/api/v1/meetings/by-code/{code}"))).GetProperty("peopleIn").GetInt32().Should().Be(1);
+        guest = await GuestAsync();
+        (guest.GetProperty("peopleIn").GetInt32(), guest.GetProperty("organizerIn").GetBoolean()).Should().Be((1, true));
         var (noneScope, noneDb) = stack.Db(tenantId);
         await using (noneScope)
         {
