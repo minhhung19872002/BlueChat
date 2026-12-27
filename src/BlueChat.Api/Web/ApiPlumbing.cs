@@ -27,6 +27,25 @@ public static class ApiResponse
 }
 
 /// <summary>
+/// What a page sends as it goes away (text being written, a hang-up) carries this header: its connection closes with the page, and that must
+/// not cancel the work half way (BUG-375).
+/// </summary>
+public static class LeavingRequests
+{
+    public const string Header = "X-BlueChat-Leaving";
+
+    public static IApplicationBuilder UseLeavingRequests(this IApplicationBuilder app) => app.Use((ctx, next) =>
+    {
+        if (ctx.Request.Headers.ContainsKey(Header))
+        {
+            ctx.RequestAborted = CancellationToken.None;
+        }
+
+        return next(ctx);
+    });
+}
+
+/// <summary>
 /// Admin endpoints declare the permission they need (spec §7.2: chat.admin.&lt;group&gt;.&lt;action&gt;). The scan test fails
 /// for any endpoint without [RequirePermission], [SelfGuarded] or [AllowAnonymous].
 /// </summary>

@@ -16,10 +16,25 @@ describe("leaving the page (BUG-245)", () => {
     const stop = onLeaving(save);
     window.dispatchEvent(new Event("pagehide"));
     expect(save).toHaveBeenCalledTimes(1);
-    expect(fetched.mock.lastCall![1]).toMatchObject({ method: "PUT", keepalive: true });
+    expect(fetched.mock.lastCall![1]).toMatchObject({ method: "PUT", keepalive: true, headers: { "X-BlueChat-Leaving": "1" } });
     stop();
     window.dispatchEvent(new Event("pageshow"));
     window.dispatchEvent(new Event("pagehide"));
     expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the desktop app how many of its last requests are on their way (BUG-375)", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((done) => { answer = done; })));
+    const before = request("PUT", "/x", {});
+    expect(window.bcSaving?.()).toBe(0);
+    answer(new Response(JSON.stringify({ data: {} })));
+    await before;
+    window.dispatchEvent(new Event("pagehide"));
+    const last = request("PUT", "/notes", {});
+    expect(window.bcSaving?.()).toBe(1);
+    answer(new Response(JSON.stringify({ data: {} })));
+    await last;
+    expect(window.bcSaving?.()).toBe(0);
   });
 });

@@ -33,15 +33,12 @@ internal sealed class PopOutForm : Form
 
         e.Cancel = true;
         base.OnFormClosing(e);
-        if (await PageLeave.IsBusyAsync(page))
+        if (await PageLeave.IsBusyAsync(page) && !PageLeave.Confirm(this))
         {
-            if (!PageLeave.Confirm(this))
-            {
-                return;
-            }
-
-            await PageLeave.SayGoodbyeAsync([page]);
+            return;
         }
+
+        await PageLeave.SayGoodbyeAsync([page]); // a message or notes being written there are kept too (BUG-375)
 
         _left = true;
         Close();

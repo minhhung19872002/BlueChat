@@ -2,6 +2,7 @@ import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
 import { ApiError } from "./errors";
 import { inDesktopApp } from "../desktop/bridge";
+import { isLeaving, send } from "./leaving";
 
 /** Call states and responses as numbered by the server (docs/00 D34). */
 export const CallState = { Ringing: 0, Active: 1, Ended: 2 } as const;
@@ -156,7 +157,7 @@ export function callHeaders(path: string): Record<string, string> {
 async function request<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
   const headers = callHeaders(path);
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const response = await fetch(config().apiUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive });
+  const response = await send(config().apiUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, keepalive || isLeaving());
   if (!response.ok) {
     const problem = await response.json().catch(() => null) as { code?: string; title?: string } | null;
     throw new ApiError(response.status, problem?.code ?? `http_${response.status}`, problem?.title ?? response.statusText);

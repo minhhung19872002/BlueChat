@@ -9,6 +9,8 @@ using BlueChat.Infrastructure.Localization;
 using BlueChat.Infrastructure.Persistence;
 using BlueChat.TestSupport;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -26,6 +28,28 @@ public sealed partial class SecurityTests(StackFixture stack)
         using var c = stack.Client(token);
         var me = await StackFixture.DataAsync(await c.GetAsync("/api/v1/me"));
         return (me.GetProperty("tenantId").GetGuid(), me.GetProperty("userId").GetGuid(), token);
+    }
+
+    /// <summary>BUG-375: the connection of a page going away closes with it; what it saved last is finished all the same, and nothing else is.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Only_the_last_requests_of_a_page_going_away_outlive_its_connection(bool leaving)
+    {
+        var app = new ApplicationBuilder(stack.Api.Services);
+        app.UseLeavingRequests();
+        CancellationToken seen = default;
+        app.Run(ctx => { seen = ctx.RequestAborted; return Task.CompletedTask; });
+        using var gone = new CancellationTokenSource();
+        var context = new DefaultHttpContext { RequestAborted = gone.Token };
+        if (leaving)
+        {
+            context.Request.Headers[LeavingRequests.Header] = "1";
+        }
+
+        await app.Build()(context);
+        await gone.CancelAsync();
+        seen.IsCancellationRequested.Should().Be(!leaving);
     }
 
     [Fact]
