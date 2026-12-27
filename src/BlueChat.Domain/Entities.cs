@@ -2775,6 +2775,17 @@ public enum RecordingStatus
     Trashed,
 }
 
+/// <summary>chat.rewinds: a live town hall being kept so that its audience can rewind (T-1020); its files go when it is over, then this row.</summary>
+public sealed class Rewind : Entity
+{
+    public Guid CallId { get; set; }
+
+    public required string RecorderId { get; set; }
+
+    /// <summary>The event ended or was restarted: nobody reads it any more.</summary>
+    public DateTimeOffset? EndedAt { get; set; }
+}
+
 /// <summary>chat.recordings: one recording of a call (spec §6.7, T-174); its files are in the recordings bucket.</summary>
 public sealed class Recording : Entity
 {

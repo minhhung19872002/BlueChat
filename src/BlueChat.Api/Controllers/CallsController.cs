@@ -354,6 +354,27 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok(true);
     }
 
+    /// <summary>What of the live town hall I am in can be rewound to (T-1020).</summary>
+    [HttpGet("calls/{callId:guid}/rewind")]
+    public async Task<ApiResponse<RewindDto>> Rewind(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetRewind(callId), ct));
+
+    /// <summary>One file of a part of it: its <c>manifest.json</c>, or a stream the manifest lists.</summary>
+    [HttpGet("calls/{callId:guid}/rewind/{part:int}/{file}")]
+    public async Task<IActionResult> RewindFile(Guid callId, int part, string file, [FromServices] BlueChat.Infrastructure.Storage.IObjectStore store,
+        CancellationToken ct) => await RecordingFiles.ServeAsync(this, store, await mediator.Send(new GetRewindFile(callId, part, file), ct), ct);
+
+    /// <summary>The same for a guest watching a public town hall, by their pass in the X-BC-Guest header.</summary>
+    [AllowAnonymous]
+    [HttpGet("guest/calls/{callId:guid}/rewind")]
+    public async Task<ApiResponse<RewindDto>> GuestRewind(Guid callId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetRewind(callId, Request.Headers[GuestPasses.Header].FirstOrDefault(), Guest: true), ct));
+
+    [AllowAnonymous]
+    [HttpGet("guest/calls/{callId:guid}/rewind/{part:int}/{file}")]
+    public async Task<IActionResult> GuestRewindFile(Guid callId, int part, string file, [FromServices] BlueChat.Infrastructure.Storage.IObjectStore store,
+        CancellationToken ct) => await RecordingFiles.ServeAsync(this, store,
+            await mediator.Send(new GetRewindFile(callId, part, file, Request.Headers[GuestPasses.Header].FirstOrDefault(), Guest: true), ct), ct);
+
     public sealed record GuestMessageBody(Guid ClientMessageId, string? Text);
 
     /// <summary>The meeting's chat for a guest without an account (T-1001), by their pass in the X-BC-Guest header: what is new or changed since <c>after</c>.</summary>

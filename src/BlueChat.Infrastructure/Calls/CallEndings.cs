@@ -18,7 +18,7 @@ namespace BlueChat.Infrastructure.Calls;
 /// push), and the chat gets one call message: missed, declined, or ended with its duration. Runs as the caller.
 /// </summary>
 public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, ActivityFeed activity, IUserEventPublisher events, Recorders recorders,
-    TimeProvider clock)
+    Rewinds rewinds, TimeProvider clock)
 {
     public const string Missed = "call.missed";
     public const string Declined = "call.declined";
@@ -84,6 +84,9 @@ public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, Activ
             await recorders.SendAsync(recording.RecorderId, new BlueChat.Media.Recording.RecorderCommand(BlueChat.Media.Recording.RecorderProtocol.Version,
                 BlueChat.Media.Recording.RecorderAction.Stop, recording.Id, recording.TenantId, call.Id));
         }
+
+        // Nothing of a town hall kept for rewinding outlives it (T-1020).
+        await rewinds.StopAsync(call.Id, ct);
 
         // Whoever the node still had in the room left when the call ended (attendance, T-176); tracked, so the meeting's call events tell
         // each departure (docs/00 D90).
@@ -360,6 +363,7 @@ public sealed class CallSweepWorker(IServiceScopeFactory scopes, TimeProvider cl
                 {
                     await using var scope = scopes.CreateAsyncScope();
                     await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(clock.GetUtcNow(), stoppingToken);
+                    await scope.ServiceProvider.GetRequiredService<Rewinds>().SweepAsync(clock.GetUtcNow(), stoppingToken);
                 }
                 finally
                 {

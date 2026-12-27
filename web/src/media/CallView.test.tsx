@@ -53,7 +53,9 @@ const setOptions = vi.fn((_id: string, o: unknown) => Promise.resolve(o));
 const attendanceCsv = vi.fn((_callId: string) => Promise.resolve({ blob: new Blob(["Name\n"]), name: "attendance.csv" }));
 const startTownHall = vi.fn((_id: string) => Promise.resolve({}));
 const restartTownHall = vi.fn((_id: string) => Promise.resolve({}));
-vi.mock("../api/townhalls", () => ({ townHallsApi: { start: (id: string) => startTownHall(id), restart: (id: string) => restartTownHall(id) } }));
+const { townHallPolls, rewindIndex } = vi.hoisted(() => ({ townHallPolls: vi.fn(async (): Promise<object[]> => []), rewindIndex: vi.fn() }));
+vi.mock("../api/rewind", () => ({ rewindApi: { index: () => rewindIndex(), part: () => new Promise(() => undefined) } }));
+vi.mock("../api/townhalls", () => ({ townHallsApi: { polls: () => townHallPolls(), start: (id: string) => startTownHall(id), restart: (id: string) => restartTownHall(id) } }));
 // Every control on the bar, as someone may arrange it: these tests are about what the controls do (where they are: ArrangedControls.test.tsx).
 beforeEach(() => localStorage.setItem("bc.call.controls", JSON.stringify({ order: ["share"], unpinned: [], pinned: UNDER_MORE })));
 afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.removeItem("bc.call.perPage"); });
@@ -235,8 +237,30 @@ describe("call view", () => {
     unmount();
     render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={{ ...call, participants: [{ ...call.participants[0]!, userId: "att", role: 2 }] }}
       me="att" role={2} permissions={3} meetingId="m1" onHangUp={() => undefined} />);
-    await waitFor(() => expect(getMeeting).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getMeeting).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("button", { name: "Start meeting" })).toBeNull();
+  });
+
+  it("gives a town hall's audience its polls and lets them rewind, the live sound off meanwhile (BUG-372, T-1020)", async () => {
+    getMeeting.mockResolvedValue({ type: 5, eventStartedAt: "2026-12-27T00:00:00Z" });
+    townHallPolls.mockResolvedValue([{ id: "p1", question: "Which topic next?", options: [], closed: false }]);
+    rewindIndex.mockResolvedValue({ available: true, startedAt: "", parts: [{ number: 0, startMs: 0, durationMs: 20_000 }] });
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "att", response: 1, joinedAt: "", role: 2, displayName: "Attendee" }] };
+    vi.stubGlobal("MediaStream", class { });
+    const { container } = render(<CallView snapshot={{ ...snapshot, audio: [{ id: "voice" } as MediaStreamTrack] }} connection={connection} callId="call-1" call={call} me="att" role={2}
+      permissions={16} meetingId="m1" onHangUp={() => undefined} />);
+    expect(await screen.findByRole("button", { name: "Polls" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reactions" })).toBeTruthy();
+    expect(container.querySelector("audio")!.muted).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: "Watch from the beginning" }));
+    expect(container.querySelector("audio")!.muted).toBe(true);
+    expect(screen.getByRole("region", { name: "Earlier in the town hall" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reactions" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Watch live" }));
+    expect(container.querySelector("audio")!.muted).toBe(false);
+    expect(screen.queryByRole("region", { name: "Earlier in the town hall" })).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it("lets the organiser start a town hall from its green room; the attendees wait until then (BUG-125)", async () => {

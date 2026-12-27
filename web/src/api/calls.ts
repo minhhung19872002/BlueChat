@@ -144,11 +144,17 @@ const hostOf = (path: string) => { const id = /^\/api\/v1\/calls\/([0-9a-f-]{36}
 /** A message the organisers sent to the lobby (T-711). */
 export interface LobbyMessage { id: string; senderId: string; senderName: string; text: string; sentAt: string }
 
-async function request<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
+/** What a request about a call carries: who I am, and the organisation whose call it is when that is not mine. */
+export function callHeaders(path: string): Record<string, string> {
   const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": document.documentElement.lang || "en" };
   Object.assign(headers, sessionHeaders());
   const host = hostOf(path);
   if (host) headers["X-BlueChat-Host"] = host;
+  return headers;
+}
+
+async function request<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
+  const headers = callHeaders(path);
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch(config().apiUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive });
   if (!response.ok) {

@@ -94,6 +94,7 @@ public static class InfrastructureServices
         services.AddScoped<Calls.CallEndings>();
         services.AddScoped<Calls.CallSweep>();
         services.AddSingleton<Calls.Recorders>();
+        services.AddScoped<Calls.Rewinds>();
         services.AddScoped<Calls.RecordingFinisher>();
         services.AddScoped<ScheduledSender>();
         services.AddSingleton(new LinkPreviewOptions());

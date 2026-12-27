@@ -685,4 +685,162 @@ public sealed class RecordingTests(StackFixture stack)
         var csv = await (await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance.csv")).Content.ReadAsStringAsync();
         csv.Should().Contain(",Recording consent\r\n").And.Contain(",Yes\r\n");
     }
+    [Fact]
+    public async Task A_live_town_hall_is_kept_for_rewinding_by_those_watching_and_goes_when_it_is_restarted_or_over()
+    {
+        var tenant = "rew-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await using var alive = await AliveAsync(valkey, () => new MediaNodeInfo("node-rew", "wss://node-rew.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-rew:8080"), () => new RecorderInfo("rec-rew", 0, 10, DateTimeOffset.UtcNow));
+        var commands = new ConcurrentQueue<RecorderCommand>();
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(RecorderProtocol.ControlChannelFor("*")),
+            (_, value) => commands.Enqueue(JsonSerializer.Deserialize<RecorderCommand>(value.ToString(), RecorderProtocol.Json)!));
+        async Task<RecorderCommand> ToldAsync(Func<RecorderCommand, bool> which)
+        {
+            for (var i = 0; i < 200 && !commands.Any(which); i++) await Task.Delay(25);
+            return commands.First(which);
+        }
+
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "All hands", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", presenterIds = Array.Empty<Guid>(),
+            @public = true,
+        }));
+        var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        foreach (var one in new[] { ann, bob })
+        {
+            await DataAsync(await one.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { }));
+        }
+
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/rewind"))).GetProperty("available").GetBoolean().Should().BeFalse("it has not started");
+
+        // Started: a recorder gets the audience's view, in parts.
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
+        var start = await ToldAsync(c => c.CallId == callId && c.Action == RecorderAction.Start);
+        (start.PartSeconds, start.Url).Should().Be((Rewinds.PartSeconds, "ws://media-rew:8080/media/record"));
+        var claims = JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(Pad(start.Ticket!.Split('.')[1])))).RootElement;
+        claims.EnumerateObject().Should().Contain(c => c.Value.ValueKind == JsonValueKind.Number
+            && c.Value.GetInt64() == (long)(CallPermissions.Record | CallPermissions.AsAudience));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("recording").GetBoolean().Should().BeFalse("it is not a recording");
+
+        await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var url = $"/api/v1/calls/{callId}/rewind";
+        var none = await DataAsync(await ann.Client.GetAsync(url));
+        (none.GetProperty("available").GetBoolean(), none.GetProperty("parts").GetArrayLength()).Should().Be((true, 0));
+
+        // What the recorder stores as the event goes on.
+        await using var scope = stack.Api.Services.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Storage.IObjectStore>();
+        var bucket = scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Configuration.BcSettings>().RecordingsBucket;
+        async Task KeepAsync(RecorderCommand command)
+        {
+            string Key(string file) => RecorderProtocol.ObjectKey(command.TenantId, command.RecordingId, file);
+            var manifest = new RecordingManifest(1, DateTimeOffset.UtcNow, 20_000, [new RecordedStream("audio-x", "audio", "x", "audio-x.webm", 0, 20_000, 1000)], []);
+            await store.PutAsync(bucket, Key("part-0/audio-x.webm"), "voices"u8.ToArray(), "video/webm", default);
+            await store.PutAsync(bucket, Key("part-0/manifest.json"), JsonSerializer.SerializeToUtf8Bytes(manifest), "application/json", default);
+            await store.PutAsync(bucket, Key(RewindIndex.File), JsonSerializer.SerializeToUtf8Bytes(
+                new RewindIndex(1, DateTimeOffset.UtcNow, [new RewindPart(0, 0, 20_000)]), RecorderProtocol.Json), "application/json", default);
+        }
+
+        await KeepAsync(start);
+        (await DataAsync(await ann.Client.GetAsync(url))).GetProperty("parts")[0].GetProperty("durationMs").GetInt64().Should().Be(20_000);
+        (await ann.Client.GetFromJsonAsync<JsonElement>($"{url}/0/manifest.json")).GetProperty("streams")[0].GetProperty("file").GetString().Should().Be("audio-x.webm");
+        (await ann.Client.GetStringAsync($"{url}/0/audio-x.webm")).Should().Be("voices");
+        (await ann.Client.GetAsync($"{url}/1/manifest.json")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ann.Client.GetAsync($"{url}/0/..%2Findex.json")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Only those who are in it: Bob has not come in yet.
+        await RefusedAsync(await bob.Client.GetAsync(url), HttpStatusCode.NotFound, "call_not_found");
+        await RefusedAsync(await bob.Client.GetAsync($"{url}/0/audio-x.webm"), HttpStatusCode.NotFound, "call_not_found");
+
+        // Someone without an account watches it too, with their pass.
+        var anon = stack.Client(language: "en");
+        var pass = (await DataAsync(await anon.PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { name = "Viewer" }))).GetProperty("pass").GetString()!;
+        async Task<HttpResponseMessage> GuestAsync(string path, string? with)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/guest/calls/" + callId + path);
+            if (with is not null) request.Headers.Add(GuestPasses.Header, with);
+            return await anon.SendAsync(request);
+        }
+
+        (await DataAsync(await GuestAsync("/rewind", pass))).GetProperty("parts").GetArrayLength().Should().Be(1);
+        (await (await GuestAsync("/rewind/0/audio-x.webm", pass)).Content.ReadAsStringAsync()).Should().Be("voices");
+        (await GuestAsync("/rewind", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Restarted: what was kept is nobody's any more, and the new start is kept anew.
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/restart", null));
+        await ToldAsync(c => c.RecordingId == start.RecordingId && c.Action == RecorderAction.Stop);
+        (await DataAsync(await org.Client.GetAsync(url))).GetProperty("available").GetBoolean().Should().BeFalse();
+        (await org.Client.GetAsync($"{url}/0/audio-x.webm")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
+        var again = await ToldAsync(c => c.CallId == callId && c.Action == RecorderAction.Start && c.RecordingId != start.RecordingId);
+        (await DataAsync(await org.Client.GetAsync(url))).GetProperty("parts").GetArrayLength().Should().Be(0);
+
+        // Over: told to stop; this recorder went away without deleting anything, so the sweep does.
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/end", null));
+        await ToldAsync(c => c.RecordingId == again.RecordingId && c.Action == RecorderAction.Stop);
+        await RefusedAsync(await org.Client.GetAsync(url), HttpStatusCode.NotFound, "call_not_found");
+        var rewinds = scope.ServiceProvider.GetRequiredService<Rewinds>();
+        await rewinds.SweepAsync(DateTimeOffset.UtcNow, default);
+        (await store.GetAsync(bucket, RecorderProtocol.ObjectKey(start.TenantId, start.RecordingId, RewindIndex.File), default)).Should().NotBeNull("the recorder has a moment to do it");
+        await rewinds.SweepAsync(DateTimeOffset.UtcNow + Rewinds.LeftBehindAfter + TimeSpan.FromMinutes(1), default);
+        foreach (var file in new[] { RewindIndex.File, "part-0/manifest.json", "part-0/audio-x.webm" })
+        {
+            (await store.GetAsync(bucket, RecorderProtocol.ObjectKey(start.TenantId, start.RecordingId, file), default)).Should().BeNull();
+        }
+
+        var (check, db) = stack.Db();
+        await using (check)
+        {
+            (await db.Rewinds.IgnoreQueryFilters().CountAsync(r => r.CallId == callId)).Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public async Task A_town_hall_whose_organisation_does_not_record_them_is_not_kept_and_one_that_started_without_a_recorder_is_kept_once_there_is_one()
+    {
+        var tenant = "rwn-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var busy = true;
+        await using var alive = await AliveAsync(valkey, () => new MediaNodeInfo("node-rwn", "wss://node-rwn.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-rwn:8080"), () => new RecorderInfo("rec-rwn", busy ? 10 : 0, 10, DateTimeOffset.UtcNow));
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "Quarter", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", presenterIds = Array.Empty<Guid>(), @public = false,
+        }));
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
+        async Task<bool> KeptAsync() => (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/rewind"))).GetProperty("available").GetBoolean();
+        (await KeptAsync()).Should().BeFalse("no recorder has room; the event goes on all the same");
+
+        // The organisation has them not recorded: not kept either, whoever is free.
+        busy = false;
+        await alive.NowAsync();
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        var policy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new
+        {
+            type = (int)PolicyType.LiveEvents, name = "Not recorded", settings = new { recordingForTownhall = false },
+        }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { org.Id } }));
+        await SweepAsync();
+        (await KeptAsync()).Should().BeFalse();
+
+        await DataAsync(await admin.Client.PutAsJsonAsync($"/api/v1/admin/policies/{policy}", new { type = (int)PolicyType.LiveEvents, name = "Recorded", settings = new { recordingForTownhall = true } }));
+        await SweepAsync();
+        (await KeptAsync()).Should().BeTrue();
+
+        async Task SweepAsync()
+        {
+            await using var scope = stack.Api.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<Rewinds>().SweepAsync(DateTimeOffset.UtcNow, default);
+        }
+    }
 }

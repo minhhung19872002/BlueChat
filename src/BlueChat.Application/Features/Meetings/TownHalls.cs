@@ -145,7 +145,7 @@ public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediat
 }
 
 public sealed class StartTownHallHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, CallAccess calls, IPolicyResolver policies,
-    TimeProvider clock, IMediator mediator, Microsoft.Extensions.Logging.ILogger<StartTownHallHandler> logger) : IRequestHandler<StartTownHall, MeetingDto>
+    Rewinds rewinds, TimeProvider clock, IMediator mediator, Microsoft.Extensions.Logging.ILogger<StartTownHallHandler> logger) : IRequestHandler<StartTownHall, MeetingDto>
 {
     public async Task<MeetingDto> Handle(StartTownHall request, CancellationToken ct)
     {
@@ -190,6 +190,7 @@ public sealed class StartTownHallHandler(BlueChatDbContext db, ICurrentUser curr
             if (call is not null)
             {
                 await calls.PublishAsync(call, "call.changed", ct);
+                await rewinds.StartAsync(call, meeting, ct);
                 // The recording the restart stopped (T-658) goes on as a new one.
                 if (meeting.EventRestartedAt is { } restarted
                     && await db.Recordings.AnyAsync(r => r.CallId == call.Id && r.EndedAt == restarted, ct)
@@ -257,7 +258,7 @@ public sealed class PreviewTownHallHandler(BlueChatDbContext db, ICurrentUser cu
 }
 
 public sealed class RestartTownHallHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, CallAccess calls, MediaNodes nodes,
-    Recorders recorders, TimeProvider clock) : IRequestHandler<RestartTownHall, MeetingDto>
+    Recorders recorders, Rewinds rewinds, TimeProvider clock) : IRequestHandler<RestartTownHall, MeetingDto>
 {
     public async Task<MeetingDto> Handle(RestartTownHall request, CancellationToken ct)
     {
@@ -305,6 +306,7 @@ public sealed class RestartTownHallHandler(BlueChatDbContext db, ICurrentUser cu
         }
 
         await db.SaveChangesAsync(ct);
+        await rewinds.StopAsync(call.Id, ct);
         if (recording is not null)
         {
             await recorders.SendAsync(recording.RecorderId, new RecorderCommand(RecorderProtocol.Version, RecorderAction.Stop, recording.Id, recording.TenantId, call.Id));

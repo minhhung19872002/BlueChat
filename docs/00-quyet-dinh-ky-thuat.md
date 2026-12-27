@@ -3520,7 +3520,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Thiết lập đổi mà không nhóm nào đổi, nên không có trong `groups/delta`: mỗi lượt đồng bộ đọc lại danh sách nhóm cộng tác, sự kiện
   `tenant.collaboration_groups_changed` gọi một lượt ngay. Không đọc được thì giữ kết quả lần trước.
 
-## D158. Tua lại khi town hall đang phát (T-1020, đang làm, 2026-12-27)
+## D158. Tua lại khi town hall đang phát (T-1020, 2026-12-27)
 
 - Nguồn: Microsoft Support "Attend a town hall in Microsoft Teams" (không ghi ngày, đọc 2026-12-27): "Rewind to previous moments during a town hall
   or watch from the beginning if you join after it starts."; rê chuột hiện thanh tiến độ, chọn một điểm để xem từ đó, "Watch Live" để về trực tiếp;
@@ -3534,6 +3534,9 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Lát 2 (xong): bộ ghi (`RewindJob`, lệnh có `PartSeconds`) cắt thành đoạn, mỗi đoạn là một bản ghi nhỏ tự đủ (`part-N/`), tải lên ngay khi đoạn kết
   thúc rồi ghi tên vào `index.json`; đoạn sau bắt đầu bằng trạng thái đang có (ai trên màn hình, ai chia sẻ, ai nói). Dừng, sự kiện hết hay đứt kết nối
   thì xoá mọi tệp, mục lục trước. Không lưu đoạn nào vào cơ sở dữ liệu. `RecorderJobTests.cs`.
-- Còn lại: Api bắt đầu lúc sự kiện bắt đầu, cho người đang dự (cả khách) đọc,
-  xoá khi sự kiện kết thúc hoặc khởi động lại; trình phát có thanh tiến độ và "Xem trực tiếp"; báo cho người trình bày biết phần đã phát được giữ tạm.
-  Cần tiến trình ghi hình đang chạy; không có thì không có thanh tua.
+- Lát 3 (xong): bảng `chat.rewinds` (một dòng cho mỗi lần sự kiện phát), `Rewinds.cs`: bắt đầu cùng sự kiện, vòng quét 5 giây bắt đầu bù khi phòng mở
+  sau hoặc lúc đó chưa có bộ ghi; dừng khi khởi động lại hay kết thúc. Bộ ghi tự xoá tệp; sau 2 phút còn gì thì Api xoá theo mục lục rồi xoá dòng.
+  Đọc: `calls/{id}/rewind` và `guest/calls/{id}/rewind`, chỉ người đang ở trong sự kiện và chỉ khi đang phát. Chính sách `recordingForTownhall` tắt thì
+  không giữ (BlueChat chọn chặt hơn: trang của Microsoft không nói).
+- Lát 4 (xong): `Rewind.tsx`: thanh tiến độ và trình phát từng đoạn, tải trước đoạn kế, giữ hình cuối khi chuyển đoạn. Tệp tải bằng `fetch` vì thẻ
+  media không gửi được mã khách. Người trình bày được báo ở phòng chuẩn bị. Cần tiến trình ghi hình đang chạy; không có thì không có thanh tua.

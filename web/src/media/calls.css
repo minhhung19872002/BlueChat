@@ -967,3 +967,22 @@
 }
 /* On a phone the zoom buttons take the bottom of a shared screen, so whose it is goes to the top (BUG-349). */
 @media (max-width: 720px) { .bc-call-screen:not(.bc-call-screen-two) > figcaption { inset-block: 0.5rem auto; } }
+
+/* Rewinding a live town hall (T-1020): the progress bar above the buttons, and the earlier event over the live one. */
+.bc-call-rewind { flex: 1 0 100%; display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-inline-size: 0; }
+.bc-call-rewind input[type="range"] { flex: 0 1 40rem; min-inline-size: 0; min-block-size: 2rem; }
+.bc-call-controls .bc-call-rewind > button { inline-size: auto; block-size: auto; min-block-size: 2.2rem; padding: 0.3rem 0.9rem; border-radius: 1.2rem; font-size: 1rem; white-space: nowrap; }
+.bc-call-rewind > span { font-variant-numeric: tabular-nums; }
+.bc-call-rewind-live::before { content: ""; display: inline-block; inline-size: 0.55rem; block-size: 0.55rem; margin-inline-end: 0.35rem; border-radius: 50%; background: #e5484d; }
+.bc-call-rewound { grid-column: 1 / -1; grid-row: 2 / 4; position: relative; z-index: 1; min-block-size: 0; overflow: auto; display: grid; gap: 0.5rem; align-content: center;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); background: var(--bc-call-bg, #0f1a2b); }
+.bc-call-rewound > p { grid-column: 1 / -1; text-align: center; }
+.bc-call-rewound figure { position: relative; margin: 0; aspect-ratio: 16 / 9; max-block-size: 100%; border-radius: 0.75rem; overflow: hidden; background: #1c2a40; }
+.bc-call-rewound figure[hidden] { display: none; }
+.bc-call-rewound video { inline-size: 100%; block-size: 100%; object-fit: contain; }
+.bc-call-rewound figcaption { position: absolute; inset-block-end: 0.4rem; inset-inline-start: 0.4rem; padding: 0 0.4rem; border-radius: 0.3rem; background: rgb(0 0 0 / 0.55); font-size: 0.8rem; }
+.bc-call-rewound.has-screen { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; }
+.bc-call-rewound.has-screen figure { inline-size: 12rem; }
+.bc-call-rewound.has-screen .is-screen { flex: none; order: -1; inline-size: min(100%, 50vh * 16 / 9); }
+@media (max-width: 40rem) { .bc-call-rewound.has-screen figure:not(.is-screen) { inline-size: calc(50% - 0.25rem); } }
+@media (max-width: 40rem) { .bc-call-rewind { flex-wrap: wrap; } .bc-call-rewind input[type="range"] { flex: 1 1 8rem; } }

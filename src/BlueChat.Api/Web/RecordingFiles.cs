@@ -55,6 +55,6 @@ internal static class RecordingFiles
             return controller.NotFound();
         }
 
-        return controller.File(whole.Content, "video/webm");
+        return controller.File(whole.Content, where.Key.EndsWith(".json", StringComparison.Ordinal) ? "application/json" : "video/webm");
     }
 }

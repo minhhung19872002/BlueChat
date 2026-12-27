@@ -177,6 +177,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Recording> Recordings => Set<Recording>();
 
+    public DbSet<Rewind> Rewinds => Set<Rewind>();
+
     public DbSet<IncomingWebhook> IncomingWebhooks => Set<IncomingWebhook>();
 
     public DbSet<Workflow> Workflows => Set<Workflow>();
@@ -770,6 +772,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // One recording at a time per call: a constraint, not a check in code (lesson 1).
             e.HasIndex(x => new { x.TenantId, x.CallId }).IsUnique().HasFilter("status IN ('Recording', 'Stopping') AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.ConversationId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Rewind>(e =>
+        {
+            e.ToTable("rewinds", "chat");
+            e.Property(x => x.RecorderId).HasMaxLength(100);
+            // One at a time per call: a constraint, not a check in code.
+            e.HasIndex(x => new { x.TenantId, x.CallId }).IsUnique().HasFilter("ended_at IS NULL AND deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

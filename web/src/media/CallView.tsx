@@ -35,6 +35,7 @@ import { ApiError } from "../api/errors";
 import { meetingsApi, type Meeting, type MeetingOptions } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
 import { StageVideos } from "./StageVideos";
+import { RewindBar, RewindPlayer, useRewind } from "./Rewind";
 import { TownHallPollsPanel, useNewPollOpens, useTownHallPolls } from "./TownHallPolls";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useCallContext } from "./callContext";
@@ -792,8 +793,14 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const presenting = role === CallRole.Presenter || (permissions & CallPermission.Produce) !== 0;
   useEffect(() => {
     setProducer(false);
-    if (!meetingId || (!organising && !presenting)) { setGreenRoom(false); return; }
+    if (!meetingId) { setGreenRoom(false); return; }
     let live = true;
+    // The audience only needs to know that it is a town hall (its polls, BUG-372; rewinding, T-1020).
+    if (!organising && !presenting) {
+      setGreenRoom(false);
+      void meetingsApi.get(meetingId).then((m) => { if (live) setTownHall(m.type === TOWN_HALL); }).catch(() => undefined);
+      return () => { live = false; };
+    }
     void meetingsApi.get(meetingId).then(async (m) => {
       if (!live) return;
       setTownHall(m.type === TOWN_HALL);
@@ -823,9 +830,18 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
   // Recorded under explicit consent (T-768): the mic, camera and share buttons ask first.
   const consent = useRecordingConsent(call, me, permissions);
-  const canReact = (permissions & CallPermission.React) !== 0;
+  // Rewinding a live town hall (T-1020): where its audience is watching, or null while they watch live. "Reactions and hand raising are only
+  // available when the event is live."
+  const rewindable = useRewind(callId, guestCode, viewOnly && !fullMeeting && role === CallRole.Attendee && (townHall || guestCode !== null || chatHost !== null));
+  const [rewoundAt, setRewoundAt] = useState<number | null>(null);
+  const [replaying, setReplaying] = useState(true);
+  const rewound = rewindable !== null && rewoundAt !== null;
+  const goLive = () => { setRewoundAt(null); setReplaying(true); };
+  // The event was restarted or is over: what was kept is gone.
+  useEffect(() => { if (rewindable === null) goLive(); }, [rewindable]);
+  const canReact = (permissions & CallPermission.React) !== 0 && !rewound;
   // "Allow raise hands" off (T-704): an attendee has no hand to raise; one already up can still come down.
-  const canRaise = (permissions & CallPermission.NoHand) === 0;
+  const canRaise = (permissions & CallPermission.NoHand) === 0 && !rewound;
   // Real-time text (T-639): on for everyone once someone allowed turns it on; the panel opens when it does.
   const canRtt = (permissions & CallPermission.RealTimeText) !== 0;
   // A town hall's attendee chat (T-647): open while the organiser has it on (my right to write) or while there are comments to read.
@@ -889,7 +905,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // Spatial audio (T-587): with more than two in the call, in the gallery, not in music mode.
   const [spatialOn, setSpatialOn] = useState(() => readDevicePrefs().spatialAudio);
   const gallery = useRef<HTMLDivElement>(null);
-  const spatial = !speakerOff && spatialApplies(spatialOn, snapshot.participants.length + 1, !arrangement.big && shownLayout === "grid"
+  const spatial = !speakerOff && !rewound && spatialApplies(spatialOn, snapshot.participants.length + 1, !arrangement.big && shownLayout === "grid"
     && sharing.length === 0, snapshot.musicMode === true);
   useSpatialAudio(spatial && !snapshot.onHold, snapshot.audio, snapshot.audioOwners, speaker, gallery);
   const handNames = snapshot.hands.map((id) => id === connection.selfId ? t("call.you") : snapshot.participants.find((p) => p.id === id)?.name ?? "")
@@ -1356,7 +1372,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           );
         })}
       </div>
-      {arrangement.pages > 1 && <nav className="bc-call-pager" aria-label={t("call.pages")}>
+      {rewound && <RewindPlayer callId={callId} guestCode={guestCode} parts={rewindable} at={rewoundAt} playing={replaying} speaker={speaker} muted={speakerOff}
+        nameOf={(id) => nameOf(id) || call?.participants.find((p) => p.userId.replace(/-/g, "") === id)?.displayName || t("qa.someone")}
+        onTime={setRewoundAt} onEnd={goLive} />}
+      {arrangement.pages > 1 && !rewound && <nav className="bc-call-pager" aria-label={t("call.pages")}>
         <button type="button" disabled={arrangement.page === 0} aria-label={t("call.previousPage")} onClick={() => setPage(arrangement.page - 1)}>
           <LeftOutlined aria-hidden="true" /></button>
         <span>{t("call.pageOf", { page: arrangement.page + 1, pages: arrangement.pages })}</span>
@@ -1441,7 +1460,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       </div>}
       {local && snapshot.cameraOn && !hideSelf && <div className={`bc-call-self${mirrored ? "" : " is-unmirrored"}`}><TrackVideo track={local} muted label={t("call.you")} />
         <TileReaction reactions={snapshot.reactions} participant={connection.selfId} branded={branded} /></div>}
-      {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} muted={speakerOff || spatial}
+      {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} muted={speakerOff || spatial || rewound}
         volume={voiceVolume(snapshot.audioOwners?.get(track.id), interpreting, listen, balance, me)} />)}
       {/* A call only: in a meeting someone away on another call does not leave the others with music (T-926). */}
       {!meetingId && !snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id))
@@ -1449,6 +1468,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         && snapshot.held.some((id) => !(call?.silentHold ?? []).some((userId) => userId.replace(/-/g, "") === id)) && <HoldTone />}
       <div className="bc-call-controls">
         {consent.prompt}
+        {rewindable && <RewindBar parts={rewindable} at={rewoundAt} playing={replaying} onSeek={setRewoundAt} onPlaying={setReplaying} onLive={goLive} />}
         <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic && !consent.needed} title={canMic || consent.needed ? undefined : t("call.micLocked")}
           aria-label={!canMic && !consent.needed ? t("call.micLocked") : snapshot.micOn ? t("call.mute") : t("call.unmute")}
           onClick={() => consent.ask(() => connection.setMic(!snapshot.micOn))}>
@@ -1610,6 +1630,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {call?.parked && !parkCode && <><div className="bc-call-notice" role="status"><span>{t("call.parkedWaiting")}</span></div><HoldTone /></>}
       {greenRoom && <div className="bc-call-notice bc-call-greenroom" role="status">
         <span>{t(meetingGreenRoom ? "call.greenRoom" : "townHall.greenRoom")}</span>
+        {!meetingGreenRoom && <small>{t("townHall.rewindNote")}</small>}
         <button type="button" className="bc-primary" onClick={startTownHall}>{t(meetingGreenRoom ? "call.startMeeting" : "townHall.start")}</button>
         {startFailed && <span role="alert">{t(meetingGreenRoom ? "call.startMeetingFailed" : "townHall.startFailed")}</span>}
       </div>}

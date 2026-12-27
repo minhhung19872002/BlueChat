@@ -42,6 +42,10 @@ public static partial class SharedChannelGuests
     [GeneratedRegex(@"^/api/v1/(calls|meetings)/[0-9a-fA-F-]{36}/outsider-chat/?$")]
     private static partial Regex CallChat();
 
+    /// <summary>The live town hall they are in (T-1020): rewinding it.</summary>
+    [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/rewind(/[0-9]{1,6}/[A-Za-z0-9_.-]{1,130})?/?$")]
+    private static partial Regex Rewind();
+
     [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/?$")]
     private static partial Regex Call();
 
@@ -59,7 +63,7 @@ public static partial class SharedChannelGuests
     /// direct connect, T-239).</summary>
     public static bool IsCallPath(string method, PathString path) => path.Value is { } value
         && ((HttpMethods.IsPost(method) && (Calls().IsMatch(value) || MeetingResponse().IsMatch(value) || ChatCall().IsMatch(value) || CallChat().IsMatch(value)))
-            || (HttpMethods.IsGet(method) && (Call().IsMatch(value) || Meeting().IsMatch(value) || CallChat().IsMatch(value))));
+            || (HttpMethods.IsGet(method) && (Call().IsMatch(value) || Rewind().IsMatch(value) || Meeting().IsMatch(value) || CallChat().IsMatch(value))));
 
     /// <summary>The invited owner of a team of their organisation answers the invite, choosing one of their teams there.</summary>
     [GeneratedRegex(@"^/api/v1/teams/[0-9a-fA-F-]{36}/channels/[0-9a-fA-F-]{36}/external-shares/[0-9a-fA-F-]{36}/(accept|decline)/?$")]

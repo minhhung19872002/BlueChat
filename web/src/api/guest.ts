@@ -59,6 +59,9 @@ export async function guestReportQuality(code: string, callId: string, summary: 
 }
 
 
+/** The guest's pass for reading something of the meeting they are in. */
+export const guestHeaders = (code: string): Record<string, string> => ({ "X-BC-Guest": sessionStorage.getItem(passKey(code)) ?? "" });
+
 /** The guest's answer to the survey when the meeting ends (T-804), sent with their pass. */
 export async function guestRate(code: string, callId: string, rating: 1 | 5, comment: string | null): Promise<void> {
   const pass = sessionStorage.getItem(passKey(code));
