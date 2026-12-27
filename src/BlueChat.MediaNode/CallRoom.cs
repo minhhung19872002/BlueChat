@@ -21,7 +21,10 @@ public sealed class CallRoom : IDisposable
     /// <summary>A town hall as its audience gets it, kept so that they can rewind (T-1020).</summary>
     private RecordingTap? _rewind;
     private Action? _rewindClosed;
-    private string? _spotlight;
+
+    /// <summary>Who is in the spotlight for everyone, first come first (T-162, T-1024); replaced as a whole under <see cref="_spotlightGate"/>.</summary>
+    private IReadOnlyList<string> _spotlights = [];
+    private readonly Lock _spotlightGate = new();
 
     /// <summary>Who a town hall's view-only audience sees (T-334, "Manage what attendees see"); null: everyone on stage.</summary>
     private IReadOnlyList<string>? _onScreen;
@@ -124,9 +127,9 @@ public sealed class CallRoom : IDisposable
         // Someone arriving sees the hands already up and everyone's mic and camera.
         channel.Send(Signals.Hands(AllHands()));
         channel.Send(Signals.States(AllStates()));
-        if (Volatile.Read(ref _spotlight) is { } spotlight)
+        if (Volatile.Read(ref _spotlights) is { Count: > 0 } spotlights)
         {
-            channel.Send(Signals.Spotlight(spotlight));
+            channel.Send(Signals.Spotlight(spotlights));
         }
 
         if (Volatile.Read(ref _onScreen) is { } shown)
@@ -193,10 +196,7 @@ public sealed class CallRoom : IDisposable
             _tap?.Refresh();
             _states.TryRemove(session.Participant.Id, out _);
             SetHand(session.Participant.Id, false); // someone who left has no hand up
-            if (Interlocked.CompareExchange(ref _spotlight, null, session.Participant.Id) == session.Participant.Id)
-            {
-                Broadcast(Signals.Spotlight(null)); // nor the spotlight
-            }
+            SetSpotlights(now => [.. now.Where(id => id != session.Participant.Id)]); // nor the spotlight
 
             StopAnnotating(session.Participant.Id); // nor marks on a screen they no longer share
         }
@@ -491,24 +491,44 @@ public sealed class CallRoom : IDisposable
         Broadcast(Signals.Hands(AllHands()));
     }
 
-    /// <summary>Puts someone in the room in the spotlight for everyone, or ends it (T-162): the moderator right (the organiser).</summary>
-    internal void Spotlight(CallSession session, string? participant)
+    /// <summary>
+    /// Puts someone in the room in the spotlight for everyone beside those already there, or takes them out (T-162, T-1024; Microsoft Support
+    /// "Spotlight someone's video in Microsoft Teams meetings", read 2026-12-28: "you can choose up to seven people's video feeds (including your
+    /// own)"). No participant ends every spotlight ("Stop all spotlights"). One more than fits changes nothing.
+    /// </summary>
+    internal void Spotlight(CallSession session, string? participant, bool on)
     {
         // Organisers and presenters spotlight anyone (T-720); the one in the spotlight may leave it themselves (T-680, Microsoft Support "Use video in
         // Microsoft Teams", read 2026-12-15: "People can also exit the spotlight themselves by selecting Exit spotlight").
-        var leavingIt = participant is null && Volatile.Read(ref _spotlight) == session.Participant.Id;
+        var leavingIt = participant == session.Participant.Id && !on;
         if (((session.Participant.Permissions & (CallPermissions.Moderate | CallPermissions.Spotlight)) == 0 && !leavingIt)
-            || (participant is not null && !_members.ContainsKey(participant)))
+            || (participant is not null && on && !_members.ContainsKey(participant)))
         {
             return;
         }
 
-        if (Interlocked.Exchange(ref _spotlight, participant) != participant)
+        SetSpotlights(now => participant is null ? []
+            : !on ? [.. now.Where(id => id != participant)]
+            : now.Contains(participant) || now.Count >= Signals.MaxSpotlights ? now
+            : [.. now, participant]);
+    }
+
+    /// <summary>Changes who is in the spotlight and tells everyone when it did; one change at a time, so the last word sent is the last one made.</summary>
+    private void SetSpotlights(Func<IReadOnlyList<string>, IReadOnlyList<string>> change)
+    {
+        lock (_spotlightGate)
         {
-            Broadcast(Signals.Spotlight(participant));
+            var next = change(_spotlights);
+            if (next.SequenceEqual(_spotlights))
+            {
+                return;
+            }
+
+            Volatile.Write(ref _spotlights, next);
+            Broadcast(Signals.Spotlight(next));
             foreach (var relay in _relays.Values)
             {
-                relay.Spotlight(participant);
+                relay.Spotlight(next);
             }
         }
     }
@@ -892,9 +912,9 @@ public sealed class CallRoom : IDisposable
         }
 
         relay.States([.. _states.Values.OrderBy(s => s.Id, StringComparer.Ordinal)]);
-        if (Volatile.Read(ref _spotlight) is { } spotlight)
+        if (Volatile.Read(ref _spotlights) is { Count: > 0 } spotlights)
         {
-            relay.Spotlight(spotlight);
+            relay.Spotlight(spotlights);
         }
 
         if (Volatile.Read(ref _onScreen) is { } shown)
@@ -1039,8 +1059,7 @@ public sealed class CallRoom : IDisposable
                 Broadcast(Signals.StageLayout(chosen));
                 break;
             case "spotlight":
-                Volatile.Write(ref _spotlight, message.Participant);
-                Broadcast(Signals.Spotlight(message.Participant));
+                SetSpotlights(_ => message.Shown ?? []);
                 break;
             case "recording":
                 Volatile.Write(ref _remoteRecording, message.On == true);

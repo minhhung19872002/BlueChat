@@ -76,7 +76,7 @@ const rows = [
     await pane(a).getByRole('button', { name: 'Sửa ghi chú' }).click();
     const editor = (page) => pane(page).locator('[role="textbox"][aria-multiline="true"]');
     await editor(a).click();
-    await a.keyboard.type(`@${mb.displayName.slice(0, 5)}`, { delay: 40 });
+    await a.keyboard.type(`@${mb.displayName.slice(0, 3)}`, { delay: 40 });
     await a.getByRole('option', { name: new RegExp(mb.displayName) }).first().click();
     await a.keyboard.type(words);
     await pane(a).getByRole('button', { name: 'Lưu', exact: true }).click();
@@ -84,6 +84,7 @@ const rows = [
     // B is told, and the entry opens the notes themselves.
     await b.goto(`${base}/activity`);
     await b.getByText(words).first().click();
+    await b.getByRole('button', { name: 'Mở tới nơi đó' }).click();
     await pane(b).getByText(words).waitFor({ timeout: 20000 });
     await b.screenshot({ path: `accept/out/chat-notes-${size.name}.png` });
     // What B is writing is kept when the notes are closed, and A's page shows it by itself.

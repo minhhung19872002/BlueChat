@@ -57,8 +57,8 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// <c>{"v":1,"type":"unmute"}</c> (after an organiser muted me); <c>{"v":1,"type":"hand","up":true}</c> (organisers and presenters
 /// may add <c>"participant"</c> to lower someone else's); <c>{"v":1,"type":"react","reaction":"like"}</c>;
 /// <c>{"v":1,"type":"state","mic":true,"camera":false}</c> (optional <c>"beside":true</c>: my video beside my shared content, T-503); <c>{"v":1,"type":"stagelayout","layout":"content"}</c> (how a town hall's audience sees shared content: speakers, content or
-/// contentOnly; organisers and producers, T-502; the node adds <c>"by"</c>, the name of who chose it, T-506); <c>{"v":1,"type":"spotlight","participant":"…"}</c> (null ends it;
-/// the organiser only); <c>{"v":1,"type":"onscreen","participants":["…"]}</c> (who a view-only audience sees, at most
+/// contentOnly; organisers and producers, T-502; the node adds <c>"by"</c>, the name of who chose it, T-506); <c>{"v":1,"type":"spotlight","participant":"…","on":true}</c> (false takes
+/// them out, no participant ends every spotlight; at most <see cref="MaxSpotlights"/>; organisers and presenters, T-1024); <c>{"v":1,"type":"onscreen","participants":["…"]}</c> (who a view-only audience sees, at most
 /// <see cref="MaxOnScreen"/>; null shows everyone on stage; organisers and producers, T-334); <c>{"v":1,"type":"annotate","on":true}</c>
 /// (the person sharing a screen lets others mark it, T-366); <c>{"v":1,"type":"mark","id":"…","color":0,"points":[x,y,…]}</c> (one stroke,
 /// coordinates 0–<see cref="MarkScale"/> across the shared screen); <c>{"v":1,"type":"clearmarks"}</c>; <c>{"v":1,"type":"pointer","points":[x,y],"color":0}</c> (the laser pointer, T-789; [] puts it away); <c>{"v":1,"type":"lowerhands"}</c>;
@@ -260,7 +260,18 @@ public static class Signals
                         return null;
                     }
 
-                    return new ClientMessage("spotlight", null, null, Participant: spot.ValueKind == JsonValueKind.Null ? null : spot.GetString());
+                    if (spot.ValueKind == JsonValueKind.Null)
+                    {
+                        return new ClientMessage("spotlight", null, null);
+                    }
+
+                    if (!root.TryGetProperty("on", out var lit) || lit.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("spotlight", null, null, On: lit.GetBoolean(), Participant: spot.GetString());
                 }
 
                 case "annotate":
@@ -412,8 +423,11 @@ public static class Signals
     /// <summary>Everyone's microphone and camera as they say (T-157); the node still forwards only what the rights allow.</summary>
     public static string States(IReadOnlyList<MediaState> participants) => Write(new { v = Version, type = "states", participants });
 
-    /// <summary>Who is in the spotlight for everyone (T-162), or nobody.</summary>
-    public static string Spotlight(string? participant) => JsonSerializer.Serialize(new { v = Version, type = "spotlight", participant });
+    /// <summary>At most this many people in the spotlight at once (Microsoft Support "Spotlight someone's video": "up to seven people's video feeds").</summary>
+    public const int MaxSpotlights = 7;
+
+    /// <summary>Who is in the spotlight for everyone (T-162, T-1024), first come first; nobody when empty.</summary>
+    public static string Spotlight(IReadOnlyList<string> participants) => JsonSerializer.Serialize(new { v = Version, type = "spotlight", participants });
 
     /// <summary>At most this many presenters on a town hall's screen at once (Microsoft Support "Customize your town hall": "Teams displays up
     /// to seven presenters at a time").</summary>

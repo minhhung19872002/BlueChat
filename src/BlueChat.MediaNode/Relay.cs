@@ -189,7 +189,9 @@ public sealed class RelayTap
     public void StageLayout(StageChoice choice) =>
         _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "stagelayout", Layout: choice.Layout, By: choice.By)));
 
-    public void Spotlight(string? participantId) => _sendText(JsonSerializer.Serialize(new { v = RelayProtocol.Version, type = "spotlight", participant = participantId }));
+    /// <summary>Everyone in the spotlight (T-1024), or nobody.</summary>
+    public void Spotlight(IReadOnlyList<string> participants) =>
+        _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "spotlight", Shown: participants)));
 
     /// <summary>The origin's call is being recorded, or no longer: the edge tells its viewers.</summary>
     public void Recording(bool on) => _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "recording", On: on)));

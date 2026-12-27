@@ -630,27 +630,63 @@ public sealed class ModerationTests : IAsyncLifetime
         var lan = await JoinAsync(call, "Lan");
         var minh = await JoinAsync(call, "Minh");
 
-        await SendAsync(lan.Socket, new { v = 1, type = "spotlight", participant = lan.Id }); // not the organiser: nothing
-        await SendAsync(org.Socket, new { v = 1, type = "spotlight", participant = minh.Id });
-        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(minh.Id);
+        await SpotlightAsync(lan.Socket, lan.Id); // not the organiser: nothing
+        await SpotlightAsync(org.Socket, minh.Id);
+        (await SpotlightsAsync(lan.Socket)).Should().Equal(minh.Id);
         var late = await JoinAsync(call, "Late");
-        (await NextAsync(late.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(minh.Id, "someone arriving sees it");
+        (await SpotlightsAsync(late.Socket)).Should().Equal([minh.Id], "someone arriving sees it");
 
         await minh.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
-        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").ValueKind.Should().Be(JsonValueKind.Null);
+        (await SpotlightsAsync(lan.Socket)).Should().BeEmpty();
     }
 
     [Fact]
-    public async Task A_presenter_spotlights_anyone_including_themselves()
+    public async Task A_presenter_spotlights_several_people_including_themselves_and_ends_them_one_by_one_or_all_at_once()
     {
-        // T-720: "Organizers and presenters can spotlight anyone's video feed, including their own."
+        // T-720: "Organizers and presenters can spotlight anyone's video feed, including their own."; T-1024: several beside each other.
         var call = Guid.NewGuid();
         var presenter = await JoinAsync(call, "Presenter", CallPermissions.Microphone | CallPermissions.Spotlight);
         var lan = await JoinAsync(call, "Lan");
-        await SendAsync(presenter.Socket, new { v = 1, type = "spotlight", participant = presenter.Id });
-        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(presenter.Id);
-        await SendAsync(presenter.Socket, new { v = 1, type = "spotlight", participant = lan.Id });
-        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(lan.Id);
+        var minh = await JoinAsync(call, "Minh");
+        await SpotlightAsync(presenter.Socket, presenter.Id);
+        (await SpotlightsAsync(lan.Socket)).Should().Equal(presenter.Id);
+        await SpotlightAsync(presenter.Socket, lan.Id);
+        (await SpotlightsAsync(lan.Socket)).Should().Equal(presenter.Id, lan.Id);
+        await SpotlightAsync(presenter.Socket, lan.Id); // already there: nobody is told again
+        await SpotlightAsync(presenter.Socket, minh.Id);
+        (await SpotlightsAsync(lan.Socket)).Should().Equal(presenter.Id, lan.Id, minh.Id);
+        await SpotlightAsync(presenter.Socket, lan.Id, on: false);
+        (await SpotlightsAsync(lan.Socket)).Should().Equal(presenter.Id, minh.Id);
+        await SendAsync(presenter.Socket, new { v = 1, type = "spotlight", participant = (string?)null });
+        (await SpotlightsAsync(lan.Socket)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task At_most_seven_people_are_in_the_spotlight()
+    {
+        // T-1024: "you can choose up to seven people's video feeds (including your own)".
+        var call = Guid.NewGuid();
+        var org = await JoinAsync(call, "Organiser", CallPermissions.Microphone | CallPermissions.Moderate);
+        var people = new List<string>();
+        for (var i = 0; i < Signals.MaxSpotlights + 1; i++)
+        {
+            people.Add((await JoinAsync(call, $"Person {i}")).Id);
+        }
+
+        var lit = people.Take(Signals.MaxSpotlights).ToList();
+        foreach (var id in people)
+        {
+            await SpotlightAsync(org.Socket, id);
+        }
+
+        for (var i = 1; i <= lit.Count; i++)
+        {
+            (await SpotlightsAsync(org.Socket)).Should().Equal(lit.Take(i));
+        }
+
+        // The eighth changed nothing: the next word is about the first one's end.
+        await SpotlightAsync(org.Socket, lit[0], on: false);
+        (await SpotlightsAsync(org.Socket)).Should().Equal(lit.Skip(1));
     }
 
     [Fact]
@@ -661,17 +697,24 @@ public sealed class ModerationTests : IAsyncLifetime
         var lan = await JoinAsync(call, "Lan");
         var minh = await JoinAsync(call, "Minh");
 
-        await SendAsync(org.Socket, new { v = 1, type = "spotlight", participant = lan.Id });
-        (await NextAsync(minh.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(lan.Id);
-        await SendAsync(minh.Socket, new { v = 1, type = "spotlight", participant = (string?)null }); // not theirs to end
+        await SpotlightAsync(org.Socket, lan.Id);
+        (await SpotlightsAsync(minh.Socket)).Should().Equal(lan.Id);
+        await SpotlightAsync(minh.Socket, lan.Id, on: false); // not theirs to end
+        await SendAsync(minh.Socket, new { v = 1, type = "spotlight", participant = (string?)null }); // nor all of them
         await SendAsync(lan.Socket, new { v = 1, type = "spotlight", participant = (string?)null });
-        (await NextAsync(minh.Socket, "spotlight")).GetProperty("participant").ValueKind.Should().Be(JsonValueKind.Null, "Lan left the spotlight");
-        await SendAsync(lan.Socket, new { v = 1, type = "spotlight", participant = lan.Id }); // leaving is all they may do
-        await SendAsync(org.Socket, new { v = 1, type = "spotlight", participant = minh.Id });
-        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(lan.Id);
-        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").ValueKind.Should().Be(JsonValueKind.Null);
-        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(minh.Id, "the next spotlight is the organiser's");
+        await SpotlightAsync(org.Socket, minh.Id);
+        (await SpotlightsAsync(minh.Socket)).Should().Equal(lan.Id, minh.Id);
+        await SpotlightAsync(lan.Socket, lan.Id, on: false);
+        (await SpotlightsAsync(minh.Socket)).Should().Equal([minh.Id], "Lan left the spotlight, Minh stays in it");
+        await SpotlightAsync(lan.Socket, lan.Id); // leaving is all they may do
+        await SpotlightAsync(org.Socket, org.Id);
+        (await SpotlightsAsync(minh.Socket)).Should().Equal(minh.Id, org.Id);
     }
+
+    private static Task SpotlightAsync(WebSocket socket, string participant, bool on = true) => SendAsync(socket, new { v = 1, type = "spotlight", participant, on });
+
+    private static async Task<IReadOnlyList<string>> SpotlightsAsync(WebSocket socket) =>
+        [.. (await NextAsync(socket, "spotlight")).GetProperty("participants").EnumerateArray().Select(p => p.GetString()!)];
 
     [Fact]
     public async Task A_producer_chooses_which_presenters_the_audience_sees_and_can_show_everyone_again()

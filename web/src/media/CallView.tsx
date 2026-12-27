@@ -41,7 +41,7 @@ import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type Cal
 import { useCallContext } from "./callContext";
 import { useTranslation } from "react-i18next";
 import { BESIDE_DEFAULT, BESIDE_MAX, BESIDE_MIN, LARGE_GALLERY, LARGE_GALLERY_CAMERAS, PAGE_SIZES, REACTIONS, SPEAKER_LAYOUTS, STAGE_LAYOUTS, namedRoster, slotsFor, type BesideSide, type CallConnection, type CallSnapshot } from "./callConnection";
-import { arrange, type Layout } from "./layout";
+import { arrange, largeTiles, MAX_SPOTLIGHTS, type Layout } from "./layout";
 import { gridColumns, pageSizeFor, readMaxGridSize, slotsNeeded, type MaxGridSize } from "./gridSize";
 import { efficiencyOn } from "./efficiency";
 import { onHost, offWhenLocked } from "../desktop/bridge";
@@ -115,6 +115,22 @@ function BrandedGlyph({ reaction }: { reaction?: ShownReaction }) {
 }
 
 /** Raised hand: "✋ 2" (second up). */
+/** Puts someone in the spotlight beside those already there, or takes them out (T-720, T-1024): on their tile and in the people list. */
+function SpotlightButton({ id, name, spotlights, connection }: { id: string; name: string; spotlights: string[]; connection: Pick<CallConnection, "setSpotlight"> }) {
+  const { t } = useTranslation();
+  const on = spotlights.includes(id);
+  const full = !on && spotlights.length >= MAX_SPOTLIGHTS;
+  return <button type="button" aria-pressed={on} disabled={full} title={full ? t("call.spotlightsFull") : undefined}
+    aria-label={t(on ? "call.stopSpotlight" : "call.spotlight", { name })} onClick={() => connection.setSpotlight(id, !on)}><StarOutlined aria-hidden="true" /></button>;
+}
+
+/** Where several people in the spotlight stand in the large area, for the stylesheet (T-1024). */
+function largeTileStyle(count: number): Record<string, number> {
+  if (count < 2) return {};
+  const { across, rows, acrossTall, rowsTall } = largeTiles(count);
+  return { "--bc-big-span-wide": 12 / across, "--bc-big-rows-wide": rows, "--bc-big-span-tall": 12 / acrossTall, "--bc-big-rows-tall": rowsTall };
+}
+
 function HandBadge({ order }: { order: number }) {
   const { t } = useTranslation();
   return <span className="bc-call-hand" aria-label={t("call.handOrder", { order })}>✋ {order}</span>;
@@ -420,6 +436,8 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
     }
   };
   const [panelWidth, setPanelWidth] = usePanelWidth();
+  // "If you're an organizer or a presenter" (T-720).
+  const spotlights = runsMeeting(role) || role === CallRole.Presenter;
   const roleName = (r: number | null | undefined) => t(r === CallRole.Organizer ? "call.organizer" : r === CallRole.CoOrganizer ? "call.coOrganizer"
     : r === CallRole.Presenter ? "call.presenter" : "call.attendee");
   return (
@@ -438,6 +456,9 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
       {silences && <button type="button" onClick={() => act(callsApi.moderate(call.id, "Mute"))}>{t("call.muteEveryone")}</button>}
       {/* Microsoft Support "Raise your hand in a Teams meeting" (read 2026-12-14): presenters or organizers lower everyone's hand at once (T-377). */}
       {controls && snapshot.hands.length > 0 && <button type="button" onClick={() => connection.lowerHands()}>{t("call.lowerAllHands")}</button>}
+      {/* Microsoft Support "Spotlight someone's video in Microsoft Teams meetings" (read 2026-12-28): People > More actions > "Stop all spotlights" (T-1024). */}
+      {spotlights && snapshot.spotlights.length > 0 && <button type="button" onClick={() => connection.stopSpotlights()}>
+        {t("call.stopAllSpotlights", { count: snapshot.spotlights.length })}</button>}
       <ul>
         {people.map((p) => {
           const name = p.displayName ?? "";
@@ -466,6 +487,9 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
               {snapshot.states[nodeId(p.userId)]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name })} />}
               {snapshot.states[nodeId(p.userId)]?.camera === false && <span className="bc-call-cam-off" aria-label={t("call.cameraOffOf", { name })}>
                 <VideoCameraOutlined aria-hidden="true" /></span>}
+              {/* From the people list too, my own video included (T-1024). */}
+              {spotlights && snapshot.spotlights.includes(nodeId(p.userId)) && <small className="bc-call-away"><StarOutlined aria-hidden="true" /> {t("call.inSpotlight")}</small>}
+              {spotlights && <SpotlightButton id={nodeId(p.userId)} name={name} spotlights={snapshot.spotlights} connection={connection} />}
               {p.hand > 0 && controls && p.userId !== me && <button type="button" aria-label={t("call.lowerHandOf", { name })}
                 onClick={() => connection.setHand(false, nodeId(p.userId))}>{t("call.lowerHand")}</button>}
               {target && silences && <button type="button" aria-label={t("call.muteOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Mute", [p.userId]))}>
@@ -738,7 +762,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // An audience that is to see the content only (T-502) does not get the people instead when that content has its own window.
   const contentAway = eventLayout === "contentOnly" && sharing.length === 0;
   const arrangement = arrange({ participants: contentAway ? [] : snapshot.participants.map((p) => p.id), sharing, speaker: snapshot.speaker,
-    spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(pageSize) - elsewhere.length, perPage: pageSize, width: windowSize.width, signers,
+    spotlights: snapshot.spotlights, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(pageSize) - elsewhere.length, perPage: pageSize, width: windowSize.width, signers,
     contentOnly: eventLayout === "contentOnly" || (eventLayout === null && focusContent && layout === "content"), beside: !!sharing[0] && snapshot.states[sharing[0]]?.beside === true });
   // A swap with the gallery lasts while the same screen is shared (T-677).
   const sharedOnScreen = Boolean(arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`));
@@ -1307,12 +1331,12 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         }} />}
       <div ref={gallery} className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}
         data-speakers={speakerLayout ?? undefined} data-many={!arrangement.big && arrangement.tiles.length > 16 ? true : undefined}
-        data-top={galleryTop && arrangement.big ? true : undefined}
-        style={{ "--bc-call-strip": `${stripSize}rem`, "--bc-grid-columns": gridColumns(arrangement.tiles.length),
+        data-top={galleryTop && arrangement.big ? true : undefined} data-bigs={arrangement.bigs.length > 1 ? arrangement.bigs.length : undefined}
+        style={{ "--bc-call-strip": `${stripSize}rem`, ...largeTileStyle(arrangement.bigs.length), "--bc-grid-columns": gridColumns(arrangement.tiles.length),
           // Above the speaker: the strip's rows first, the speaker in the rest.
-          ...(galleryTop && arrangement.big ? { gridTemplateRows: `repeat(${Math.max(1, Math.ceil((arrangement.tiles.length - 1) / 3))}, auto) minmax(0, 1fr)` } : {}),
+          ...(galleryTop && arrangement.big ? { gridTemplateRows: `repeat(${Math.max(1, Math.ceil((arrangement.tiles.length - arrangement.bigs.length) / 3))}, auto) ${arrangement.bigs.length > 1 ? "repeat(var(--bc-big-rows), minmax(0, 1fr))" : "minmax(0, 1fr)"}` } : {}),
         } as CSSProperties}>
-        {arrangement.big && arrangement.tiles.length > 1 && <div className="bc-call-strip-edge" role="separator" tabIndex={0} aria-orientation="horizontal"
+        {arrangement.big && arrangement.tiles.length > arrangement.bigs.length && <div className="bc-call-strip-edge" role="separator" tabIndex={0} aria-orientation="horizontal"
           aria-label={t("call.stripDivider")} aria-valuemin={STRIP_MIN} aria-valuemax={STRIP_MAX} aria-valuenow={stripSize}
           onKeyDown={(event) => {
             // The edge faces the speaker: towards it makes the strip taller.
@@ -1338,7 +1362,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           // Their video is drawn beside their shared screen (T-503).
           if (!p || id === arrangement.beside) return null;
           const track = incomingOff ? undefined : snapshot.video.get(p.id);
-          const classes = ["bc-call-tile", snapshot.speaker === p.id ? "bc-call-speaking" : "", arrangement.big === p.id ? "bc-call-big" : "",
+          const classes = ["bc-call-tile", snapshot.speaker === p.id ? "bc-call-speaking" : "", arrangement.bigs.includes(p.id) ? "bc-call-big" : "",
             signers.includes(p.id) ? "bc-call-signer" : "", track && fitted.has(p.id) ? "is-fitted" : ""].filter(Boolean).join(" ");
           return (
             <figure key={p.id} className={classes} data-participant={p.id}>
@@ -1347,7 +1371,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
               {/* Microsoft Support "Express yourself in Teams meetings with live reactions" (read 2026-12-14): reactions "also appear on the
                   profile pictures of participants who send reactions" (T-379); the flying one above already says it to screen readers. */}
               <TileReaction reactions={snapshot.reactions} participant={p.id} branded={branded} />
-              <figcaption>{snapshot.spotlight === p.id && <StarOutlined aria-label={t("call.inSpotlight")} />}
+              <figcaption>{snapshot.spotlights.includes(p.id) && <StarOutlined aria-label={t("call.inSpotlight")} />}
                 {snapshot.hands.includes(p.id) && <HandBadge order={snapshot.hands.indexOf(p.id) + 1} />}{p.name}
                 {renamed.has(p.id) && <small className="bc-call-edited">{t("call.nameEdited")}</small>}
                 {signers.includes(p.id) && <span className="bc-call-signer-tag">{t("call.signer")}</span>}
@@ -1359,9 +1383,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
                 {track && <button type="button" aria-pressed={fitted.has(p.id)} aria-label={t(fitted.has(p.id) ? "call.fillFrame" : "call.fitFrame", { name: p.name })}
                   onClick={() => toggleFitted(p.id)}>{fitted.has(p.id) ? <ExpandOutlined aria-hidden="true" /> : <CompressOutlined aria-hidden="true" />}</button>}
                 {/* "Organizers and presenters can spotlight anyone's video feed" (T-720). */}
-                {(runsMeeting(role) || role === CallRole.Presenter) && <button type="button" aria-pressed={snapshot.spotlight === p.id}
-                  aria-label={t(snapshot.spotlight === p.id ? "call.stopSpotlight" : "call.spotlight", { name: p.name })}
-                  onClick={() => connection.setSpotlight(snapshot.spotlight === p.id ? null : p.id)}><StarOutlined aria-hidden="true" /></button>}
+                {(runsMeeting(role) || role === CallRole.Presenter) && <SpotlightButton id={p.id} name={p.name} spotlights={snapshot.spotlights} connection={connection} />}
                 {manages && stageIds.includes(p.id) && (() => {
                   const shown = current === null || current.includes(p.id);
                   return <button type="button" aria-pressed={shown} aria-label={t(shown ? "townHall.takeOffScreen" : "townHall.bringOnScreen", { name: p.name })}
@@ -1498,7 +1520,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             onTouch={(touch) => void connection.setTouch?.(touch).catch(() => undefined)} />}
         </span>
         {/* In the spotlight, I may leave it myself (T-680). */}
-        {snapshot.spotlight === connection.selfId && <button type="button" className="bc-call-exit-spotlight" onClick={() => connection.setSpotlight(null)}>
+        {snapshot.spotlights.includes(connection.selfId) && <button type="button" className="bc-call-exit-spotlight" onClick={() => connection.setSpotlight(connection.selfId, false)}>
           <StarOutlined aria-hidden="true" /> {t("call.exitSpotlight")}</button>}
         {/* My own arrangement of the controls (T-603); someone else's call can be reported as suspicious (T-328). */}
         <ArrangedControls items={[

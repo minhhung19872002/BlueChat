@@ -547,7 +547,7 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 }
                 else if (message.Type == "spotlight" && session is not null)
                 {
-                    room.Spotlight(session, message.Participant);
+                    room.Spotlight(session, message.Participant, message.On == true);
                 }
                 else if (message.Type == "state" && session is not null)
                 {

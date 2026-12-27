@@ -65,10 +65,10 @@ const { CallView, HAND_LOWER_MS } = await import("./CallView");
 const snapshot: CallSnapshot = {
   state: "connected", participants: [{ id: "bob", name: "Bob" }], video: new Map(), audio: [], speaker: null, micOn: true,
   cameraOn: false, error: null, sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [],
-  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
+  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlights: [], annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()), setShareSound: vi.fn(), pauseSharing: vi.fn(() => Promise.resolve()),
-  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn(), setBesideLayout: vi.fn(), leaveEverywhere: vi.fn(), turnOnRtt: vi.fn(), comment: vi.fn(() => true), typeRtt: vi.fn() } as unknown as CallConnection;
+  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), stopSpotlights: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn(), setBesideLayout: vi.fn(), leaveEverywhere: vi.fn(), turnOnRtt: vi.fn(), comment: vi.fn(() => true), typeRtt: vi.fn() } as unknown as CallConnection;
 
 const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
 vi.mock("../api/messageReports", async (original) => ({ ...(await original<object>()),
@@ -1218,6 +1218,21 @@ describe("call view", () => {
       permissions={15} me={org} onHangUp={() => undefined} />);
     fireEvent.click(screen.getByRole("button", { name: "Lower all hands" }));
     expect(connection.lowerHands).toHaveBeenCalledTimes(1);
+    // The spotlight from the people list, my own video included, and all of them ended at once (T-1024).
+    expect(screen.queryByRole("button", { name: /Stop all spotlights/ })).toBeNull();
+    const orgNode = org.replace(/-/g, "");
+    const bobNode = bob.replace(/-/g, "");
+    fireEvent.click(screen.getByRole("button", { name: "Spotlight Organiser for everyone" }));
+    expect(connection.setSpotlight).toHaveBeenLastCalledWith(orgNode, true);
+    rerender(<CallView snapshot={{ ...inRoom, spotlights: [orgNode, bobNode] }} connection={connection} callId="call-1" call={call} role={0}
+      permissions={15} me={org} onHangUp={() => undefined} />);
+    fireEvent.click(within(screen.getByRole("complementary", { name: "People" })).getByRole("button", { name: "End the spotlight on Bob" }));
+    expect(connection.setSpotlight).toHaveBeenLastCalledWith(bobNode, false);
+    fireEvent.click(screen.getByRole("button", { name: "Stop all spotlights (2)" }));
+    expect(connection.stopSpotlights).toHaveBeenCalledTimes(1);
+    rerender(<CallView snapshot={{ ...inRoom, spotlights: ["1", "2", "3", "4", "5", "6", "7"] }} connection={connection} callId="call-1" call={call} role={0}
+      permissions={15} me={org} onHangUp={() => undefined} />);
+    expect((screen.getByRole("button", { name: "Spotlight Organiser for everyone" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "End the meeting for everyone" }));
     expect(end).toHaveBeenCalledWith("call-1");
 
@@ -1668,12 +1683,12 @@ describe("call view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pin D for me" }));
     expect(view).toHaveBeenLastCalledWith({ screens: [], tiles: ["d", "a", "b", "c"], layers: [1, 1, 1, 1] });
     fireEvent.click(screen.getByRole("button", { name: "Spotlight A for everyone" }));
-    expect(connection.setSpotlight).toHaveBeenCalledWith("a");
+    expect(connection.setSpotlight).toHaveBeenCalledWith("a", true);
 
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     fireEvent.click(screen.getByRole("button", { name: "Speaker" }));
     expect(view).toHaveBeenLastCalledWith({ screens: [], tiles: ["d", "a", "b", "c"], layers: [2, 0, 0, 0] });
-    rerender(<CallView snapshot={{ ...many, spotlight: "b" }} connection={connection} callId="call-1" role={0} permissions={15} onHangUp={() => undefined} />);
+    rerender(<CallView snapshot={{ ...many, spotlights: ["b"] }} connection={connection} callId="call-1" role={0} permissions={15} onHangUp={() => undefined} />);
     expect(view).toHaveBeenLastCalledWith({ screens: [], tiles: ["b", "d", "a", "c"], layers: [2, 0, 0, 0] });
     expect(screen.getByLabelText("In the spotlight")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Hide my video" }));
@@ -1763,11 +1778,11 @@ describe("call view", () => {
   });
 
   it("lets the one in the spotlight leave it (T-680)", () => {
-    const { rerender } = render(<CallView snapshot={{ ...snapshot, spotlight: "bob" }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    const { rerender } = render(<CallView snapshot={{ ...snapshot, spotlights: ["bob"] }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     expect(screen.queryByRole("button", { name: "Exit spotlight" })).toBeNull();
-    rerender(<CallView snapshot={{ ...snapshot, spotlight: "me" }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    rerender(<CallView snapshot={{ ...snapshot, spotlights: ["me"] }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     fireEvent.click(screen.getByRole("button", { name: "Exit spotlight" }));
-    expect(connection.setSpotlight).toHaveBeenLastCalledWith(null);
+    expect(connection.setSpotlight).toHaveBeenLastCalledWith("me", false);
   });
 
   it("opens the sound and video dropdowns beside Mic and Camera, one at a time (T-678)", async () => {

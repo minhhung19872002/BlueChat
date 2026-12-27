@@ -13,7 +13,7 @@ const bobScreen = track("bob-screen");
 const base: CallSnapshot = {
   state: "connected", participants: [{ id: "ann", name: "Ann" }, { id: "bob", name: "Bob" }], video: new Map([["screen:ann", annScreen], ["screen:bob", bobScreen]]),
   audio: [], speaker: null, micOn: true, cameraOn: false, error: null, sharing: ["ann"], sharingScreen: false, sharingSound: false, onHold: false, held: [],
-  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null,
+  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlights: [], annotation: null, marks: [], onScreen: null,
   quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 const setView = vi.fn();

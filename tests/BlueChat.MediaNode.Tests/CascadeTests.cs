@@ -220,6 +220,16 @@ public sealed class CascadeTests : IAsyncLifetime
         await SendAsync(producer, new { v = 1, type = "stagelayout", layout = "speakers" });
         await NextAsync(second, "stagelayout", m => m.GetProperty("layout").GetString() == "speakers" && m.GetProperty("by").GetString() == "Producer");
 
+        // Everyone in the spotlight reaches them, and its end (T-1024).
+        var directorUser = Guid.NewGuid();
+        var director = await JoinAsync(_origin, Ticket(call, directorUser, "Director", CallPermissions.Moderate, "origin"));
+        var directorId = directorUser.ToString("N");
+        await SendAsync(director, new { v = 1, type = "spotlight", participant = p, on = true });
+        await SendAsync(director, new { v = 1, type = "spotlight", participant = directorId, on = true });
+        await NextAsync(second, "spotlight", m => string.Join(",", m.GetProperty("participants").EnumerateArray().Select(e => e.GetString())) == $"{p},{directorId}");
+        await SendAsync(director, new { v = 1, type = "spotlight", participant = (string?)null });
+        await NextAsync(second, "spotlight", m => m.GetProperty("participants").GetArrayLength() == 0);
+
         // The presenter leaves: gone from the viewer's roster too.
         Kept.Remove(viewer); // only rosters sent from now on count
         await presenter.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);

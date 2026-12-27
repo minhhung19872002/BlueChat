@@ -51,7 +51,7 @@ async function setup(size) {
   const meeting = created.meeting;
   const options = (await api(a, 'GET', `/api/v1/meetings/${meeting.id}/options`)).body.data;
   await api(a, 'PUT', `/api/v1/meetings/${meeting.id}/options`, { ...options, lobbyBypass: 'Invited', presenters: 'Organizers' });
-  const x = { page: a, a, b, c, d, e, ma, mb, mc, md, me: me_, title, meeting, code: meeting.joinCode,
+  const x = { page: a, size, a, b, c, d, e, ma, mb, mc, md, me: me_, title, meeting, code: meeting.joinCode,
     close: async () => {
       for (const p of pages) { const leave = control(p, 'Rời cuộc gọi'); if (await leave.isVisible().catch(() => false)) await leave.click().catch(() => undefined); }
       await api(a, 'POST', `/api/v1/meetings/${meeting.id}/cancel`);
@@ -115,6 +115,39 @@ const rows = [
     await tile(a, md.displayName).getByRole('button', { name: `Thôi làm nổi bật ${md.displayName}` }).click();
     await until(async () => !(await tiles(b).first().getByLabel('Đang được làm nổi bật').count()), 'the spotlight ends', 15000);
     void d;
+  } },
+  { id: 'T-1024', title: 'Nổi bật nhiều người, dừng tất cả', async check(x) {
+    const { a, b, ma, mb, mc, md, size } = x;
+    const lit = (page, m) => tile(page, m.displayName).getByLabel('Đang được làm nổi bật');
+    await tile(a, md.displayName).getByRole('button', { name: `Làm nổi bật ${md.displayName} cho mọi người` }).click();
+    await lit(a, md).waitFor();
+    await tile(a, mc.displayName).getByRole('button', { name: `Làm nổi bật ${mc.displayName} cho mọi người` }).click();
+    await lit(b, md).waitFor();
+    await lit(b, mc).waitFor();
+    // B sees both large beside each other.
+    await (await viewMenu(b)).getByRole('button', { name: 'Người nói' }).click();
+    await closeViewMenu(b);
+    const big = callView(b).locator('.bc-call-big');
+    await until(async () => (await big.count()) === 2, 'two large tiles', 15000);
+    await until(async () => (await big.locator('video').evaluateAll((all) => all.length === 2 && all.every((v) => v.videoWidth > 0))), 'both show video', 20000);
+    const boxes = [await big.nth(0).boundingBox(), await big.nth(1).boundingBox()];
+    if (Math.abs(boxes[0].width - boxes[1].width) > 2 || Math.abs(boxes[0].height - boxes[1].height) > 2) throw new Error('the large tiles differ in size');
+    await b.screenshot({ path: `accept/out/spotlights-two-${size.name}.png` });
+    // From the people list: B, then A's own video, whom B sees large as well.
+    await openPeople(a);
+    await personRow(a, mb.displayName).getByRole('button', { name: `Làm nổi bật ${mb.displayName} cho mọi người` }).click();
+    await personRow(a, ma.displayName).getByRole('button', { name: `Làm nổi bật ${ma.displayName} cho mọi người` }).click();
+    await until(async () => (await big.count()) === 3, 'three large tiles', 15000);
+    await b.screenshot({ path: `accept/out/spotlights-three-${size.name}.png` });
+    await a.screenshot({ path: `accept/out/spotlights-people-${size.name}.png` });
+    // B leaves the spotlight alone; the others stay in it.
+    await callView(b).getByRole('button', { name: 'Thôi làm nổi bật', exact: true }).click();
+    await people(a).getByRole('button', { name: 'Dừng mọi nổi bật (3)' }).click();
+    await until(async () => (await big.count()) === 1, 'one large tile again', 15000);
+    await people(a).getByRole('button', { name: /Dừng mọi nổi bật/ }).waitFor({ state: 'detached' });
+    await closePeople(a);
+    await (await viewMenu(b)).getByRole('button', { name: 'Lưới' }).click();
+    await closeViewMenu(b);
   } },
   { id: 'T-160', title: 'Bố cục Người nói và Nội dung', async check(x) {
     const { a, mc } = x;

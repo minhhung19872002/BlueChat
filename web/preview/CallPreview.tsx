@@ -12,7 +12,7 @@ const people = Array.from({ length: Number(new URLSearchParams(window.location.s
 const snapshot: CallSnapshot = {
   state: "connected", participants: people, video: new Map(), audio: [], speaker: "p1", micOn: true, cameraOn: false, error: null,
   sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null,
-  hands: ["p2", "p0"], reactions: [{ key: 1, participant: "p3", reaction: "applause" }], states: { p4: { mic: false, camera: false } }, spotlight: null, annotation: null, marks: [], onScreen: null, quality: "fair", talkingWhileMuted: false, deviceProblem: null, recording: false,
+  hands: ["p2", "p0"], reactions: [{ key: 1, participant: "p3", reaction: "applause" }], states: { p4: { mic: false, camera: false } }, spotlights: [], annotation: null, marks: [], onScreen: null, quality: "fair", talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 
 const call: CallInfo = {
@@ -56,7 +56,7 @@ function camera(): MediaStreamTrack {
 }
 
 export function CallPreview() {
-  const [spotlight, setSpotlight] = useState<string | null>(null);
+  const [spotlights, setSpotlights] = useState<string[]>([]);
   const [share] = useState(() => (new URLSearchParams(window.location.search).has("share") ? sharedScreen() : null));
   // ?call&share&marks: Lan lets others mark her screen (T-366); one stroke is there, mine are added.
   const marking = new URLSearchParams(window.location.search).has("marks");
@@ -66,16 +66,16 @@ export function CallPreview() {
     // A steady level so the mic volume indicator shows (T-333).
     onMicLevel: (listener: (level: number) => void) => { listener(0.6); return () => undefined; },
     localStream: null, selfId: "me", setMic: () => undefined, setCamera: async () => undefined, setHold: () => undefined, setHand: () => undefined,
-    react: () => undefined, setView: () => undefined, setSpotlight: setSpotlight, shareScreen: async () => undefined, stopSharing: async () => undefined,
+    react: () => undefined, setView: () => undefined, setSpotlight: (id: string, on: boolean) => setSpotlights((now) => on ? [...now, id] : now.filter((x) => x !== id)), stopSpotlights: () => setSpotlights([]), shareScreen: async () => undefined, stopSharing: async () => undefined,
     annotate: () => undefined, clearMarks: () => setMarks([]), localScreen: null,
     mark: (id: string, color: number, points: number[]) => setMarks((current) => [...current, { participant: "me", id, color, points }]),
   } as unknown as CallConnection;
   const [face] = useState(() => (new URLSearchParams(window.location.search).has("beside") ? camera() : null));
   // ?call&share&two: a second person shares at the same time (T-959).
   const two = new URLSearchParams(window.location.search).has("two");
-  const shown = share ? { ...snapshot, spotlight, sharing: two ? ["p1", "p2"] : ["p1"], video: new Map([["screen:p1", share], ...(two ? [["screen:p2", share] as const] : []), ...(face ? [["p1", face] as const] : [])]),
+  const shown = share ? { ...snapshot, spotlights, sharing: two ? ["p1", "p2"] : ["p1"], video: new Map([["screen:p1", share], ...(two ? [["screen:p2", share] as const] : []), ...(face ? [["p1", face] as const] : [])]),
     sharingScreen: true, annotation: marking ? "p1" : null, marks,
-    states: face ? { ...snapshot.states, p1: { mic: true, camera: true, beside: true } } : snapshot.states } : { ...snapshot, spotlight };
+    states: face ? { ...snapshot.states, p1: { mic: true, camera: true, beside: true } } : snapshot.states } : { ...snapshot, spotlights };
   // ?call&options: a meeting's call, so its options open from the controls (T-374; the page routes the API).
   const meetingId = new URLSearchParams(window.location.search).has("options") ? "preview-meeting" : null;
   // "&watermark" draws the meeting watermarks (T-596) over shared content and video.

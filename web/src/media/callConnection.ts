@@ -175,8 +175,8 @@ export interface CallSnapshot {
   reactions: FlyingReaction[];
   /** Others' microphone and camera as they say (T-157), by participant id. */
   states: Record<string, { mic: boolean; camera: boolean; beside?: boolean; side?: BesideSide; size?: number }>;
-  /** In the spotlight for everyone (T-162). */
-  spotlight: string | null;
+  /** In the spotlight for everyone, first come first (T-162, T-1024). */
+  spotlights: string[];
   /** Whose shared screen takes marks now (T-366), and the strokes on it. */
   annotation: string | null;
   marks: ScreenMark[];
@@ -277,7 +277,7 @@ export class CallConnection {
     this.pc = this.newPeer();
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
       sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null,
-      hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
+      hands: [], reactions: [], states: {}, spotlights: [], annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
       musicMode: readDevicePrefs().musicMode };
   }
 
@@ -636,9 +636,14 @@ export class CallConnection {
     this.send({ type: "onscreen", participants });
   }
 
-  /** The organiser puts someone in the spotlight for everyone, or ends it (T-162). */
-  setSpotlight(participant: string | null): void {
-    this.send({ type: "spotlight", participant });
+  /** An organiser or presenter puts someone in the spotlight for everyone, or takes them out (T-162, T-1024); I may take myself out (T-680). */
+  setSpotlight(participant: string, on: boolean): void {
+    this.send({ type: "spotlight", participant, on });
+  }
+
+  /** "Stop all spotlights" (T-1024). */
+  stopSpotlights(): void {
+    this.send({ type: "spotlight", participant: null });
   }
 
   private view: { screens: string[]; tiles: string[]; layers: number[] } | null = null;
@@ -1166,7 +1171,7 @@ export class CallConnection {
         }
         break;
       case "spotlight":
-        this.update({ spotlight: typeof message.participant === "string" ? message.participant : null });
+        this.update({ spotlights: Array.isArray(message.participants) ? message.participants.filter((id): id is string => typeof id === "string") : [] });
         break;
       case "recording":
         this.update({ recording: message.on === true });

@@ -2690,6 +2690,8 @@
     "unpin": "Unpin {name}",
     "spotlight": "Spotlight {name} for everyone",
     "stopSpotlight": "End the spotlight on {name}",
+    "stopAllSpotlights": "Stop all spotlights ({count})",
+    "spotlightsFull": "Up to seven people can be in the spotlight.",
     "inSpotlight": "In the spotlight",
     "pages": "Pages",
     "previousPage": "Previous page",

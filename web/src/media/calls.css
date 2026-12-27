@@ -330,6 +330,18 @@
 }
 .bc-call-grid[data-layout="speaker"] .bc-call-big { grid-column: 1 / -1; aspect-ratio: auto; block-size: 100%; min-block-size: 0; }
 .bc-call-grid[data-layout="speaker"] .bc-call-tile:not(.bc-call-big) { aspect-ratio: auto; block-size: var(--bc-call-strip, 7.5rem); }
+/* Several people in the spotlight share the large area (T-1024): twelve columns, so that two, three or four beside each other and the strip's three all fit. */
+.bc-call-grid[data-layout="speaker"][data-bigs] {
+  --bc-big-rows: var(--bc-big-rows-wide);
+  --bc-big-span: var(--bc-big-span-wide);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--bc-big-rows), minmax(0, 1fr)) auto;
+}
+.bc-call-grid[data-layout="speaker"][data-bigs] .bc-call-big { grid-column: span var(--bc-big-span); }
+.bc-call-grid[data-layout="speaker"][data-bigs] .bc-call-tile:not(.bc-call-big) { grid-column: span 4; }
+@media (max-aspect-ratio: 1 / 1) {
+  .bc-call-grid[data-layout="speaker"][data-bigs] { --bc-big-rows: var(--bc-big-rows-tall); --bc-big-span: var(--bc-big-span-tall); }
+}
 /* The strip's top edge, dragged to resize it (T-353); outside the grid's cells. */
 .bc-call-grid[data-layout="speaker"] { position: relative; }
 .bc-call-strip-edge { position: absolute; inset-inline: 0; inset-block-end: calc(var(--bc-call-strip, 7.5rem) + 0.125rem); block-size: 0.5rem; z-index: 2;

@@ -2690,6 +2690,8 @@
     "unpin": "Bỏ ghim {name}",
     "spotlight": "Làm nổi bật {name} cho mọi người",
     "stopSpotlight": "Thôi làm nổi bật {name}",
+    "stopAllSpotlights": "Dừng mọi nổi bật ({count})",
+    "spotlightsFull": "Chỉ làm nổi bật được tối đa bảy người.",
     "inSpotlight": "Đang được làm nổi bật",
     "pages": "Trang",
     "previousPage": "Trang trước",
