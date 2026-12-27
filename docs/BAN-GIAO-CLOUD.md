@@ -17,6 +17,8 @@ rồi mới áp lên CSDL dev, 3662 tin nhắn, 314 nhóm và 266 cuộc họp c
 - P-CHAT-27 (khách theo `guestAccess`) với BlueID dev 1.89 và một khách thật, 27/12: Admin thử bật, tắt, bật lại, đạt. Kênh riêng tư khi khách trở lại mới có phép thử tự động (`GroupTeamsTests.cs`).
 
 ## Kết quả kiểm trên máy của Hung, với gói BlueID.AspNetCore 1.26.0 thật
+- **28/12 sáng, mã `8d60c8f2`** (thêm T-1021 tới T-1025): đủ mọi lớp test tích hợp máy chủ, 933 đạt; web 1755/1755; media node 51/51. Một phép thử đỏ ở lượt đầu
+  (`CrossAccessTests` chưa biết địa chỉ ghi chú của chat) đã bổ sung và chạy lại đạt. E2E với BlueID dev: T-161, T-162, T-1024, T-1025 đạt ở cả hai khổ.
 - **28/12, mã `a26e8073`** (thêm T-1018, T-1019, T-1020): đủ mọi lớp test tích hợp máy chủ, 923 đạt, 0 đỏ; web 1742/1742. Media node 50/50 và bộ ghi 20/20
   chạy trên `b23998e0`. E2E với BlueID dev và bộ ghi thật: townhall 3/3 (có T-1020, tua lại khi đang phát), ở cả hai khổ. Migration `Rewinds` (một bảng mới) đã
   chạy trên CSDL dev; phần giữ lại và dòng của nó được xoá khi sự kiện kết thúc.
