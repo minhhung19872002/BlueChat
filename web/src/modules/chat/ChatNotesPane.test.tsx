@@ -56,6 +56,30 @@ describe("a group chat's notes (T-1023)", () => {
     expect(api.saveChatNotes).toHaveBeenCalledTimes(1);
   });
 
+  it("saves the text being written when the page itself goes away, and has the browser ask when it is too long for that (BUG-375)", async () => {
+    api.chatNotes.mockResolvedValue(note("<p>Plan</p>", 1));
+    api.chatNotePeople.mockResolvedValue([]);
+    api.saveChatNotes.mockResolvedValue(note("<p>Half</p>", 2));
+    const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    render(pane());
+    fireEvent.click(await screen.findByRole("button", { name: "Edit the note" }));
+    const box = screen.getByRole("textbox", { name: "Chat notes" });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(api.saveChatNotes).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: "<p>Half</p>" } });
+    expect(asks()).toBe(false);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(api.saveChatNotes).toHaveBeenCalledWith("c1", "<p>Half</p>", 1);
+    window.dispatchEvent(new Event("pageshow"));
+    fireEvent.change(box, { target: { value: `<p>${"ghi chú ".repeat(6000)}</p>` } });
+    expect(asks()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(asks()).toBe(false);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(api.saveChatNotes).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event("pageshow"));
+  });
+
   it("only reads for a guest", async () => {
     api.chatNotes.mockResolvedValue(note("<p>Plan</p>", 1));
     api.chatNotePeople.mockResolvedValue([]);

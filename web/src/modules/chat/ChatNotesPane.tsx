@@ -27,6 +27,6 @@ export function ChatNotesPane({ conversationId, canEdit, external = false, nameO
     <header><h2>{t("chatNotes.title")}</h2>
       <button type="button" className="bc-chat-more" aria-label={t("chatNotes.close")} onClick={onClose}>×</button></header>
     {external && <p className="bc-chat-status">{t("chatNotes.ownOrganisation")}</p>}
-    <SharedNotesEditor source={source} label={t("chatNotes.title")} canEdit={canEdit} nameOf={nameOf} saveOnLeave />
+    <SharedNotesEditor source={source} label={t("chatNotes.title")} canEdit={canEdit} nameOf={nameOf} />
   </aside>;
 }

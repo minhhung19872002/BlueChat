@@ -12,7 +12,7 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 afterEach(cleanup);
 
 const note = { html: "<p>Rules</p>", text: "Rules", version: 3, updatedBy: "u1", updatedAt: "2026-11-29T00:00:00Z" };
-const base = { loading: false, canEdit: true, nameOf: () => "Lan", formatTime: () => "today", onReload: vi.fn() };
+const base = { loading: false, canEdit: true, nameOf: () => "Lan", formatTime: () => "today", onReload: vi.fn(), onLeave: () => undefined };
 
 describe("channel note", () => {
   it("shows the note and saves an edit from the version it started from", async () => {
@@ -30,14 +30,14 @@ describe("channel note", () => {
     const { ApiError } = await import("../../api/client");
     const onReload = vi.fn();
     const onSave = vi.fn().mockRejectedValue(new ApiError(409, "note_changed", "Someone saved"));
-    const { rerender } = render(<ChannelNotePanel {...base} note={note} onSave={onSave} onReload={onReload} />);
+    const { rerender } = render(<ChannelNotePanel {...base} note={note} onSave={onSave} onLeave={() => undefined} onReload={onReload} />);
     fireEvent.click(screen.getByRole("button", { name: "notes.edit" }));
     fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "notes.editor" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "notes.reload" }));
     expect(onReload).toHaveBeenCalled();
-    rerender(<ChannelNotePanel {...base} canEdit={false} note={note} onSave={onSave} onReload={onReload} />);
+    rerender(<ChannelNotePanel {...base} canEdit={false} note={note} onSave={onSave} onLeave={() => undefined} onReload={onReload} />);
     expect(screen.queryByRole("button", { name: "notes.edit" })).toBeNull();
   });
 

@@ -18,10 +18,8 @@ export interface NotesSource {
 }
 
 /** One page several people write: read, edit, tick, and reload when someone else saves. */
-export function SharedNotesEditor({ source, label, canEdit, nameOf, saveOnLeave = false }: {
+export function SharedNotesEditor({ source, label, canEdit, nameOf }: {
   source: NotesSource; label: string; canEdit: boolean; nameOf: (userId: string) => string;
-  /** Text not saved yet is saved when the page is closed, unless someone else changed it meanwhile. */
-  saveOnLeave?: boolean;
 }) {
   const { i18n } = useTranslation();
   const [note, setNote] = useState<ChannelNote | undefined>(undefined);
@@ -43,7 +41,8 @@ export function SharedNotesEditor({ source, label, canEdit, nameOf, saveOnLeave 
   return <ChannelNotePanel note={note} loading={note === undefined} canEdit={canEdit} editorLabel={label}
     nameOf={(id) => nameOf(id) || (people.find((person) => person.id === id)?.label ?? "")} formatTime={(iso) => time.format(new Date(iso))}
     onSave={async (html, baseVersion) => { take(await source.save(html, baseVersion)); }} onReload={load}
-    onLeave={saveOnLeave ? (html, baseVersion) => void source.save(html, baseVersion).catch(() => undefined) : undefined}
+    // Not over what someone else saved meanwhile: the version it started from is named, and refused then.
+    onLeave={(html, baseVersion) => void source.save(html, baseVersion).catch(() => undefined)}
     checklist={{ mentionItems: people, onEdit: loadPeople, latest: () => source.load().then(take),
       onTick: async (itemId, checked) => { take(await source.tick(itemId, checked)); } }} />;
 }

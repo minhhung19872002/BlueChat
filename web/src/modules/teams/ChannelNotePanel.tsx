@@ -2,9 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
 import type { ChannelNote } from "../../api/types";
+import { onLeaving } from "../../api/leaving";
+import { useAskBeforeLeaving } from "../chat/useAskBeforeLeaving";
 import { applyTicks, tickChanges } from "../chat/checklist";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "../chat/RichEditor";
 import { SafeHtml } from "../chat/SafeHtml";
+
+/** The most a page going away can still send: browsers refuse a larger "keepalive" body (64 KB, all such requests together). */
+const LEAVING_BYTES = 48_000;
 
 /** A channel's Notes tab (T-084): read the shared page, edit it, and on a clash with someone else's save keep your text
  * and offer to reload. */
@@ -18,8 +23,9 @@ export function ChannelNotePanel({ note, loading, canEdit, nameOf, formatTime, o
   onReload: () => void;
   /** What the editor is named for screen readers; a channel's note unless told otherwise (BUG-116). */
   editorLabel?: string;
-  /** Gone from the screen with text written and not saved (T-1023): that text and the version it started from. */
-  onLeave?: (html: string, baseVersion: number) => void;
+  /** Gone from the screen, or the page itself closed, with text written and not saved (T-1023, BUG-375): that text and the version it
+   * started from. */
+  onLeave: (html: string, baseVersion: number) => void;
   /** Mentions and checklists (T-982), where the note has them: a meeting's. */
   checklist?: {
     mentionItems: MentionItem[];
@@ -41,8 +47,13 @@ export function ChannelNotePanel({ note, loading, canEdit, nameOf, formatTime, o
   const [base, setBase] = useState<ChannelNote | null>(null);
   const editor = useRef<RichEditorHandle>(null);
   const leaving = useRef<() => void>(() => undefined);
-  leaving.current = () => { if (editing && base && html !== base.html) onLeave?.(html, base.version); };
-  useEffect(() => () => leaving.current(), []);
+  leaving.current = () => { if (editing && base && html !== base.html) onLeave(html, base.version); };
+  useEffect(() => {
+    const off = onLeaving(() => leaving.current());
+    return () => { off(); leaving.current(); };
+  }, []);
+  // Too long to be sent while the page closes: the browser asks first.
+  useAskBeforeLeaving(editing && base !== null && html !== base.html && new Blob([html]).size > LEAVING_BYTES);
   useEffect(() => {
     if (!editing || !note || !base || note.version <= base.version) return;
     // Items ticked meanwhile are no clash: they show in the text being written, which then starts from that version.
