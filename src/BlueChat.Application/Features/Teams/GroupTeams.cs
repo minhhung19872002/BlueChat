@@ -52,6 +52,18 @@ public sealed class GroupTeams(BlueChatDbContext db, ITenantContext tenant, Team
         var teamIds = teams.Select(t => t.Id).ToList();
         var inTeams = (await db.TeamMembers.AsNoTracking().Where(m => teamIds.Contains(m.TeamId)).Select(m => new { m.TeamId, m.UserId, m.Role }).ToListAsync(ct))
             .ToLookup(m => m.TeamId);
+        // Someone kept out who is no longer in the group gets nothing back when they are in it again.
+        var keptOut = await db.TeamMembers.IgnoreQueryFilters().Where(m => m.TenantId == tenantId && m.KeptOut).ToListAsync(ct);
+        foreach (var row in keptOut)
+        {
+            if (groups.FirstOrDefault(g => g.BlueIdGroupId == teams.FirstOrDefault(t => t.Id == row.TeamId)?.GroupId) is { } group
+                && !inGroups[group.Id].Contains(row.UserId) && !group.OwnerIds.Contains(row.UserId))
+            {
+                row.KeptOut = false;
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
         foreach (var group in groups)
         {
             // Owners are people of the team even when the group does not list them as members. Guests are in it only while the organisation lets
@@ -66,7 +78,7 @@ public sealed class GroupTeams(BlueChatDbContext db, ITenantContext tenant, Team
                 continue;
             }
 
-            await SyncAsync(tenantId, group, wanted, ct);
+            await SyncAsync(tenantId, group, wanted, inGroups[group.Id].Concat(group.OwnerIds).ToHashSet(), ct);
         }
     }
 
@@ -75,7 +87,8 @@ public sealed class GroupTeams(BlueChatDbContext db, ITenantContext tenant, Team
 
     private static TeamVisibility PrivacyOf(DirectoryGroup group) => group.Visibility == "PUBLIC" ? TeamVisibility.Public : TeamVisibility.Private;
 
-    private async Task SyncAsync(Guid tenantId, DirectoryGroup group, Dictionary<Guid, TeamMemberRole> wanted, CancellationToken ct)
+    private async Task SyncAsync(Guid tenantId, DirectoryGroup group, Dictionary<Guid, TeamMemberRole> wanted, HashSet<Guid> inGroup,
+        CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // One team per group is also a database rule; the lock keeps two nodes from running into it.
@@ -115,7 +128,8 @@ public sealed class GroupTeams(BlueChatDbContext db, ITenantContext tenant, Team
             }
 
             member.DeletedAt = now;
-            await PrivateChannels.LeaveAllAsync(db, team.Id, member.UserId, now, ct);
+            member.KeptOut = inGroup.Contains(member.UserId);
+            await PrivateChannels.LeaveAllAsync(db, team.Id, member.UserId, now, ct, handOver: true);
             await TeamTags.UntagAsync(db, team.Id, member.UserId, now, ct);
             await access.CloseChannelPostsAsync(team.Id, member.UserId, now, ct);
         }
@@ -123,8 +137,15 @@ public sealed class GroupTeams(BlueChatDbContext db, ITenantContext tenant, Team
         var added = wanted.Keys.Where(id => !told.Contains(id)).ToList();
         // Someone already in 1,000 teams is not added (T-332).
         var full = await TeamLimits.AtTeamLimitAsync(db, added, ct);
+        var before = await db.TeamMembers.IgnoreQueryFilters().Where(m => m.TenantId == tenantId && m.TeamId == team.Id && m.KeptOut && added.Contains(m.UserId)).ToListAsync(ct);
         foreach (var userId in added.Where(id => !full.Contains(id)))
         {
+            foreach (var row in before.Where(m => m.UserId == userId))
+            {
+                row.KeptOut = false;
+                await PrivateChannels.ReturnAsync(db, team.Id, userId, row.DeletedAt!.Value, ct);
+            }
+
             db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = userId, Role = wanted[userId] });
             told.Add(userId);
         }

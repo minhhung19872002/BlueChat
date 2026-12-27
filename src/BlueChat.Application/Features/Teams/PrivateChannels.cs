@@ -27,8 +27,10 @@ public static class PrivateChannels
             .Select(item => (ChannelMemberRole?)item.Role).FirstOrDefaultAsync(ct);
 
     /// <summary>Takes the person out of every private channel of the team; refused while they are the last owner of one of
-    /// them ("can't be removed … if they're the last owner of one or more private channels"). The caller saves.</summary>
-    public static async Task LeaveAllAsync(BlueChatDbContext db, Guid teamId, Guid userId, DateTimeOffset now, CancellationToken ct)
+    /// them ("can't be removed … if they're the last owner of one or more private channels"). Whoever leaves because the directory or a rule says
+    /// so is not kept for that (<paramref name="handOver"/>): "a member of the private channel is automatically promoted to be the private channel
+    /// owner" (learn.microsoft.com/en-us/microsoftteams/private-channels, updated 2026-10-07, read 2026-12-27; BUG-365). The caller saves.</summary>
+    public static async Task LeaveAllAsync(BlueChatDbContext db, Guid teamId, Guid userId, DateTimeOffset now, CancellationToken ct, bool handOver = false)
     {
         // People of shared channels keep them when they leave the parent team: they need not be in it (T-072). Private
         // channels go, deleted ones too: a restored channel must not bring back someone who left the team meanwhile.
@@ -37,6 +39,12 @@ public static class PrivateChannels
         var rows = await db.ChannelMembers.Where(item => item.TeamId == teamId && item.UserId == userId && !shared.Contains(item.ChannelId)).ToListAsync(ct);
         foreach (var row in rows.Where(item => item.Role == ChannelMemberRole.Owner))
         {
+            if (handOver)
+            {
+                await HandOverAsync(db, row, ct);
+                continue;
+            }
+
             var live = await db.Channels.AnyAsync(channel => channel.Id == row.ChannelId, ct);
             if (live && !await db.ChannelMembers.AnyAsync(item => item.ChannelId == row.ChannelId && item.UserId != userId && item.Role == ChannelMemberRole.Owner, ct))
             {
@@ -47,6 +55,45 @@ public static class PrivateChannels
         foreach (var row in rows)
         {
             row.DeletedAt = now;
+        }
+    }
+
+    /// <summary>The one longest in the channel owns it when its last owner leaves; a guest cannot, and with nobody else it has no owner.</summary>
+    private static async Task HandOverAsync(BlueChatDbContext db, ChannelMember leaving, CancellationToken ct)
+    {
+        // As they are now, not as saved: others may be leaving in the same change.
+        var others = (await db.ChannelMembers.Where(item => item.ChannelId == leaving.ChannelId && item.UserId != leaving.UserId).ToListAsync(ct))
+            .Where(item => item.DeletedAt is null).ToList();
+        if (others.Any(item => item.Role == ChannelMemberRole.Owner))
+        {
+            return;
+        }
+
+        var ids = others.Select(item => item.UserId).ToList();
+        var able = await db.Users.Where(user => ids.Contains(user.Id) && user.Status == UserStatus.Active && !user.IsGuest && user.ExternalTenantId == null)
+            .Select(user => user.Id).ToListAsync(ct);
+        if (others.Where(item => able.Contains(item.UserId)).OrderBy(item => item.CreatedAt).ThenBy(item => item.Id).FirstOrDefault() is { } next)
+        {
+            next.Role = ChannelMemberRole.Owner;
+        }
+    }
+
+    /// <summary>Gives someone let into the team again what they had there until <paramref name="leftAt"/>: private channels and tags still there. The
+    /// caller saves.</summary>
+    public static async Task ReturnAsync(BlueChatDbContext db, Guid teamId, Guid userId, DateTimeOffset leftAt, CancellationToken ct)
+    {
+        var live = await db.Channels.Where(channel => channel.TeamId == teamId && channel.Type == ChannelType.Private).Select(channel => channel.Id).ToListAsync(ct);
+        foreach (var row in await db.ChannelMembers.IgnoreQueryFilters().Where(item => item.TenantId == db.CurrentTenantId && item.TeamId == teamId
+                     && item.UserId == userId && item.DeletedAt == leftAt && live.Contains(item.ChannelId)).ToListAsync(ct))
+        {
+            row.DeletedAt = null;
+        }
+
+        var tags = await db.TeamTags.Where(tag => tag.TeamId == teamId).Select(tag => tag.Id).ToListAsync(ct);
+        foreach (var row in await db.TeamTagMembers.IgnoreQueryFilters().Where(item => item.TenantId == db.CurrentTenantId && item.TeamId == teamId
+                     && item.UserId == userId && item.DeletedAt == leftAt && tags.Contains(item.TagId)).ToListAsync(ct))
+        {
+            row.DeletedAt = null;
         }
     }
 }

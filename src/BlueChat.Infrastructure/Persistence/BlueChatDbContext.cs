@@ -445,6 +445,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // One active membership per person and team is a database rule (lesson 1).
             e.HasIndex(x => new { x.TeamId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId });
+            e.HasIndex(x => x.TenantId).HasFilter("kept_out");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

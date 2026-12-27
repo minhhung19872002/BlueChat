@@ -65,6 +65,12 @@ public sealed class GroupTeamsTests(StackFixture stack)
         var posts = $"/api/v1/teams/{id}/channels/{team.GetProperty("channels")[0].GetProperty("id").GetGuid()}/posts";
         (await org.Gia.Client.GetAsync(posts)).StatusCode.Should().Be(HttpStatusCode.OK);
 
+        var secret = (await StackFixture.DataAsync(await org.Ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels",
+            new { name = "Kín", type = (int)ChannelType.Private, memberIds = new[] { org.Gia.Id } }))).GetProperty("id").GetGuid();
+        async Task<bool> SeesSecretAsync(Person who) => (await TeamsAsync(who)).SelectMany(t => t.GetProperty("channels").EnumerateArray())
+            .Any(c => c.GetProperty("id").GetGuid() == secret);
+        (await SeesSecretAsync(org.Gia)).Should().BeTrue();
+
         // Only the event says it: no group changed. Gia is still in the group at BlueID.
         stack.BlueId.SetGuestsMayAccessGroups(org.Tid, false);
         await PushAsync(org.Tid, false);
@@ -77,6 +83,38 @@ public sealed class GroupTeamsTests(StackFixture stack)
         await SyncAsync(org.Tid);
         (await TeamsAsync(org.Gia)).Should().ContainSingle().Which.GetProperty("id").GetGuid().Should().Be(id);
         (await org.Gia.Client.GetAsync(posts)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SeesSecretAsync(org.Gia)).Should().BeTrue("they were in the group all along");
+
+        // Out of the group while guests are not let in, then in it again: that is someone added, who is added to private channels anew.
+        stack.BlueId.SetGuestsMayAccessGroups(org.Tid, false);
+        await SyncAsync(org.Tid);
+        stack.BlueId.PutCollaborationGroup(org.Tid, org.Group, "Đối tác", [org.Ben.Subject], [org.Ann.Subject]);
+        await SyncAsync(org.Tid);
+        stack.BlueId.SetGuestsMayAccessGroups(org.Tid, true);
+        stack.BlueId.PutCollaborationGroup(org.Tid, org.Group, "Đối tác", [org.Ben.Subject, org.Gia.Subject], [org.Ann.Subject]);
+        await SyncAsync(org.Tid);
+        (await TeamsAsync(org.Gia)).Should().ContainSingle();
+        (await SeesSecretAsync(org.Gia)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task The_last_owner_of_a_private_channel_leaves_with_the_group_and_the_channel_passes_to_a_member()
+    {
+        // BUG-365: they could not be taken out, and stayed in the team with all they could read.
+        var org = await OrgAsync("Hand Co");
+        stack.BlueId.PutCollaborationGroup(org.Tid, org.Group, "Kín đáo", [org.Ben.Subject, org.Cat.Subject, org.Gia.Subject], [org.Ann.Subject]);
+        await SyncAsync(org.Tid);
+        var id = (await TeamsAsync(org.Ann))[0].GetProperty("id").GetGuid();
+        var secret = (await StackFixture.DataAsync(await org.Ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels",
+            new { name = "Kín", type = (int)ChannelType.Private, memberIds = new[] { org.Gia.Id } }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await org.Ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels/{secret}/members", new { userIds = new[] { org.Ben.Id } }));
+
+        stack.BlueId.PutCollaborationGroup(org.Tid, org.Group, "Kín đáo", [org.Ben.Subject, org.Gia.Subject], [org.Cat.Subject]);
+        await SyncAsync(org.Tid);
+        (await TeamsAsync(org.Ann)).Should().BeEmpty();
+        (await StackFixture.DataAsync(await org.Ben.Client.GetAsync($"/api/v1/teams/{id}/channels/{secret}/members"))).EnumerateArray()
+            .ToDictionary(m => m.GetProperty("userId").GetGuid(), m => m.GetProperty("role").GetInt32())
+            .Should().BeEquivalentTo(new Dictionary<Guid, int> { [org.Ben.Id] = (int)ChannelMemberRole.Owner, [org.Gia.Id] = (int)ChannelMemberRole.Member });
     }
 
     private async Task PushAsync(string tid, bool allowed)

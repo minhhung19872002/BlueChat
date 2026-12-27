@@ -10,7 +10,7 @@ Không có mật khẩu, khoá hay token trong tệp này. Bản bàn giao gốc
 Sáu migration của phiên cloud, chỉ thêm bảng hoặc cột: `InvitationReplies`, `FollowNewPosts`, `TeamLabelForwarding`, `ScheduledPosts`,
 `MeetingLinkSecrets`, `RepliesLimited`. Sau đó có thêm `MeetingLocation` (T-1006) và `MeetingProposalsAndOccurrencePlaces` (T-1006, T-1007): chỉ thêm cột cho phép trống. Đã chạy trên CSDL dev có dữ liệu:
 sáu migration đầu không làm đổi số dòng của 155 bảng có sẵn; `MeetingLocation` chạy sau, 264 cuộc họp còn nguyên. Năm migration cuối (tới `CollaborationGroupTeams`, P-CHAT-24) cũng chỉ thêm cột và một chỉ mục: thử trên bản sao
-rồi mới áp lên CSDL dev, 3662 tin nhắn, 314 nhóm và 266 cuộc họp còn nguyên. `OccurrenceRemovals` (T-1013) thêm một cột, đã chạy trên CSDL dev. `GroupGuestAccess` (D157) và `SingleOccurrences` (T-1014) mỗi cái thêm một cột, chưa chạy trên CSDL dev.
+rồi mới áp lên CSDL dev, 3662 tin nhắn, 314 nhóm và 266 cuộc họp còn nguyên. `OccurrenceRemovals` (T-1013) thêm một cột, đã chạy trên CSDL dev. `GroupGuestAccess` (D157) và `SingleOccurrences` (T-1014) mỗi cái thêm một cột, `KeptOutMembers` (D157) thêm một cột và thay chỉ mục `ix_team_members_tenant_id` (chỉ mục tenant + người vẫn còn), chưa chạy trên CSDL dev.
 - E2E với BlueID dev thật (1.87, 27/12): đạt mọi nhóm đã chạy — teams, channels, chat-a/b/c, activity, search, files, shell, admin, compliance, apps, calls, channel-meet, meeting-link, meeting-a/b/c/d, webinar, townhall, calendar (T-1013), group-teams (P-CHAT-24). Vài mục trượt khi hai lượt chạy chồng nhau, chạy lại riêng thì đạt. Chưa chạy: bots, webhooks, org-apps, org-tiles. Lỗi thật tìm được: BUG-363, BUG-364.
 
 ## Kết quả kiểm trên máy của Hung, với gói BlueID.AspNetCore 1.26.0 thật
@@ -41,7 +41,7 @@ máy này); cài và chia sẻ trên điện thoại thật; trình đọc màn 
 - Hiện lịch Outlook hoặc Google trong BlueChat: chờ Hung quyết.
 
 ## Mã còn trống
-T-1015, BUG-365, D158. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
+T-1015, BUG-366, D158. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
 
 ## Còn hiệu lực từ trước
 - `BlueID.AspNetCore` đang dùng 1.26.0, đã có bản mới hơn, chưa nâng.

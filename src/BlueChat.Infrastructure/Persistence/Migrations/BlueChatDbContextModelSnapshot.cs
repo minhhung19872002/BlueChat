@@ -8607,6 +8607,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<bool>("KeptOut")
+                        .HasColumnType("boolean")
+                        .HasColumnName("kept_out");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -8641,7 +8645,8 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasName("pk_team_members");
 
                     b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_team_members_tenant_id");
+                        .HasDatabaseName("ix_team_members_tenant_id")
+                        .HasFilter("kept_out");
 
                     b.HasIndex("TeamId", "UserId")
                         .IsUnique()

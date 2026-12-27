@@ -3504,7 +3504,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Xoá nhóm ở BlueID thì nhóm chat ẩn đi, dữ liệu giữ nguyên; khôi phục nhóm thì đúng nhóm chat đó trở lại.
 - Các nhóm này không hết hạn theo chính sách của BlueChat, không hiện trong danh sách nhóm để tham gia, và không nằm trong bước bàn giao, gỡ
   thành viên của BlueAdmin (BlueID làm việc đó). Chính sách riêng tư của nhãn không đổi được nhóm này.
-- Người đang bị khoá không ở trong nhóm chat, được thêm lại khi mở khoá (nhưng phải được thêm lại vào kênh riêng tư). Chưa báo trong mục Hoạt động
+- Người đang bị khoá không ở trong nhóm chat, được thêm lại khi mở khoá (cả vào kênh riêng tư, D157). Chưa báo trong mục Hoạt động
   khi được thêm qua danh bạ.
 - BlueAdmin (hợp đồng 5.4 và 10.6): `GET /blueadmin/v1/groups/{id}` trả `state` (`PENDING`, `PROVISIONED`, `CLOSED`) và liên kết mở nhóm chat; báo
   cáo `groupActivity` có một dòng mỗi nhóm chưa xoá: ngày cuối có người viết, số tin trong kênh, số người viết trong kỳ.
@@ -3512,7 +3512,8 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 ## D157. Khách trong nhóm cộng tác theo thiết lập chung của tổ chức (2026-12-27, hợp đồng BlueID 1.89)
 
 - Tổ chức tắt quyền của khách ở mọi nhóm cộng tác thì khách ra khỏi các nhóm chat tương ứng: không thấy nhóm, không đọc được bài, tệp. Ở BlueID họ vẫn
-  là thành viên, nên bật lại là vào lại ngay, nhưng phải được thêm lại vào kênh riêng tư (như người được mở khoá, D156).
+  là thành viên, nên bật lại là vào lại ngay, cả các kênh riêng tư và thẻ nhắc tên đã có (người được mở khoá cũng vậy). Ai bị gỡ khỏi nhóm
+  rồi được thêm lại thì phải được thêm lại vào kênh riêng tư, như Teams.
 - Quyết theo `guestAccess` của từng nhóm, không theo `allowGuests` (chỉ nói có thêm khách mới được không). BlueID cũ hơn 1.89 không trả trường này: khách
   được xem.
 - Thiết lập đổi mà không nhóm nào đổi, nên không có trong `groups/delta`: mỗi lượt đồng bộ đọc lại danh sách nhóm cộng tác, sự kiện

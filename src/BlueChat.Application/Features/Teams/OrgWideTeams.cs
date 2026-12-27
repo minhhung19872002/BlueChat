@@ -65,7 +65,7 @@ public sealed class OrgWideTeams(BlueChatDbContext db, ITenantContext tenant, IU
             foreach (var member in removed)
             {
                 member.DeletedAt = now;
-                await PrivateChannels.LeaveAllAsync(db, teamId, member.UserId, now, ct);
+                await PrivateChannels.LeaveAllAsync(db, teamId, member.UserId, now, ct, handOver: true);
                 await TeamTags.UntagAsync(db, teamId, member.UserId, now, ct);
             }
 

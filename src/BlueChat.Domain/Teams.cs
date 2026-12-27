@@ -104,6 +104,10 @@ public sealed class TeamMember : Entity
 
     /// <summary>The person's own place for this team in their list (T-075); null keeps the default order.</summary>
     public int? SortOrder { get; set; }
+
+    /// <summary>On a row that ended: still in the BlueID group the team belongs to, but not let in for now (locked, or guests are not allowed).
+    /// Let in again, they get back what they had in the team (docs/00 D157).</summary>
+    public bool KeptOut { get; set; }
 }
 
 /// <summary>team.channels. The first channel of a team (<c>IsGeneral</c>) cannot be deleted. A deleted channel can be

@@ -95,7 +95,7 @@ public sealed class BarrierEnforcement(BlueChatDbContext db, ICurrentUser curren
                 foreach (var userId in Conflicting(members.Select(member => member.UserId), blocked))
                 {
                     members.First(member => member.UserId == userId).DeletedAt = now;
-                    await PrivateChannels.LeaveAllAsync(db, teamId, userId, now, ct);
+                    await PrivateChannels.LeaveAllAsync(db, teamId, userId, now, ct, handOver: true);
                     await TeamTags.UntagAsync(db, teamId, userId, now, ct);
                     await teams.CloseChannelPostsAsync(teamId, userId, now, ct);
                     removed.Add(userId);
