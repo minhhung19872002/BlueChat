@@ -32,6 +32,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
     /// <summary>
     /// Queues one mail per invitee in <paramref name="to"/> that has an address (call before SaveChanges, in the same unit
     /// of work): REQUEST to those invited now, CANCEL to those dropped or to everyone when the meeting is cancelled.
+    /// Someone invited to one occurrence only is written to about that one, never the series (BUG-360).
     /// The passcode and the link's secret are not in the queue: they are read when the mail goes out (T-1000).
     /// </summary>
     public static async Task EnqueueAsync(BlueChatDbContext db, Meeting meeting, string method, IReadOnlyList<MeetingInvitee> to,
@@ -50,7 +51,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             db.MeetingMails.Add(new MeetingMail
             {
                 MeetingId = meeting.Id, Email = email, Name = name, Method = method, Sequence = meeting.IcsSequence,
-                NextAttemptAt = now, OccurrenceStart = occurrence,
+                NextAttemptAt = now, OccurrenceStart = occurrence ?? invitee.OnlyOccurrence,
             });
         }
     }
@@ -125,7 +126,9 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         }
 
         var invitees = await db.MeetingInvitees.IgnoreQueryFilters()
-            .Where(i => i.MeetingId == meeting.Id && i.DeletedAt == null).ToListAsync(ct);
+            .Where(i => i.MeetingId == meeting.Id && i.DeletedAt == null
+                // People of one occurrence are named with that one alone.
+                && (i.OnlyOccurrence == null || i.OnlyOccurrence == mail.OccurrenceStart)).ToListAsync(ct);
         var people = invitees.Select(i => i.UserId).Append(meeting.OrganizerId).OfType<Guid>().ToList();
         var users = await db.Users.IgnoreQueryFilters().Where(u => people.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
         var organizer = users.GetValueOrDefault(meeting.OrganizerId);
@@ -172,7 +175,10 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         // One occurrence (T-141): its own times and RECURRENCE-ID; the series: the rule with the occurrences cancelled on their own left out.
         var exceptions = await db.MeetingOccurrences.IgnoreQueryFilters().Where(o => o.MeetingId == meeting.Id && o.DeletedAt == null).ToListAsync(ct);
         var occurrence = mail.OccurrenceStart is { } original ? exceptions.FirstOrDefault(o => o.OriginalStart == original) : null;
-        var (start, end) = occurrence is null ? (meeting.StartAt, meeting.EndAt) : (occurrence.StartAt, occurrence.EndAt);
+        // One with nothing of its own is where the rule puts it (BUG-360).
+        var (start, end) = occurrence is not null ? (occurrence.StartAt, occurrence.EndAt)
+            : mail.OccurrenceStart is { } at ? (at, WholeDays.EndOf(meeting.StartAt, meeting.EndAt, meeting.AllDay, meeting.TimeZone, at))
+            : (meeting.StartAt, meeting.EndAt);
         // The occurrence's own title and details (T-960), else the meeting's. The details go with the invitation (BUG-239): someone invited by e-mail
         // has no other place to read them. A cancellation has none.
         var title = occurrence?.Title ?? meeting.Title;

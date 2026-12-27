@@ -86,8 +86,9 @@
 .bc-meeting-repeat-days button { min-block-size: 2.5rem; padding: 0; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.4rem; background: none; color: inherit; font: inherit; font-size: 0.85rem; cursor: pointer; }
 .bc-meeting-repeat-days button[aria-pressed="true"] { background: var(--bc-primary); border-color: var(--bc-primary); color: var(--bc-onPrimary); font-weight: 600; }
 .bc-meeting-found, .bc-meeting-invitees { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
-.bc-meeting-invitees li { display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; }
-.bc-meeting-invitees label { display: flex; gap: 0.3rem; align-items: center; }
+.bc-meeting-invitees li { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: center; }
+.bc-meeting-invitees li > span { flex: 1 1 7rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.bc-meeting-invitees label { display: flex; gap: 0.3rem; align-items: center; white-space: nowrap; }
 .bc-meeting-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .bc-meeting-dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 1rem; margin: 0; }
 .bc-meeting-dialog dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }

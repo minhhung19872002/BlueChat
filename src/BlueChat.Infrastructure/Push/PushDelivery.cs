@@ -257,7 +257,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         var text = await db.Messages.IgnoreQueryFilters().Where(item => item.Id == message.MessageId && item.DeletedAt == null)
             .Select(item => new { item.BodyText, item.BodyHtml, item.Mentions, item.ConversationId, item.Sequence }).FirstOrDefaultAsync(ct);
         var activity = message.ActivityId is { } id
-            ? await db.ActivityItems.IgnoreQueryFilters().Where(item => item.Id == id).Select(item => new { item.Kind, item.TeamId, item.ChannelId, item.ConversationId, item.MeetingId, item.Detail, item.Preview }).FirstOrDefaultAsync(ct)
+            ? await db.ActivityItems.IgnoreQueryFilters().Where(item => item.Id == id).Select(item => new { item.Kind, item.TeamId, item.ChannelId, item.ConversationId, item.MeetingId, item.RecordingId, item.Detail, item.Preview }).FirstOrDefaultAsync(ct)
             : null;
         (string Key, string Detail) words = message.Kind switch
         {
@@ -291,8 +291,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             : message.Kind == PushKind.Call && message.ConversationId is { } callChat ? $"/chat?c={callChat}"
             : reminderPost is not null ? $"/teams?team={reminderPost.TeamId}&channel={reminderPost.ChannelId}&post={text!.ConversationId}"
             : activity is { Kind: ActivityKind.MissedCall, ConversationId: { } missedChat } ? $"/chat?c={missedChat}"
-            : activity is { Kind: ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded or ActivityKind.MeetingResponse or ActivityKind.MeetingUpdated or ActivityKind.MeetingCancelled } ? "/calendar"
-            : activity is not null && Activity.NoteMention.Path(activity.Kind, activity.MeetingId) is { } notes ? notes
+            : activity is not null && Activity.ActivityPlaces.Path(activity.Kind, activity.MeetingId, activity.RecordingId) is { } own ? own
             : activity is { Kind: ActivityKind.AppNotification, ChannelId: null, ConversationId: { } appChat } ? $"/chat?c={appChat}"
             : activity is { ChannelId: { } channel, TeamId: { } team } ? $"/teams?team={team}&channel={channel}&post={activity.ConversationId}"
             : text is not null ? $"/chat?c={text.ConversationId}&s={text.Sequence}&m={message.MessageId}"

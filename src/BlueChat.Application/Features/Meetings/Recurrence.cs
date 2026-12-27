@@ -33,18 +33,7 @@ public static class Recurrence
 
     /// <summary>When the occurrence that begins at <paramref name="start"/> ends: as long after it as the meeting's own end, or for whole days
     /// (T-1008) as many days, whatever the clocks do meanwhile.</summary>
-    public static DateTimeOffset EndOf(Meeting meeting, DateTimeOffset start) => EndOf(meeting.StartAt, meeting.EndAt, meeting.AllDay, meeting.TimeZone, start);
-
-    private static DateTimeOffset EndOf(DateTimeOffset first, DateTimeOffset firstEnd, bool allDay, string timeZone, DateTimeOffset start)
-    {
-        if (!allDay)
-        {
-            return start + (firstEnd - first);
-        }
-
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(timeZone);
-        return WholeDays.Begin(WholeDays.DateOf(start, zone).AddDays(WholeDays.DateOf(firstEnd, zone).DayNumber - WholeDays.DateOf(first, zone).DayNumber), zone);
-    }
+    public static DateTimeOffset EndOf(Meeting meeting, DateTimeOffset start) => WholeDays.EndOf(meeting.StartAt, meeting.EndAt, meeting.AllDay, meeting.TimeZone, start);
 
     /// <summary>The longest an occurrence lasts: how far before a range one that reaches into it may begin.</summary>
     public static TimeSpan Reach(Meeting meeting) => meeting.EndAt - meeting.StartAt + (meeting.AllDay ? TimeSpan.FromHours(3) : TimeSpan.Zero);
@@ -72,7 +61,7 @@ public static class Recurrence
 
         foreach (var first in Starts(start, timeZone, Parse(rrule), DateTimeOffset.MaxValue))
         {
-            return (first, EndOf(start, end, allDay, timeZone, first), rrule);
+            return (first, WholeDays.EndOf(start, end, allDay, timeZone, first), rrule);
         }
 
         return null;

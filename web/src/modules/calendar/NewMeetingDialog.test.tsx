@@ -590,6 +590,36 @@ describe("when the meeting starts and ends (T-998)", () => {
     expect(editOccurrence.mock.calls[0]![2]).not.toHaveProperty("location");
   });
 
+  it("adds people to one occurrence alone; those invited already cannot be taken off there (T-960)", async () => {
+    const one = { id: "m1", title: "Weekly", descriptionHtml: null, startAt: "2027-03-01T09:00:00Z", endAt: "2027-03-01T10:00:00Z", timeZone: "UTC",
+      recurrence: "FREQ=WEEKLY;COUNT=3", occurrenceStart: "2027-03-01T09:00:00Z", joinCode: "1",
+      invitees: [{ userId: "an", email: null, displayName: "An", required: true, response: 0 }] } as unknown as Meeting;
+    editOccurrence.mockReset().mockResolvedValue(one);
+    show("UTC", { edit: one });
+    expect(screen.getByText("An")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove An" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Add people to this occurrence"), { target: { value: "guest@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: /guest@example\.com/ }));
+    expect(screen.getByRole("button", { name: "Remove guest@example.com" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Required" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(editOccurrence).toHaveBeenCalledWith("m1", one.startAt, expect.objectContaining({ invitees: [{ email: "guest@example.com", required: false }] })));
+  });
+
+  it("shows who has one occurrence only when the series is edited, and invites them to all of it (T-960)", async () => {
+    const series = { id: "m1", title: "Weekly", descriptionHtml: null, startAt: "2027-03-01T09:00:00Z", endAt: "2027-03-01T10:00:00Z", timeZone: "UTC",
+      recurrence: "FREQ=WEEKLY;COUNT=3", joinCode: "1", invitees: [{ userId: "an", email: null, displayName: "An", required: true, response: 0 },
+        { userId: "binh", email: null, displayName: "Binh", required: true, response: 0, onlyOccurrence: "2027-03-08T09:00:00Z" }] } as unknown as Meeting;
+    update.mockReset().mockResolvedValue(series);
+    show("UTC", { edit: series });
+    expect(screen.getByText(/^Binh · only .*8/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Whole series" }));
+    expect(screen.getByText("Binh")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("m1", expect.objectContaining({
+      invitees: [{ userId: "an", required: true }, { userId: "binh", required: true, wholeSeries: true }] })));
+  });
+
   it("keeps the length when a suggested time is taken", async () => {
     show("UTC", { from: { id: "m0", title: "Plan", descriptionHtml: null, startAt: "2027-03-01T09:00:00Z", endAt: "2027-03-01T12:30:00Z", timeZone: "UTC", recurrence: null,
       invitees: [{ userId: "an", email: null, displayName: "An", required: true, response: 0 }], joinCode: "1" } as unknown as Meeting });

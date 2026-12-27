@@ -140,8 +140,8 @@ public sealed class ChangeFollowingHandler(BlueChatDbContext db, FollowingOccurr
         var only = await db.MeetingInvitees.AsNoTracking().Where(i => i.MeetingId == meeting.Id && i.OnlyOccurrence != null).ToListAsync(ct);
         bool IsFor(MeetingInviteeInput input, MeetingInvitee invitee) => input.UserId is { } id ? id == invitee.UserId
             : string.Equals(input.Email?.Trim(), invitee.Email, StringComparison.OrdinalIgnoreCase);
-        var ones = only.Where(i => i.OnlyOccurrence >= start && change.Invitees.Any(input => IsFor(input, i))).ToList();
-        change = change with { Invitees = [.. change.Invitees.Where(input => !only.Any(i => IsFor(input, i)))] };
+        var ones = only.Where(i => i.OnlyOccurrence >= start && change.Invitees.Any(input => !input.WholeSeries && IsFor(input, i))).ToList();
+        change = change with { Invitees = [.. change.Invitees.Where(input => input.WholeSeries || !only.Any(i => IsFor(input, i)))] };
         var team = meeting.ChannelId is { } channelId ? await db.Channels.Where(c => c.Id == channelId).Select(c => (Guid?)c.TeamId).FirstOrDefaultAsync(ct) : null;
         var options = MeetingOptionsDto.Read(meeting.Options);
         var made = await mediator.Send(new CreateMeeting(change.Title, change.DescriptionHtml, change.StartAt, change.EndAt, change.TimeZone, change.Recurrence,

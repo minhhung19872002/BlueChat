@@ -27,6 +27,19 @@ public static class WholeDays
         return new DateTimeOffset(wall, offset).ToUniversalTime();
     }
 
+    /// <summary>When the occurrence that begins at <paramref name="start"/> ends, in a series whose first lasts from <paramref name="first"/> to
+    /// <paramref name="firstEnd"/>: as long after it, or for whole days as many days, whatever the clocks do meanwhile.</summary>
+    public static DateTimeOffset EndOf(DateTimeOffset first, DateTimeOffset firstEnd, bool allDay, string timeZone, DateTimeOffset start)
+    {
+        if (!allDay)
+        {
+            return start + (firstEnd - first);
+        }
+
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(timeZone);
+        return Begin(DateOf(start, zone).AddDays(DateOf(firstEnd, zone).DayNumber - DateOf(first, zone).DayNumber), zone);
+    }
+
     /// <summary>When a meeting is, in words for a mail or a page: its date and time, or the days it lasts, with its time zone.</summary>
     public static string Words(DateTimeOffset start, DateTimeOffset end, bool allDay, string timeZone, CultureInfo culture)
     {

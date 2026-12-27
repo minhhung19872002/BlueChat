@@ -15,11 +15,13 @@ using BlueChat.Application.Features.Calls;
 namespace BlueChat.Application.Features.Meetings;
 
 /// <summary>Someone invited: from the organisation (UserId) or outside it (Email).</summary>
-public sealed record MeetingInviteeInput(Guid? UserId, string? Email, bool Required = true);
+/// <param name="WholeSeries">Someone invited to one occurrence only (T-960) is invited to the whole series now; otherwise they keep their one.</param>
+public sealed record MeetingInviteeInput(Guid? UserId, string? Email, bool Required = true, bool WholeSeries = false);
 
 /// <param name="ProposedStartAt">The other time they propose (T-1007), for the organiser and themselves only.</param>
+/// <param name="OnlyOccurrence">Invited to this occurrence of a series alone (T-747, T-960); null for all of it.</param>
 public sealed record MeetingInviteeDto(Guid? UserId, string? Email, string? DisplayName, bool Required, MeetingResponse Response,
-    DateTimeOffset? ProposedStartAt = null, DateTimeOffset? ProposedEndAt = null);
+    DateTimeOffset? ProposedStartAt = null, DateTimeOffset? ProposedEndAt = null, DateTimeOffset? OnlyOccurrence = null);
 
 public sealed record MeetingDto(
     Guid Id,
@@ -74,6 +76,13 @@ public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode, stri
 public static class MeetingRules
 {
     public const int MaxInvitees = 1000;
+
+    /// <summary>Each a person or an address, nobody twice, not too many.</summary>
+    public static bool AreInvitees(IReadOnlyList<MeetingInviteeInput>? list) => list is not null && list.Count <= MaxInvitees
+        && list.All(i => (i.UserId is { } id && id != Guid.Empty) ^ !string.IsNullOrWhiteSpace(i.Email))
+        && list.Where(i => i.Email is not null).All(i => i.Email!.Length <= 320 && i.Email.Contains('@'))
+        && list.Where(i => i.UserId is not null).Select(i => i.UserId).Distinct().Count() == list.Count(i => i.UserId is not null)
+        && list.Where(i => i.Email is not null).Select(i => i.Email!.Trim().ToLowerInvariant()).Distinct().Count() == list.Count(i => i.Email is not null);
     public static readonly TimeSpan MaxLength = TimeSpan.FromHours(24);
     public static readonly TimeSpan MaxAhead = TimeSpan.FromDays(2 * 366);
 
@@ -261,12 +270,7 @@ public abstract class MeetingInputValidator<T> : AbstractValidator<T>
         RuleFor(x => x.StartAt).Must(start => start < clock.GetUtcNow() + MeetingRules.MaxAhead).WithErrorCode("meeting_time_invalid");
         RuleFor(x => x.TimeZone).NotEmpty().Must(MeetingRules.IsTimeZone).WithErrorCode("unknown_time_zone");
         RuleFor(x => x.Recurrence).Must(MeetingRules.IsRecurrence).WithErrorCode("meeting_recurrence_invalid");
-        RuleFor(x => x.Invitees).NotNull().Must(list => list is not null && list.Count <= MeetingRules.MaxInvitees
-                && list.All(i => (i.UserId is { } id && id != Guid.Empty) ^ !string.IsNullOrWhiteSpace(i.Email))
-                && list.Where(i => i.Email is not null).All(i => i.Email!.Length <= 320 && i.Email.Contains('@'))
-                && list.Where(i => i.UserId is not null).Select(i => i.UserId).Distinct().Count() == list.Count(i => i.UserId is not null)
-                && list.Where(i => i.Email is not null).Select(i => i.Email!.Trim().ToLowerInvariant()).Distinct().Count() == list.Count(i => i.Email is not null))
-            .WithErrorCode("meeting_invitees_invalid");
+        RuleFor(x => x.Invitees).NotNull().Must(MeetingRules.AreInvitees).WithErrorCode("meeting_invitees_invalid");
     }
 }
 
@@ -360,7 +364,7 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 m.OrganizerId == me ? MeetingResponse.Accepted : mine.FirstOrDefault(i => i.UserId == me)?.Response,
                 shown.OrderByDescending(i => i.Required).ThenBy(i => i.Email).Select(i => new MeetingInviteeDto(i.UserId, i.Email,
                     i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response,
-                    m.OrganizerId == me || i.UserId == me ? i.ProposedStart : null, m.OrganizerId == me || i.UserId == me ? i.ProposedEnd : null)).ToList(), EventStartedAt: m.EventStartedAt,
+                    m.OrganizerId == me || i.UserId == me ? i.ProposedStart : null, m.OrganizerId == me || i.UserId == me ? i.ProposedEnd : null, i.OnlyOccurrence)).ToList(), EventStartedAt: m.EventStartedAt,
                 TeamId: m.ChannelId is { } channel && teams.TryGetValue(channel, out var team) ? team : null, ChannelId: m.ChannelId,
                 MyShowAs: mineOf.GetValueOrDefault(m.Id)?.ShowAs ?? MeetingShowAs.Busy, MyReminder: mineOf.GetValueOrDefault(m.Id)?.ReminderMinutes,
                 EventStaff: m.Type is MeetingType.Webinar or MeetingType.TownHall && OpenEventChatHandler.Staff(m).Contains(me),
@@ -624,6 +628,17 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
             {
                 existing.Required = input.Required;
                 invited.Add(existing);
+                if (input.WholeSeries && existing.OnlyOccurrence is not null)
+                {
+                    await MeetingOccurrences.InviteToAllAsync(db, meeting, existing, null, ct);
+                    if (existing.UserId is { } promoted)
+                    {
+                        activity.MeetingInvite(promoted, meeting.ConversationId, meeting.Title);
+                    }
+
+                    continue;
+                }
+
                 if (existing.UserId is { } stillInvited)
                 {
                     activity.MeetingUpdated(stillInvited, meeting.ConversationId, meeting.Title); // T-567
@@ -808,12 +823,14 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
         var answers = (await db.MeetingOccurrenceResponses.AsNoTracking().Where(r => recurringIds.Contains(r.MeetingId)).ToListAsync(ct))
             .ToDictionary(r => (r.MeetingId, r.OriginalStart, r.UserId), r => r.Response);
         // Invited to one occurrence only (T-747): just that one shows, and they are among the people of that one alone.
-        var onlyIn = (await db.MeetingInvitees.AsNoTracking().Where(i => recurringIds.Contains(i.MeetingId) && i.UserId != null && i.OnlyOccurrence != null)
-            .Select(i => new { i.MeetingId, i.UserId, i.OnlyOccurrence }).ToListAsync(ct)).ToDictionary(i => (i.MeetingId, i.UserId!.Value), i => i.OnlyOccurrence!.Value);
+        static string Who(Guid? userId, string? email) => userId?.ToString() ?? email ?? "";
+        var onlyIn = (await db.MeetingInvitees.AsNoTracking().Where(i => recurringIds.Contains(i.MeetingId) && i.OnlyOccurrence != null)
+            .Select(i => new { i.MeetingId, i.UserId, i.Email, i.OnlyOccurrence }).ToListAsync(ct))
+            .ToDictionary(i => (i.MeetingId, Who(i.UserId, i.Email)), i => i.OnlyOccurrence!.Value);
         MeetingDto Of(MeetingDto dto, DateTimeOffset start) => dto with
         {
             MyResponse = dto.MyResponse is not null && answers.TryGetValue((dto.Id, start, me), out var own) ? own : dto.MyResponse,
-            Invitees = [.. dto.Invitees.Where(i => i.UserId is not { } id || !onlyIn.TryGetValue((dto.Id, id), out var only) || only == start)
+            Invitees = [.. dto.Invitees.Where(i => !onlyIn.TryGetValue((dto.Id, Who(i.UserId, i.Email)), out var only) || only == start)
                 .Select(i => i.UserId is { } id && answers.TryGetValue((dto.Id, start, id), out var answer) ? i with { Response = answer } : i)],
         };
         var occurrences = new List<MeetingDto>();
@@ -828,7 +845,7 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
             // Each occurrence in the range, as the meeting with that occurrence's times (T-141); one moved or cancelled on its
             // own shows as it is now, also when it was moved into the range from outside it.
             var changed = exceptions.Where(o => o.MeetingId == meeting.Id).ToDictionary(o => o.OriginalStart);
-            var only = onlyIn.TryGetValue((meeting.Id, me), out var single) && meeting.OrganizerId != me ? single : (DateTimeOffset?)null;
+            var only = onlyIn.TryGetValue((meeting.Id, Who(me, null)), out var single) && meeting.OrganizerId != me ? single : (DateTimeOffset?)null;
             foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, from - Recurrence.Reach(meeting), to))
             {
                 if (changed.ContainsKey(start) || (only is not null && start != only))
@@ -1087,30 +1104,39 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
         }
 
         await access.CheckInviteesAsync(request.UserIds.Select(id => new MeetingInviteeInput(id, null, false)).ToList(), meeting.OrganizerId, ct);
-        var already = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.UserId != null).Select(i => i.UserId!.Value).ToListAsync(ct);
+        var invited = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.UserId != null && request.UserIds.Contains(i.UserId.Value)).ToListAsync(ct);
+        if (only is not null && invited.Any(i => i.OnlyOccurrence is { } other && other != only))
+        {
+            throw AppException.Conflict("meeting_invited_to_another_occurrence");
+        }
+
+        // Invited to one occurrence only, and now forwarded the series: they are invited to all of it (T-960).
+        var ones = only is null ? invited.Where(i => i.OnlyOccurrence is not null).ToList() : [];
+        var already = invited.Except(ones).Select(i => i.UserId!.Value).ToList();
         var chatMembers = await db.ConversationMembers.Where(m => m.ConversationId == meeting.ConversationId).Select(m => m.UserId).ToListAsync(ct);
         var now = clock.GetUtcNow();
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
         var added = new List<MeetingInvitee>();
         await activity.PrepareCalendarAsync(request.UserIds, "invites", ct);
-        foreach (var userId in request.UserIds.Where(id => !already.Contains(id)))
+        foreach (var invitee in ones)
+        {
+            await MeetingOccurrences.InviteToAllAsync(db, meeting, invitee, Recurrence.EndOf(meeting), ct);
+            added.Add(invitee);
+            activity.MeetingInvite(invitee.UserId!.Value, meeting.ConversationId, meeting.Title, note);
+        }
+
+        foreach (var userId in request.UserIds.Where(id => !already.Contains(id) && ones.All(i => i.UserId != id)))
         {
             var invitee = new MeetingInvitee { MeetingId = meeting.Id, UserId = userId, Required = false, OnlyOccurrence = only };
             db.MeetingInvitees.Add(invitee);
             added.Add(invitee);
             if (!chatMembers.Contains(userId))
             {
-                // Unanswered, so muted (T-550); theirs only until the meeting ends (T-553).
-                var member = new ConversationMember
-                {
-                    ConversationId = meeting.ConversationId, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now,
-                    // One occurrence: the chat is theirs until it ends (as moved, if it was).
-                    AccessEndsAt = only is { } one ? (await db.MeetingOccurrences.AsNoTracking().Where(o => o.MeetingId == meeting.Id && o.OriginalStart == one)
-                        .Select(o => (DateTimeOffset?)o.EndAt).FirstOrDefaultAsync(ct)) ?? Recurrence.EndOf(meeting, one) : Recurrence.EndOf(meeting),
-                };
-                BlueChat.Infrastructure.Meetings.MeetingChatNotifications.MuteNew(member,
-                    (await BlueChat.Infrastructure.Meetings.MeetingChatNotifications.PreferencesAsync(db, [userId], ct)).GetValueOrDefault(userId));
-                db.ConversationMembers.Add(member);
+                // One occurrence: the chat is theirs until it ends (as moved, if it was).
+                await MeetingOccurrences.AddToChatAsync(db, meeting, userId, only is { } one
+                    ? (await db.MeetingOccurrences.AsNoTracking().Where(o => o.MeetingId == meeting.Id && o.OriginalStart == one)
+                        .Select(o => (DateTimeOffset?)o.EndAt).FirstOrDefaultAsync(ct)) ?? Recurrence.EndOf(meeting, one)
+                    : Recurrence.EndOf(meeting), now, ct);
             }
 
             activity.MeetingInvite(userId, meeting.ConversationId, meeting.Title, note);

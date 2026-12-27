@@ -15,6 +15,8 @@ export interface MeetingInvitee {
   /** The other time they propose (T-1007): told to the organiser and themselves. */
   proposedStartAt?: string | null;
   proposedEndAt?: string | null;
+  /** Invited to this occurrence of a series alone (T-747, T-960). */
+  onlyOccurrence?: string | null;
 }
 
 /** When one person is taken (T-347): busy (0) or tentative (1), times only; and the time zone they set, if any (T-983). */
@@ -90,7 +92,7 @@ export interface MeetingInput {
   recurrence: string | null;
   /** Whole days (T-1008): those the start and the end fall on in the time zone. */
   allDay?: boolean;
-  invitees: { userId?: string; email?: string; required: boolean }[];
+  invitees: { userId?: string; email?: string; required: boolean; wholeSeries?: boolean }[];
   /** A channel meeting (T-142): posted in this channel, its thread is the meeting's chat. */
   teamId?: string;
   channelId?: string;
@@ -437,8 +439,8 @@ export const meetingsApi = {
   moveOccurrence: (id: string, occurrence: string, startAt: Date, endAt: Date) =>
     request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`,
       { startAt: startAt.toISOString(), endAt: endAt.toISOString() }),
-  /** One occurrence's time, title, details (T-960) and place (T-1006); empty details or place are none. */
-  editOccurrence: (id: string, occurrence: string, change: { startAt: string; endAt: string; title: string; descriptionHtml: string; location?: string }) =>
+  /** One occurrence's time, title, details (T-960) and place (T-1006); empty details or place are none. The invitees are people to add to it alone. */
+  editOccurrence: (id: string, occurrence: string, change: { startAt: string; endAt: string; title: string; descriptionHtml: string; location?: string; invitees?: MeetingInput["invitees"] }) =>
     request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`, change),
   /** An answer, with a note for the organiser when given ("RSVP with note", T-549). */
   respond: (id: string, response: number, note?: string, occurrenceStart?: string, proposal?: { startAt: string; endAt: string }) =>

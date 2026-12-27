@@ -21,7 +21,11 @@ import { daysOf, lengthInDays } from "./wholeDays";
 import { MeetingJoinFacts } from "./MeetingJoinInfo";
 import "./CalendarWorkspace.css";
 
-interface Invitee { key: string; label: string; userId?: string; email?: string; required: boolean }
+interface Invitee { key: string; label: string; userId?: string; email?: string; required: boolean;
+  /** Invited to this occurrence of the series alone (T-960), and whether to all of it from now on. */
+  only?: string; wholeSeries?: boolean }
+
+const asInput = (i: Invitee) => ({ ...(i.userId ? { userId: i.userId } : { email: i.email }), required: i.required, ...(i.wholeSeries ? { wholeSeries: true } : {}) });
 
 /**
  * A new meeting (T-140): title, day and time in the person's time zone, length, people from the organisation or by
@@ -47,7 +51,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
    * Editing a one-off meeting I organise (T-796; same page: "You can also change the meeting time by opening the meeting details, choosing a
    * new time, and selecting Send update."): its title, time, length, details and invitees; the Scheduler leaves this meeting out.
    * A series (T-946) is edited as a whole, in its own time zone: every occurrence gets the new time; its pattern stays unless another is chosen.
-   * One occurrence of it (T-960) has its own time, title and details; who is invited is the series'.
+   * One occurrence of it (T-960) has its own time, title and details, and people can be added to it alone; the others are the series'.
    */
   edit?: Meeting;
   /** Scheduled on someone else's calendar I may edit (T-560): theirs, without a room; in one of my channels the owner is in too (T-833). */
@@ -91,7 +95,11 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   // Where people meet (T-1006): the series' own, so not asked for one occurrence.
   const [location, setLocation] = useState(source?.location ?? "");
   const [invitees, setInvitees] = useState<Invitee[]>(() => (source?.invitees ?? []).filter((i) => i.userId || i.email).map((i) => ({
-    key: i.userId ?? i.email!, label: i.displayName ?? i.email ?? "", userId: i.userId ?? undefined, email: i.userId ? undefined : i.email ?? undefined, required: i.required })));
+    key: i.userId ?? i.email!, label: i.displayName ?? i.email ?? "", userId: i.userId ?? undefined, email: i.userId ? undefined : i.email ?? undefined, required: i.required,
+    ...(edit && i.onlyOccurrence ? { only: i.onlyOccurrence } : {}) })));
+  // For one occurrence, those invited already stay as they are: only the added go with it.
+  const [fixed] = useState(() => new Set(one ? invitees.map((i) => i.key) : []));
+  const added = invitees.filter((i) => !fixed.has(i.key));
   // "Add channel" (T-142): one standard or shared channel of a team I am in; private channels cannot hold meetings.
   const [channel, setChannel] = useState(initialChannel);
   const teams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams() });
@@ -165,14 +173,14 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         const descriptionHtml = details.trim() === plainText(edit.descriptionHtml) ? edit.descriptionHtml : details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null;
         if (one) {
           onCreated(await meetingsApi.editOccurrence(edit.id, one, { title: title.trim(), descriptionHtml: descriptionHtml ?? "", ...(location.trim() !== (edit.location ?? "") ? { location: location.trim() } : {}),
-            ...span }));
+            ...span, ...(added.length > 0 ? { invitees: added.map(asInput) } : {}) }));
           onClose();
           return;
         }
         const update = {
           title: title.trim(), descriptionHtml, ...(location.trim() !== (edit.location ?? "") ? { location: location.trim() } : {}), ...span, timeZone: when.zone, ...(when.allDay || edit.allDay ? { allDay: when.allDay } : {}),
           recurrence: repeat === "keep" || !series ? edit.recurrence : rule,
-          invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
+          invitees: invitees.map(asInput),
         };
         onCreated(following ? await meetingsApi.changeFollowing(edit.id, following, update)
           : await agenda.send((change) => meetingsApi.update(edit.id, { ...update, ...change })));
@@ -184,7 +192,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         ...(location.trim() ? { location: location.trim() } : {}),
         ...span, timeZone, ...(when.allDay ? { allDay: true } : {}),
         recurrence: rule,
-        invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
+        invitees: invitees.map(asInput),
         ...(channel ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
         ...(template ? { templateId: template } : {}),
         ...(label && !labelLocked ? { labelId: label } : {}),
@@ -274,21 +282,22 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
       {repeats && <RepeatForm custom={repeat === "custom"} cadence={cadence} onCadence={setCadence} end={end} onEnd={setEnd} date={date} firstDay={firstDay}
         rule={rule} neverMeets={neverMeets} timeZone={timeZone} />}
       <p className="bc-meeting-hint">{t("calendar.timeZone", { zone: timeZone })}</p>
-      {!one && <label>{t("meeting.people")}
+      <label>{t(one ? "meeting.addToOne" : "meeting.people")}
         <input value={query} placeholder={t("meeting.peopleHint")} onChange={(e) => setQuery(e.target.value)} />
-      </label>}
+      </label>
       {(found.length > 0 || isEmail) && <ul className="bc-meeting-found">
         {found.filter((p) => !invitees.some((i) => i.userId === p.userId)).map((p) => (
           <li key={p.userId}><button type="button" onClick={() => add({ key: p.userId, label: p.displayName, userId: p.userId, required: true })}><PersonFace userId={p.userId} name={p.displayName} />{p.displayName}</button></li>
         ))}
         {isEmail && <li><button type="button" onClick={() => add({ key: email.toLowerCase(), label: email, email, required: true })}>{t("meeting.inviteEmail", { email })}</button></li>}
       </ul>}
-      {!one && invitees.length > 0 && <ul className="bc-meeting-invitees" aria-label={t("meeting.people")}>
+      {invitees.length > 0 && <ul className="bc-meeting-invitees" aria-label={t("meeting.people")}>
         {invitees.map((i) => (
           <li key={i.key}>
-            <span>{i.label}</span>
-            <label><input type="checkbox" checked={i.required} onChange={(e) => setInvitees((list) => list.map((x) => x.key === i.key ? { ...x, required: e.target.checked } : x))} />{t("meeting.required")}</label>
-            <button type="button" aria-label={t("meeting.remove", { name: i.label })} onClick={() => setInvitees((list) => list.filter((x) => x.key !== i.key))}>×</button>
+            <span>{i.label}{!one && i.only && !i.wholeSeries && ` · ${t("meeting.onlyOccurrence", { day: new Date(i.only).toLocaleDateString(i18n.language, { timeZone }) })}`}</span>
+            {!one && i.only && <label><input type="checkbox" checked={!!i.wholeSeries} onChange={(e) => setInvitees((list) => list.map((x) => x.key === i.key ? { ...x, wholeSeries: e.target.checked } : x))} />{t("meeting.inviteWholeSeries")}</label>}
+            {!fixed.has(i.key) && <label><input type="checkbox" checked={i.required} onChange={(e) => setInvitees((list) => list.map((x) => x.key === i.key ? { ...x, required: e.target.checked } : x))} />{t("meeting.required")}</label>}
+            {!fixed.has(i.key) && <button type="button" aria-label={t("meeting.remove", { name: i.label })} onClick={() => setInvitees((list) => list.filter((x) => x.key !== i.key))}>×</button>}
           </li>
         ))}
       </ul>}

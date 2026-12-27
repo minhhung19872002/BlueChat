@@ -439,6 +439,70 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_organiser_adds_people_to_one_occurrence_and_they_are_written_to_about_that_one_alone()
+    {
+        // T-960: "Specific occurrences of a recurring meeting can be edited to include additional individuals".
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var guest = $"one-{Guid.NewGuid():N}@example.com";
+        var first = new DateTimeOffset(2027, 1, 4, 2, 0, 0, TimeSpan.Zero);
+        var (second, third) = (first.AddDays(7), first.AddDays(14));
+        const string weekly = "FREQ=WEEKLY;BYDAY=MO;COUNT=3";
+        object[] series = [new { userId = an.Id, required = true }];
+        var id = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Weekly", first, series, weekly))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        string At(DateTimeOffset t) => Uri.EscapeDataString(t.ToString("O"));
+        Task<HttpResponseMessage> ChangeAsync(DateTimeOffset at, params object[] people) => org.Client.PutAsJsonAsync(
+            $"/api/v1/meetings/{id}/occurrences?occurrence={At(at)}", new { startAt = at, endAt = at.AddMinutes(30), invitees = people });
+        async Task<List<JsonElement>> SeenAsync(HttpClient who) => (await StackFixture.DataAsync(
+            await who.GetAsync($"/api/v1/meetings?from={At(first.AddDays(-1))}&to={At(first.AddDays(20))}"))).EnumerateArray().ToList();
+
+        // An, invited to the series already, stays as they are.
+        await StackFixture.DataAsync(await ChangeAsync(second, new { userId = an.Id, required = false }, new { userId = binh.Id, required = true },
+            new { email = guest, required = false }));
+        (await SeenAsync(binh.Client)).Should().ContainSingle().Which.GetProperty("startAt").GetDateTimeOffset().Should().Be(second);
+        (await SeenAsync(an.Client)).Should().HaveCount(3);
+        (await SeenAsync(org.Client)).Select(m => m.GetProperty("invitees").GetArrayLength()).Should().Equal(1, 3, 1);
+        (await StackFixture.DataAsync(await binh.Client.GetAsync("/api/v1/activity?limit=100"))).GetRawText().Should().Contain("Weekly");
+        var invitation = Calendar((await CalendarsTo(guest, 1)).Should().ContainSingle().Subject);
+        invitation.Should().Contain("RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20270111T090000").And.NotContain("RRULE:FREQ=WEEKLY");
+
+        // Another single occurrence cannot have them too; the organiser is no invitee.
+        var refused = await ChangeAsync(third, new { userId = binh.Id, required = true });
+        (refused.StatusCode, (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString())
+            .Should().Be((HttpStatusCode.Conflict, "meeting_invited_to_another_occurrence"));
+        (await ChangeAsync(third, new { userId = org.Id, required = true })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await SeenAsync(binh.Client)).Should().ContainSingle();
+
+        // BUG-360: a change of the whole series, and its cancellation, reach the guest for their occurrence alone, at its new time.
+        object[] everyone = [.. series, new { userId = binh.Id, required = true }, new { email = guest, required = false }];
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Body("Weekly", first.AddHours(1), everyone, weekly)));
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/cancel", null));
+        var mails = (await CalendarsTo(guest, 3)).Select(Calendar).ToList();
+        mails.Should().HaveCount(3).And.OnlyContain(c => c.Contains("RECURRENCE-ID") && !c.Contains("RRULE:FREQ=WEEKLY"));
+        mails.Count(c => c.Contains("DTSTART;TZID=Asia/Ho_Chi_Minh:20270111T100000")).Should().Be(2);
+
+        // Invited to the whole series now, by the organiser (Binh) or by someone forwarding the series (Chi), they see all of it.
+        var chi = await PersonAsync(tenant, "Chi");
+        var other = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Other", first, series, weekly))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{other}/occurrences?occurrence={At(second)}", new
+        {
+            startAt = second, endAt = second.AddMinutes(30), invitees = new object[] { new { userId = binh.Id, required = true }, new { userId = chi.Id, required = true } },
+        }));
+        async Task<int> CountAsync(HttpClient who) => (await SeenAsync(who)).Count(m => m.GetProperty("id").GetGuid() == other);
+        ((await CountAsync(binh.Client)), (await CountAsync(chi.Client))).Should().Be((1, 1));
+        (await an.Client.PostAsJsonAsync($"/api/v1/meetings/{other}/forward", new { userIds = new[] { chi.Id }, occurrenceStart = third })).StatusCode
+            .Should().Be(HttpStatusCode.Conflict);
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{other}/forward", new { userIds = new[] { chi.Id } }));
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{other}", Body("Other", first,
+            [.. series, new { userId = binh.Id, required = true, wholeSeries = true }, new { userId = chi.Id, required = false }], weekly)));
+        ((await CountAsync(binh.Client)), (await CountAsync(chi.Client))).Should().Be((3, 3));
+    }
+
+    [Fact]
     public async Task An_invitee_leaves_the_meeting_chat_and_the_organiser_cannot()
     {
         // T-589: "If you're a meeting owner, you can't delete or leave the meeting chat. However, if you're a participant ... you can".

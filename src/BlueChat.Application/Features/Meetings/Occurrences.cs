@@ -11,8 +11,10 @@ namespace BlueChat.Application.Features.Meetings;
 
 /// <summary>Changes one occurrence of a recurring meeting, named by when the rule puts it: its time (T-141), and its own title and details
 /// (T-960) and place (T-1006) when given (null leaves them as they are, empty details or place are none).</summary>
+/// <param name="Invitees">People to invite to this occurrence alone (T-960); those invited to it already stay as they are.</param>
 public sealed record ChangeOccurrence(Guid MeetingId, DateTimeOffset OriginalStart, DateTimeOffset StartAt, DateTimeOffset EndAt,
-    string? Title = null, string? DescriptionHtml = null, string? Location = null) : IRequest<MeetingDto>;
+    string? Title = null, string? DescriptionHtml = null, string? Location = null,
+    IReadOnlyList<MeetingInviteeInput>? Invitees = null) : IRequest<MeetingDto>;
 
 /// <summary>Cancels one occurrence of a recurring meeting; the others stay (T-141).</summary>
 public sealed record CancelOccurrence(Guid MeetingId, DateTimeOffset OriginalStart) : IRequest<MeetingDto>;
@@ -24,13 +26,92 @@ public sealed class ChangeOccurrenceValidator : AbstractValidator<ChangeOccurren
         RuleFor(x => x.Title).NotEmpty().MaximumLength(256).When(x => x.Title is not null);
         RuleFor(x => x.DescriptionHtml).MaximumLength(32_000);
         RuleFor(x => x.Location).MaximumLength(MeetingRules.MaxLocation);
+        RuleFor(x => x.Invitees).Must(MeetingRules.AreInvitees).When(x => x.Invitees is not null).WithErrorCode("meeting_invitees_invalid");
         RuleFor(x => x.EndAt).Must((x, end) => end > x.StartAt && end - x.StartAt <= TimeSpan.FromDays(WholeDays.Max)).WithErrorCode("meeting_time_invalid");
         RuleFor(x => x.StartAt).Must(start => start < clock.GetUtcNow() + MeetingRules.MaxAhead).WithErrorCode("meeting_time_invalid");
     }
 }
 
-public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess access, BlueChat.Infrastructure.Activity.ActivityFeed activity)
+public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess access, BlueChat.Infrastructure.Activity.ActivityFeed activity,
+    ExternalInvitees external)
 {
+    /// <summary>Someone invited joins the meeting's chat until <paramref name="until"/> (T-553); unanswered, so muted as they chose (T-550).</summary>
+    public static async Task AddToChatAsync(BlueChatDbContext db, Meeting meeting, Guid userId, DateTimeOffset? until, DateTimeOffset now, CancellationToken ct)
+    {
+        var member = new ConversationMember
+        {
+            ConversationId = meeting.ConversationId, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now, AccessEndsAt = until,
+        };
+        MeetingChatNotifications.MuteNew(member, (await MeetingChatNotifications.PreferencesAsync(db, [userId], ct)).GetValueOrDefault(userId));
+        db.ConversationMembers.Add(member);
+    }
+
+    /// <summary>Invites people to this occurrence alone (T-960), as forwarding it does (T-747); returns those who were not invited yet. Someone
+    /// invited to another single occurrence cannot have a second one: they can be invited to the whole series.</summary>
+    public async Task<IReadOnlyList<MeetingInvitee>> InviteAsync(Meeting meeting, MeetingOccurrence occurrence, IReadOnlyList<MeetingInviteeInput> people,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        var wanted = await external.ResolveAsync(people, [], ct);
+        await access.CheckInviteesAsync(wanted, meeting.OrganizerId, ct);
+        static string Key(Guid? userId, string? email) => userId?.ToString() ?? email!.Trim().ToLowerInvariant();
+        var current = (await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id).ToListAsync(ct)).ToDictionary(i => Key(i.UserId, i.Email));
+        var chatMembers = await db.ConversationMembers.Where(m => m.ConversationId == meeting.ConversationId).Select(m => m.UserId).ToListAsync(ct);
+        var added = new List<MeetingInvitee>();
+        foreach (var input in wanted)
+        {
+            if (current.TryGetValue(Key(input.UserId, input.Email), out var existing))
+            {
+                if (existing.OnlyOccurrence is { } other && other != occurrence.OriginalStart)
+                {
+                    throw AppException.Conflict("meeting_invited_to_another_occurrence");
+                }
+
+                continue;
+            }
+
+            var invitee = new MeetingInvitee
+            {
+                MeetingId = meeting.Id, UserId = input.UserId, Email = input.Email?.Trim().ToLowerInvariant(), Required = input.Required,
+                OnlyOccurrence = occurrence.OriginalStart,
+            };
+            added.Add(invitee);
+            if (input.UserId is { } userId && !chatMembers.Contains(userId))
+            {
+                await AddToChatAsync(db, meeting, userId, occurrence.EndAt, now, ct);
+            }
+        }
+
+        if (current.Count + added.Count > MeetingRules.MaxInvitees)
+        {
+            throw AppException.BadRequest("meeting_invitees_invalid");
+        }
+
+        db.MeetingInvitees.AddRange(added);
+        return added;
+    }
+
+    /// <summary>Someone invited to one occurrence only is invited to the whole series, and the chat is theirs until <paramref name="until"/> (null: as
+    /// anyone the organiser invites).</summary>
+    public static async Task InviteToAllAsync(BlueChatDbContext db, Meeting meeting, MeetingInvitee invitee, DateTimeOffset? until, CancellationToken ct)
+    {
+        invitee.OnlyOccurrence = null;
+        if (await db.ConversationMembers.FirstOrDefaultAsync(m => m.ConversationId == meeting.ConversationId && m.UserId == invitee.UserId && m.AccessEndsAt != null, ct)
+            is { } member)
+        {
+            member.AccessEndsAt = until;
+        }
+    }
+
+    /// <summary>The meeting's chat is theirs until their one occurrence ends (T-553), also once it is moved.</summary>
+    public async Task KeepChatUntilAsync(Meeting meeting, MeetingOccurrence occurrence, CancellationToken ct)
+    {
+        foreach (var member in await db.ConversationMembers.Where(m => m.ConversationId == meeting.ConversationId && m.AccessEndsAt != null
+                     && db.MeetingInvitees.Any(i => i.MeetingId == meeting.Id && i.UserId == m.UserId && i.OnlyOccurrence == occurrence.OriginalStart)).ToListAsync(ct))
+        {
+            member.AccessEndsAt = occurrence.EndAt;
+        }
+    }
+
     /// <summary>The series' meeting as this occurrence is now: its own times, title and details.</summary>
     public static MeetingDto Shown(MeetingDto series, MeetingOccurrence occurrence) => series with
     {
@@ -72,13 +153,21 @@ public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess acces
     }
 
     /// <summary>iTIP for that occurrence only (RECURRENCE-ID), with a higher SEQUENCE, to everyone invited to it; those of the organisation are told
-    /// in Activity too, as each chose (T-567).</summary>
-    public async Task NotifyAsync(Meeting meeting, MeetingOccurrence occurrence, string method, DateTimeOffset now, CancellationToken ct)
+    /// in Activity too, as each chose (T-567). Those just invited to it (<paramref name="added"/>, not saved yet) get an invitation.</summary>
+    public async Task NotifyAsync(Meeting meeting, MeetingOccurrence occurrence, string method, DateTimeOffset now, CancellationToken ct,
+        IReadOnlyList<MeetingInvitee>? added = null)
     {
         meeting.IcsSequence++;
         var invitees = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id
             && (i.OnlyOccurrence == null || i.OnlyOccurrence == occurrence.OriginalStart)).ToListAsync(ct);
-        await MeetingMails.EnqueueAsync(db, meeting, method, invitees, now, ct, occurrence.OriginalStart);
+        await MeetingMails.EnqueueAsync(db, meeting, method, [.. invitees, .. added ?? []], now, ct, occurrence.OriginalStart);
+        var invited = (added ?? []).Select(i => i.UserId).OfType<Guid>().ToList();
+        await activity.PrepareCalendarAsync(invited, "invites", ct);
+        foreach (var userId in invited)
+        {
+            activity.MeetingInvite(userId, meeting.ConversationId, occurrence.Title ?? meeting.Title);
+        }
+
         var people = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct().ToList();
         await activity.PrepareCalendarAsync(people, method == "CANCEL" ? "cancellations" : "updates", ct);
         foreach (var userId in people)
@@ -135,7 +224,10 @@ public sealed class ChangeOccurrenceHandler(MeetingOccurrences occurrences, Meet
             occurrence.Location = place == meeting.Location ? null : place ?? "";
         }
 
-        await occurrences.NotifyAsync(meeting, occurrence, "REQUEST", clock.GetUtcNow(), ct);
+        var now = clock.GetUtcNow();
+        await occurrences.KeepChatUntilAsync(meeting, occurrence, ct);
+        var added = request.Invitees is { Count: > 0 } people ? await occurrences.InviteAsync(meeting, occurrence, people, now, ct) : [];
+        await occurrences.NotifyAsync(meeting, occurrence, "REQUEST", now, ct, added);
         return MeetingOccurrences.Shown(await access.DtoAsync(meeting, ct), occurrence);
     }
 }

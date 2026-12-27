@@ -127,6 +127,20 @@ public sealed class MissedDigestTests(StackFixture stack)
     }
 
     [Fact]
+    public void Entries_outside_chats_and_channels_open_where_the_feed_opens_them()
+    {
+        // BUG-359: a shared recap, a shared recording and a delegation used to open an empty team.
+        var id = Guid.NewGuid();
+        ActivityPlaces.Path(BlueChat.Domain.ActivityKind.RecapShared, id, null).Should().Be($"/calendar?recap={id}");
+        ActivityPlaces.Path(BlueChat.Domain.ActivityKind.RecapAccessRequested, id, null).Should().Be($"/calendar?recap={id}");
+        ActivityPlaces.Path(BlueChat.Domain.ActivityKind.RecordingShared, null, id).Should().Be($"/recordings/{id}");
+        ActivityPlaces.Path(BlueChat.Domain.ActivityKind.Mention, id, null).Should().Be($"/calendar?notes={id}");
+        ActivityPlaces.Path(BlueChat.Domain.ActivityKind.MeetingInvite, id, null).Should().Be("/calendar");
+        ActivityPlaces.Path(BlueChat.Domain.ActivityKind.AddedAsDelegate, null, null).Should().Be("/settings");
+        ActivityPlaces.Path(BlueChat.Domain.ActivityKind.Mention, null, null).Should().BeNull();
+    }
+
+    [Fact]
     public async Task Everyone_waiting_gets_a_turn_page_after_page()
     {
         var tenant = "md-" + Guid.NewGuid().ToString("N")[..10];

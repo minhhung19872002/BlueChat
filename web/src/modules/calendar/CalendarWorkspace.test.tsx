@@ -742,12 +742,11 @@ describe("calendar", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Cancel this occurrence" }));
     await waitFor(() => expect(cancelOccurrence).toHaveBeenCalledWith("m1", "2026-12-02T02:00:00Z"));
 
-    // Its own time, title and details (T-960); who is invited is the series'.
+    // Its own time, title and details (T-960); those invited are the series', and none are added here.
     fireEvent.click(screen.getByRole("button", { name: "Edit this occurrence" }));
     const form = screen.getByRole("dialog", { name: "Edit this occurrence" });
     expect((within(form).getByLabelText("Date") as HTMLInputElement).value).toBe("2026-12-02");
     expect((within(form).getByLabelText("Start") as HTMLInputElement).value).toBe("09:00");
-    expect(within(form).queryByLabelText("People")).toBeNull();
     fireEvent.change(within(form).getByLabelText("Title"), { target: { value: "Sprint review: demo day" } });
     fireEvent.change(within(form).getByLabelText("Details"), { target: { value: "Bring your demos" } });
     fireEvent.change(within(form).getByLabelText("Date"), { target: { value: "2026-12-03" } });

@@ -52,9 +52,20 @@ public static class ActivityVisibility
 public static class NoteMention
 {
     public static bool Is(ActivityKind kind, Guid? meetingId) => kind == ActivityKind.Mention && meetingId is not null;
+}
 
-
-    public static string? Path(ActivityKind kind, Guid? meetingId) => Is(kind, meetingId) ? $"/calendar?notes={meetingId}" : null;
+/// <summary>Where pushes and emails open the entries that belong to no chat or channel, as the feed itself does (web activityTarget, BUG-359).</summary>
+public static class ActivityPlaces
+{
+    public static string? Path(ActivityKind kind, Guid? meetingId, Guid? recordingId) => kind switch
+    {
+        ActivityKind.RecordingShared when recordingId is not null => $"/recordings/{recordingId}",
+        ActivityKind.RecapShared or ActivityKind.RecapAccessRequested when meetingId is not null => $"/calendar?recap={meetingId}",
+        ActivityKind.Mention when meetingId is not null => $"/calendar?notes={meetingId}",
+        ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded or ActivityKind.MeetingResponse or ActivityKind.MeetingUpdated or ActivityKind.MeetingCancelled => "/calendar",
+        ActivityKind.AddedAsDelegate => "/settings",
+        _ => null,
+    };
 }
 
 /// <summary>How pushes and emails say a feed entry: the text's key, and the second value in it (BUG-358).</summary>
@@ -186,7 +197,7 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
                            orderby item.CreatedAt descending
                            select new
                            {
-                               item.Kind, item.CreatedAt, item.ConversationId, item.TeamId, item.ChannelId, item.MessageId, item.MeetingId, item.Detail, item.Preview, item.ActorId,
+                               item.Kind, item.CreatedAt, item.ConversationId, item.TeamId, item.ChannelId, item.MessageId, item.MeetingId, item.RecordingId, item.Detail, item.Preview, item.ActorId,
                                Actor = db.Users.Where(person => person.Id == item.ActorId).Select(person => person.DisplayName).FirstOrDefault(),
                                Text = db.Messages.Where(message => message.Id == item.MessageId).Select(message => message.BodyText).FirstOrDefault(),
                                Html = db.Messages.Where(message => message.Id == item.MessageId).Select(message => message.BodyHtml).FirstOrDefault(),
@@ -220,8 +231,7 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
             var shownText = item.Text is null || item.ConversationId is not { } chat ? item.Text
                 : await Chat.MentionMasking.TextForAsync(senderMasks, chat, item.Text, item.Html ?? "", item.Mentions, userId, T("chat.hiddenAttendee"), ct);
             var preview = shownText is null ? item.Preview : shownText.Length == 0 && item.MessageId is { } only && files.TryGetValue(only, out var names) ? names : shownText.Length > 160 ? shownText[..160] + "…" : shownText;
-            var url = settings.WebUrl + (item.Kind is ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded or ActivityKind.MeetingResponse or ActivityKind.MeetingUpdated or ActivityKind.MeetingCancelled ? "/calendar"
-                : NoteMention.Path(item.Kind, item.MeetingId) is { } notes ? notes
+            var url = settings.WebUrl + (ActivityPlaces.Path(item.Kind, item.MeetingId, item.RecordingId) is { } own ? own
                 : item.ChannelId is not null ? $"/teams?team={item.TeamId}&channel={item.ChannelId}&post={item.ConversationId}"
                 : item.ConversationId is not null ? $"/chat?c={item.ConversationId}&m={item.MessageId}" : $"/teams?team={item.TeamId}");
             text.Append("- ").Append(line).Append(place is null ? "" : $" ({place})").Append(preview is null ? "" : $": {preview}").Append("\r\n  ").Append(url).Append("\r\n");
