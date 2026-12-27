@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import type { Meeting } from "../../api/meetings";
+import { meetingsApi, type Meeting } from "../../api/meetings";
 import { townHallsApi } from "../../api/townhalls";
+import { webinarsApi } from "../../api/webinars";
 import { useSession } from "../../store/session";
-import { clockValue, offeredStart, zonedInstant } from "../calendar/calendarDates";
+import { addDays, civilDayOf, clockValue, minuteOfDay, offeredStart, zonedInstant } from "../calendar/calendarDates";
 import { bookChosenRoom, formSpan, useRoomChoice } from "../calendar/RoomChoice";
 import { useSendShortcuts } from "../calendar/useSendShortcuts";
 import { SavedTemplates, templateDetails } from "./SavedTemplates";
@@ -15,17 +16,25 @@ const DURATIONS = [30, 60, 90, 120, 180, 240];
 
 /**
  * A new town hall (T-189, docs/00 D61): title, time, presenters from the organisation, and who may watch — the organisation
- * or also people without an account. The link to share is shown once it is scheduled.
+ * or also people without an account. The link to share is shown once it is scheduled. With `from`, "Duplicate event" (T-1016): filled in from that
+ * town hall, all but the day.
  */
-export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
-  day: Date; timeZone: string; onClose: () => void; onCreated: (meeting: Meeting) => void;
+export function NewTownHallDialog({ day, timeZone, from, onClose, onCreated }: {
+  day: Date; timeZone: string; from?: Meeting; onClose: () => void; onCreated: (meeting: Meeting) => void;
 }) {
   const { t } = useTranslation();
-  const [title, setTitle] = useState("");
-  const [date, setDate] = useState(day.toISOString().slice(0, 10));
-  const [time, setTime] = useState(() => clockValue(offeredStart(day, 10 * 60, timeZone)));
-  const [minutes, setMinutes] = useState(60);
-  const [details, setDetails] = useState("");
+  // A copy keeps the time of day; where that has gone by (a past town hall is copied from its own day in the calendar), on the next day it has not.
+  const [first] = useState(() => {
+    const now = new Date();
+    if (!from || zonedInstant(day, minuteOfDay(new Date(from.startAt), timeZone), timeZone) > now) return day;
+    const today = civilDayOf(now, timeZone);
+    return zonedInstant(today, minuteOfDay(new Date(from.startAt), timeZone), timeZone) > now ? today : addDays(today, 1);
+  });
+  const [title, setTitle] = useState(from?.title ?? "");
+  const [date, setDate] = useState(first.toISOString().slice(0, 10));
+  const [time, setTime] = useState(() => clockValue(from ? minuteOfDay(new Date(from.startAt), timeZone) : offeredStart(first, 10 * 60, timeZone)));
+  const [minutes, setMinutes] = useState(() => from ? Math.round((Date.parse(from.endAt) - Date.parse(from.startAt)) / 60_000) : 60);
+  const [details, setDetails] = useState(() => templateDetails(from));
   const [presenters, setPresenters] = useState<{ userId: string; displayName: string }[]>([]);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
@@ -38,6 +47,21 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
   const roomChoice = useRoomChoice(span.from, span.to, presenters.length + 1);
   const [created, setCreated] = useState<Meeting | null>(null);
   const [templateId, setTemplateId] = useState("");
+  // Who presents and who may watch are the copied town hall's; external presenters and other invited people come along on the server.
+  const [copying, setCopying] = useState(from !== undefined);
+  const [alongside, setAlongside] = useState(0);
+  useEffect(() => {
+    if (!from) return;
+    let live = true;
+    void Promise.all([meetingsApi.options(from.id), webinarsApi.externalPresenters(from.id)]).then(([options, external]) => {
+      if (!live) return;
+      setPresenters(from.invitees.flatMap((i) => i.userId && options.presenterIds.includes(i.userId) ? [{ userId: i.userId, displayName: i.displayName ?? "" }] : []));
+      setPublic(publicAllowed && options.lobbyBypass === "Everyone");
+      setAlongside(external.length + from.invitees.filter((i) => !i.userId || !options.presenterIds.includes(i.userId)).length);
+      setCopying(false);
+    }).catch((failure: unknown) => { if (live) setError(failure instanceof Error && failure.message ? failure.message : t("meeting.failed")); });
+    return () => { live = false; };
+  }, [from?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (query.trim().length < 2) { setFound([]); return; }
@@ -53,9 +77,9 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
     const start = zonedInstant(new Date(`${date}T00:00:00Z`), (hours ?? 0) * 60 + (mins ?? 0), timeZone);
     try {
       const scheduled = await townHallsApi.create({
-        title: title.trim(), descriptionHtml: details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
+        title: title.trim(), descriptionHtml: from && details === templateDetails(from) ? from.descriptionHtml : details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
         startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
-        presenterIds: presenters.map((p) => p.userId), public: isPublic, ...(templateId ? { templateId } : {}),
+        presenterIds: presenters.map((p) => p.userId), public: isPublic, ...(templateId ? { templateId } : {}), ...(from ? { duplicateOf: from.id } : {}),
       });
       const meeting = await bookChosenRoom(scheduled, roomChoice.room, setError, t("meeting.failed"));
       setCreated(meeting);
@@ -66,7 +90,8 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
   };
 
   // Ctrl+S / Ctrl+Enter schedule it, Esc discards (T-846, as for meetings: T-394, T-397).
-  useSendShortcuts({ active: !created, ready: title.trim().length > 0 && !roomChoice.busy, typed: title.trim().length > 0 || details.trim().length > 0,
+  useSendShortcuts({ active: !created, ready: title.trim().length > 0 && !roomChoice.busy && !copying,
+    typed: title.trim() !== (from?.title ?? "") || details !== templateDetails(from),
     send: create, onClose, discardPrompt: t("meeting.discardDraft") });
 
   if (created) {
@@ -82,9 +107,10 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
   }
 
   return (
-    <div className="bc-meeting-dialog" role="dialog" aria-label={t("townHall.new")}>
-      <h2>{t("townHall.new")}</h2>
-      <SavedTemplates townHall value={templateId} onChoose={(chosen) => {
+    <div className="bc-meeting-dialog" role="dialog" aria-label={t(from ? "townHall.duplicate" : "townHall.new")}>
+      <h2>{t(from ? "townHall.duplicate" : "townHall.new")}</h2>
+      {from && <p className="bc-meeting-hint">{t("townHall.duplicateHint")}{alongside > 0 && ` ${t("townHall.duplicateAlongside", { count: alongside })}`}</p>}
+      {!from && <SavedTemplates townHall value={templateId} onChoose={(chosen) => {
         setTemplateId(chosen?.id ?? "");
         if (!chosen) return;
         setTitle(chosen.title);
@@ -92,14 +118,14 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
         setMinutes(chosen.minutes);
         setPresenters(chosen.presenters);
         setPublic(publicAllowed && chosen.townHallPublic === true);
-      }} />
+      }} />}
       <label>{t("meeting.title")}<input value={title} maxLength={256} onChange={(e) => setTitle(e.target.value)} /></label>
       <div className="bc-meeting-when">
         <label>{t("meeting.date")}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label>{t("meeting.time")}<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <label>{t("meeting.length")}
           <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
-            {DURATIONS.map((m) => <option key={m} value={m}>{t("meeting.minutes", { count: m })}</option>)}
+            {[...new Set([...DURATIONS, minutes])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{t("meeting.minutes", { count: m })}</option>)}
           </select>
         </label>
       </div>
@@ -125,7 +151,7 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
-        <button type="button" className="bc-primary" disabled={!title.trim() || roomChoice.busy} onClick={() => void create()}>{t("webinar.schedule")}</button>
+        <button type="button" className="bc-primary" disabled={!title.trim() || roomChoice.busy || copying} onClick={() => void create()}>{t("webinar.schedule")}</button>
       </div>
     </div>
   );

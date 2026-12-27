@@ -19,7 +19,7 @@ vi.mock("../../store/session", () => ({
   useSession: (select: (s: unknown) => unknown) => select({ me: { userId: "me" }, settings: { timeZone: "UTC" } }),
 }));
 vi.mock("../webinars/NewWebinarDialog", () => ({ NewWebinarDialog: () => <div role="dialog" aria-label="new webinar" /> }));
-vi.mock("../webinars/NewTownHallDialog", () => ({ NewTownHallDialog: () => <div role="dialog" aria-label="new town hall" /> }));
+vi.mock("../webinars/NewTownHallDialog", () => ({ NewTownHallDialog: ({ from }: { from?: { title: string } }) => <div role="dialog" aria-label={from ? `copy of ${from.title}` : "new town hall"} /> }));
 vi.mock("../webinars/TownHallPresentersDialog", () => ({ TownHallPresentersDialog: ({ meeting }: { meeting: { title: string } }) => <div role="dialog" aria-label={`presenters of ${meeting.title}`} /> }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -114,9 +114,11 @@ describe("event drafts and duplicating (T-860, T-861)", () => {
     expect(within(drafts).getAllByRole("listitem").map((item) => item.querySelector(".bc-event-title")?.textContent)).toEqual(["Draft talk"]);
     const upcoming = screen.getByRole("region", { name: "Upcoming" });
     expect(upcoming.textContent).not.toContain("Draft talk");
-    // A town hall has no duplicate here; a webinar does.
     const [launch, town] = within(upcoming).getAllByRole("listitem");
-    expect(within(town!).queryByRole("button", { name: "Duplicate" })).toBeNull();
+    // A town hall's copy is its form filled in (T-1016); a webinar's is a draft.
+    fireEvent.click(within(town!).getByRole("button", { name: "Duplicate" }));
+    expect(screen.getByRole("dialog", { name: "copy of Town" })).toBeTruthy();
+    expect(duplicate).not.toHaveBeenCalled();
     fireEvent.click(within(launch!).getByRole("button", { name: "Duplicate" }));
     await waitFor(() => expect(duplicate).toHaveBeenCalledWith("Launch"));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
@@ -124,12 +126,11 @@ describe("event drafts and duplicating (T-860, T-861)", () => {
 });
 
 describe("save as template (T-862)", () => {
-  it("saves a town hall one organises too, which has no Duplicate (T-920)", async () => {
+  it("saves a town hall one organises too (T-920)", async () => {
     list.mockResolvedValue([meeting("All hands", 5, 3, { organizerId: "me" }), meeting("Theirs", 5, 4)]);
     saveTemplate.mockResolvedValue({ id: "tp2", name: "All hands" });
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Save as template" }));
-    expect(screen.queryByRole("button", { name: "Duplicate" })).toBeNull();
     fireEvent.click(within(screen.getByRole("form", { name: "Save as template" })).getByRole("button", { name: "Save template" }));
     await waitFor(() => expect(saveTemplate).toHaveBeenCalledWith("All hands", "All hands", "", true, null));
   });

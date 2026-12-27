@@ -651,7 +651,7 @@ export function CalendarWorkspace() {
                   {moreOf === rowKey(m) && <div className="bc-calendar-meeting-more" role="group" aria-label={t("meeting.moreOf", { title: m.title })}>
                     {m.type !== WEBINAR && m.type !== TOWN_HALL && !m.cancelled && <MeetingJoinInfoButton meetingId={m.id} title={m.title} />}
                     {m.organizerId !== me && m.myResponse !== null && <button type="button" title="Ctrl+Alt+F" onClick={() => setForwarding(m)}>{t("meeting.forward")}</button>}
-                    {m.organizerId === me && m.type === 0 && <button type="button" onClick={() => setDuplicating(m)}>{t("meeting.duplicate")}</button>}
+                    {m.organizerId === me && (m.type === 0 || m.type === TOWN_HALL) && <button type="button" onClick={() => setDuplicating(m)}>{t(m.type === TOWN_HALL ? "events.duplicate" : "meeting.duplicate")}</button>}
                     {/* How this meeting shows in my availability (T-349). */}
                     {!m.cancelled && <label className="bc-calendar-showas">{t("meeting.showAs")}
                       <select value={m.myShowAs ?? 0} onChange={(event) => void meetingsApi.setShowAs(m.id, Number(event.target.value)).then(refresh).catch(() => undefined)}>
@@ -718,7 +718,8 @@ export function CalendarWorkspace() {
       {creating && <NewMeetingDialog day={selection} startMinute={newAt} timeZone={timeZone} onClose={() => { setCreating(false); setNewAt(undefined); }} onCreated={refresh} />}
       {editing && <NewMeetingDialog day={selection} timeZone={editing.recurrence && !editing.occurrenceStart ? editing.timeZone : timeZone} edit={editing} following={editingFrom}
         onClose={() => { setEditing(null); setEditingFrom(undefined); }} onCreated={refresh} />}
-      {duplicating && <NewMeetingDialog day={selection} timeZone={timeZone} from={duplicating} onClose={() => setDuplicating(null)} onCreated={refresh} />}
+      {duplicating?.type === TOWN_HALL && <NewTownHallDialog day={selection} timeZone={timeZone} from={duplicating} onClose={() => setDuplicating(null)} onCreated={refresh} />}
+      {duplicating && duplicating.type !== TOWN_HALL && <NewMeetingDialog day={selection} timeZone={timeZone} from={duplicating} onClose={() => setDuplicating(null)} onCreated={refresh} />}
     </div>
   );
 }

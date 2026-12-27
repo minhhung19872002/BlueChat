@@ -30,7 +30,11 @@ public sealed record EventTemplateContent(string Title, string? DescriptionHtml,
     TownHallTemplate? TownHall = null);
 
 /// <summary>A town hall's audience, meeting options (JSON) and theme.</summary>
-public sealed record TownHallTemplate(bool Public, string Options, string? ThemeColor, Guid? BannerFileId, Guid? LogoFileId);
+public sealed record TownHallTemplate(bool Public, string Options, string? ThemeColor, Guid? BannerFileId, Guid? LogoFileId)
+{
+    public static TownHallTemplate Of(Meeting townHall) => new(MeetingOptionsDto.Read(townHall.Options).LobbyBypass == LobbyBypass.Everyone, townHall.Options,
+        townHall.ThemeColor, townHall.BannerFileId, townHall.LogoFileId);
+}
 
 public sealed record EventTemplatePresenterDto(Guid UserId, string DisplayName);
 
@@ -113,8 +117,7 @@ public sealed class SaveEventAsTemplateHandler(BlueChatDbContext db, MeetingAcce
     {
         var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
         var options = MeetingOptionsDto.Read(meeting.Options);
-        var townHall = meeting.Type == MeetingType.TownHall
-            ? new TownHallTemplate(options.LobbyBypass == LobbyBypass.Everyone, meeting.Options, meeting.ThemeColor, meeting.BannerFileId, meeting.LogoFileId) : null;
+        var townHall = meeting.Type == MeetingType.TownHall ? TownHallTemplate.Of(meeting) : null;
         var webinar = townHall is not null ? null
             : await db.Webinars.AsNoTracking().FirstOrDefaultAsync(w => w.MeetingId == request.MeetingId, ct) ?? throw AppException.NotFound("webinar_not_found");
         // "all your event settings except for the date and time": registration times, the recording and publishing are tied to the dates.

@@ -4795,6 +4795,9 @@
     "failed": "The video couldn't be shared. Try again."
   },
   "townHall": {
+    "duplicate": "Duplicate town hall",
+    "duplicateHint": "Everything but the day comes from the town hall you copy: options, co-organisers and theme too.",
+    "duplicateAlongside": "{count, plural, one {One more invited person or external presenter is} other {# more invited people and external presenters are}} invited again.",
     "externalPresentersOf": "External presenters of {title}",
     "stageLayout": "Attendees see shared content as",
     "speakerLayout": "Attendees see speakers as",

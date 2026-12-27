@@ -4795,6 +4795,9 @@
     "failed": "Không chia sẻ được video. Hãy thử lại."
   },
   "townHall": {
+    "duplicate": "Nhân bản họp toàn thể",
+    "duplicateHint": "Mọi thứ trừ ngày được chép từ buổi họp toàn thể gốc, gồm cả tuỳ chọn, đồng tổ chức và giao diện.",
+    "duplicateAlongside": "{count, plural, other {Mời lại thêm # người khác (người được mời và người trình bày bên ngoài).}}",
     "externalPresentersOf": "Người trình bày bên ngoài của {title}",
     "stageLayout": "Người dự xem nội dung chia sẻ theo",
     "speakerLayout": "Người dự thấy người trình bày theo",

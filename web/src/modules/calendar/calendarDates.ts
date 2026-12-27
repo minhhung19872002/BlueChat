@@ -67,6 +67,11 @@ export function civilDayOf(instant: Date, timeZone: string): Date {
   return civilToday(instant, timeZone);
 }
 
+/** The wall-clock time of an instant in a time zone, in minutes after midnight. */
+export function minuteOfDay(instant: Date, timeZone: string): number {
+  return (((instant.getTime() / 60_000 + offsetMinutes(instant.getTime(), timeZone)) % 1440) + 1440) % 1440;
+}
+
 /** The start a new event is offered, in minutes after midnight: the usual one, or on a day where it has gone by, the next half hour. */
 export function offeredStart(day: Date, usual: number, timeZone: string, now = new Date()): number {
   if (!sameDay(day, civilDayOf(now, timeZone)) || zonedInstant(day, usual, timeZone) > now) return usual;

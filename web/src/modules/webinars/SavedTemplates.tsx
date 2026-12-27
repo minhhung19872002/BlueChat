@@ -20,6 +20,6 @@ export function SavedTemplates({ townHall = false, value, onChoose }: { townHall
   </div>;
 }
 
-/** A template's details as the plain text the form edits. */
-export const templateDetails = (template: EventTemplate) =>
-  template.descriptionHtml ? new DOMParser().parseFromString(template.descriptionHtml, "text/html").body.textContent?.trim() ?? "" : "";
+/** A template's or a copied event's details as the plain text the form edits. */
+export const templateDetails = (template: Pick<EventTemplate, "descriptionHtml"> | undefined) =>
+  template?.descriptionHtml ? new DOMParser().parseFromString(template.descriptionHtml, "text/html").body.textContent?.trim() ?? "" : "";

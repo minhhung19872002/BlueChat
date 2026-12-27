@@ -97,4 +97,44 @@ public sealed class EventTemplateTests(StackFixture stack)
         copied.GetProperty("presenterIds").EnumerateArray().Select(x => x.GetGuid()).Should().Equal(speaker.Id);
         (copied.GetProperty("lobbyBypass").GetString(), copied.GetProperty("attendeeMic").GetBoolean()).Should().Be(("Organization", false));
     }
+
+    [Fact]
+    public async Task A_copy_of_a_town_hall_has_its_options_people_and_external_presenters_on_a_new_day()
+    {
+        // T-1016: "The new town hall will have the same: Title, Description, Presenters, co-organizers, and attendees, Event theme, ... Meeting options".
+        var tenant = "evt-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var speaker = await PersonAsync(tenant, "Speaker");
+        var former = await PersonAsync(tenant, "Former speaker");
+        var helper = await PersonAsync(tenant, "Helper");
+        var guest = await PersonAsync(tenant, "Attendee");
+        var start = DateTimeOffset.UtcNow.AddDays(5);
+        object Body(DateTimeOffset at, Guid[] presenters, Guid? duplicateOf = null) => new { title = "Results", descriptionHtml = "<p>Numbers</p>", startAt = at,
+            endAt = at.AddHours(1), timeZone = "UTC", presenterIds = presenters, @public = true, duplicateOf };
+        var first = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", Body(start, [speaker.Id, former.Id])))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{first}", new { title = "Results", startAt = start, endAt = start.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = speaker.Id }, new { userId = former.Id }, new { userId = helper.Id }, new { userId = guest.Id, required = false }, new { email = "far@ext.test" } } }));
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{first}/options"))).GetRawText())!.AsObject();
+        options["coOrganizerIds"] = new System.Text.Json.Nodes.JsonArray(helper.Id);
+        options["reactions"] = false;
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{first}/options", options));
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{first}/webinar/external-presenters", new { name = "Sam", email = "sam@ext.test" }));
+
+        (await speaker.Client.PostAsJsonAsync("/api/v1/townhalls", Body(start, [], first))).StatusCode.Should().Be(HttpStatusCode.Forbidden, "not theirs to copy");
+        // A cancelled one can be copied too; one former presenter is left out.
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{first}/cancel", null));
+        var copy = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", Body(start.AddDays(30), [speaker.Id], first)));
+        var second = copy.GetProperty("id").GetGuid();
+        (second == first, copy.GetProperty("cancelled").GetBoolean()).Should().Be((false, false));
+        var invited = copy.GetProperty("invitees").EnumerateArray().Select(i => (i.GetProperty("displayName").GetString() ?? i.GetProperty("email").GetString(),
+            i.GetProperty("required").GetBoolean())).ToList();
+        invited.Should().BeEquivalentTo([("Speaker", true), ("Helper", true), ("Attendee", false), ("far@ext.test", true)]);
+        var copied = await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{second}/options"));
+        copied.GetProperty("reactions").GetBoolean().Should().BeFalse();
+        copied.GetProperty("coOrganizerIds").EnumerateArray().Select(x => x.GetGuid()).Should().Equal(helper.Id);
+        copied.GetProperty("presenterIds").EnumerateArray().Select(x => x.GetGuid()).Should().Equal(speaker.Id);
+        var external = (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{second}/webinar/external-presenters"))).EnumerateArray().Should().ContainSingle().Subject;
+        external.GetProperty("email").GetString().Should().Be("sam@ext.test");
+        external.GetProperty("link").GetString().Should().Contain($"/presenter/{copy.GetProperty("joinCode").GetString()}?t=", "their own link to the new one");
+    }
 }

@@ -18,10 +18,12 @@ namespace BlueChat.Application.Features.Meetings;
 /// A town hall (T-189, T-190, docs/00 D61): a meeting for a large view-only audience. Presenters (named) and organisers use
 /// audio and video; attendees watch, react and ask through moderated Q&amp;A. Organisers and presenters gather first; attendees
 /// wait until an organiser starts the event, then come straight in (no lobby). <paramref name="Public"/>: people without an
-/// account may watch too (if the organiser's meeting policy lets anonymous people join).
+/// account may watch too (if the organiser's meeting policy lets anonymous people join). <paramref name="DuplicateOf"/> (T-1016; Microsoft
+/// Support "Schedule a town hall in Microsoft Teams", read 2026-12-27: "Duplicate an existing town hall to apply all its details and settings to
+/// a new town hall."): a town hall one organises, whose options, theme, external presenters and other invited people the new one has too.
 /// </summary>
 public sealed record CreateTownHall(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
-    IReadOnlyList<Guid> PresenterIds, bool Public, Guid? TemplateId = null) : IRequest<MeetingDto>;
+    IReadOnlyList<Guid> PresenterIds, bool Public, Guid? TemplateId = null, Guid? DuplicateOf = null) : IRequest<MeetingDto>;
 
 /// <summary>Starts a town hall: attendees waiting come in, others go straight in from now on.</summary>
 public sealed record StartTownHall(Guid MeetingId) : IRequest<MeetingDto>;
@@ -91,10 +93,32 @@ public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediat
             _ = template ?? throw AppException.NotFound("event_template_not_found");
         }
 
+        // A copy of one of the organiser's town halls (T-1016), past and cancelled ones too.
+        List<MeetingInviteeInput> alsoInvited = [];
+        List<WebinarRegistration> external = [];
+        if (request.DuplicateOf is { } sourceId)
+        {
+            var source = await access.RequireOrganizerAsync(sourceId, ct);
+            if (source.Type != MeetingType.TownHall)
+            {
+                throw AppException.BadRequest("townhall_not_found");
+            }
+
+            template = TownHallTemplate.Of(source);
+            // Its presenters are the form's to keep or leave out; everyone else who was invited is invited again, but not who left.
+            var its = MeetingOptionsDto.Read(source.Options).PresenterIds;
+            alsoInvited = await db.MeetingInvitees.AsNoTracking()
+                .Where(i => i.MeetingId == source.Id && (i.UserId == null
+                    || (!its.Contains(i.UserId.Value) && db.Users.Any(u => u.Id == i.UserId && u.Status == UserStatus.Active))))
+                .Select(i => new MeetingInviteeInput(i.UserId, i.Email, i.Required)).ToListAsync(ct);
+            external = await db.WebinarRegistrations.AsNoTracking().Where(r => r.MeetingId == source.Id && r.Presenter).OrderBy(r => r.CreatedAt).ToListAsync(ct);
+        }
+
         // Presenters are invited (their calendar, the event's chat); attendees come by the link.
         var presenters = request.PresenterIds.Distinct().ToList();
+        var staff = presenters.Union(await EventTemplateDtos.CoOrganizersAsync(db, template, ct)).ToList();
         var created = await mediator.Send(new CreateMeeting(request.Title, request.DescriptionHtml, request.StartAt, request.EndAt, request.TimeZone, null,
-            presenters.Union(await EventTemplateDtos.CoOrganizersAsync(db, template, ct)).Select(id => new MeetingInviteeInput(id, null)).ToList()), ct);
+            [.. staff.Select(id => new MeetingInviteeInput(id, null)), .. alsoInvited.Where(i => i.UserId is null || !staff.Contains(i.UserId.Value))]), ct);
         var meeting = await db.Meetings.FirstAsync(m => m.Id == created.Meeting.Id, ct);
         meeting.Type = MeetingType.TownHall;
         meeting.Options = JsonSerializer.Serialize(TownHalls.ViewOnly(new MeetingOptionsDto
@@ -108,6 +132,12 @@ public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediat
         if (template is not null)
         {
             await EventTemplateDtos.ApplyAsync(db, mediator, template, meeting, ct);
+        }
+
+        // Each external presenter gets their own link to the new town hall.
+        foreach (var presenter in external)
+        {
+            await mediator.Send(new AddExternalPresenter(meeting.Id, presenter.Name, presenter.Email), ct);
         }
 
         return await access.DtoAsync(meeting, ct);

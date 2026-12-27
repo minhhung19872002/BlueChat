@@ -13,6 +13,8 @@ export interface TownHallInput {
   public: boolean;
   /** One of my saved templates (T-920): its options and theme go on the event too. */
   templateId?: string;
+  /** Copy one of my town halls (T-1016): its options, theme, external presenters and the other people invited go on the event too. */
+  duplicateOf?: string;
 }
 
 /** Town halls (T-189, T-190): a view-only audience; attendees come in when an organiser starts it. */

@@ -88,6 +88,7 @@ export default function EventsPage() {
       .then((saved) => { setTemplateOf(null); setSavedTemplate(saved.name); void queryClient.invalidateQueries({ queryKey: ["event-templates"] }); })
       .catch((e: unknown) => setFailed(e instanceof Error && e.message ? e.message : t("events.failed")));
   };
+  const [copied, setCopied] = useState<Meeting | null>(null);
   const duplicate = (m: Meeting) => {
     setFailed(null);
     void webinarsApi.duplicate(m.id).then(refresh).catch((e: unknown) => setFailed(e instanceof Error && e.message ? e.message : t("events.failed")));
@@ -104,10 +105,11 @@ export default function EventsPage() {
         {!m.cancelled && <Link to={link}>{isPast ? t("events.revisit") : t("events.open")}</Link>}
         {!m.cancelled && <button type="button" onClick={() => void navigator.clipboard?.writeText(webinar ? webinarLink(m.joinCode) : `${window.location.origin}/meet/${m.joinCode}`)}>
           {t("events.copyLink")}</button>}
-        {/* "More options > Duplicate" (T-861): the organiser's webinars, past ones too. */}
+        {/* "More options > Duplicate" (T-861): the organiser's events, past ones too. */}
         {tab === "manage" && m.organizerId === me?.userId && <>
           {!webinar && !isPast && !m.cancelled && <button type="button" onClick={() => setPresentersOf(m)}>{t("webinar.externalPresenters")}</button>}
-          {webinar && <button type="button" onClick={() => duplicate(m)}>{t("events.duplicate")}</button>}
+          {/* A town hall has no draft: its copy is the form filled in, for a new day (T-1016). */}
+          <button type="button" onClick={() => webinar ? duplicate(m) : setCopied(m)}>{t("events.duplicate")}</button>
           <button type="button" onClick={() => { setTemplateOf(m); setReplacing(null); setSavedTemplate(null); setTemplateName(m.title); setTemplateText(""); }}>{t("events.saveAsTemplate")}</button>
         </>}
         {tab === "manage" && !isPast && !m.cancelled && m.organizerId === me?.userId &&
@@ -179,6 +181,7 @@ export default function EventsPage() {
     </div>
     {creating === "webinar" && <NewWebinarDialog day={now} timeZone={timeZone} onClose={() => setCreating(null)} onCreated={refresh} />}
     {presentersOf && <TownHallPresentersDialog meeting={presentersOf} onClose={() => setPresentersOf(null)} />}
+    {copied && <NewTownHallDialog day={now} timeZone={timeZone} from={copied} onClose={() => setCopied(null)} onCreated={refresh} />}
     {creating === "townHall" && <NewTownHallDialog day={now} timeZone={timeZone} onClose={() => setCreating(null)} onCreated={refresh} />}
   </main>;
 }
