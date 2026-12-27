@@ -11,10 +11,13 @@ Sáu migration của phiên cloud, chỉ thêm bảng hoặc cột: `InvitationR
 `MeetingLinkSecrets`, `RepliesLimited`. Sau đó có thêm `MeetingLocation` (T-1006) và `MeetingProposalsAndOccurrencePlaces` (T-1006, T-1007): chỉ thêm cột cho phép trống. Đã chạy trên CSDL dev có dữ liệu:
 sáu migration đầu không làm đổi số dòng của 155 bảng có sẵn; `MeetingLocation` chạy sau, 264 cuộc họp còn nguyên. Năm migration cuối (tới `CollaborationGroupTeams`, P-CHAT-24) cũng chỉ thêm cột và một chỉ mục: thử trên bản sao
 rồi mới áp lên CSDL dev, 3662 tin nhắn, 314 nhóm và 266 cuộc họp còn nguyên. `OccurrenceRemovals` (T-1013) thêm một cột, đã chạy trên CSDL dev. `GroupGuestAccess` (D157) và `SingleOccurrences` (T-1014) mỗi cái thêm một cột, `KeptOutMembers` (D157) thêm một cột và thay chỉ mục `ix_team_members_tenant_id` (chỉ mục tenant + người vẫn còn), đã chạy trên CSDL dev 27/12 (4104 tin nhắn, 361 nhóm, 792 dòng thành viên, 276 người được mời còn nguyên).
-- E2E với BlueID dev thật (1.87, 27/12): đạt mọi nhóm đã chạy — teams, channels, chat-a/b/c, activity, search, files, shell, admin, compliance, apps, calls, channel-meet, meeting-link, meeting-a/b/c/d, webinar, townhall, calendar (T-1013), group-teams (P-CHAT-24). Vài mục trượt khi hai lượt chạy chồng nhau, chạy lại riêng thì đạt. Chưa chạy: bots, webhooks, org-apps, org-tiles. Lỗi thật tìm được: BUG-363, BUG-364.
+- E2E với BlueID dev thật (1.87, 27/12): đạt mọi nhóm đã chạy — teams, channels, chat-a/b/c, activity, search, files, shell, admin, compliance, apps, calls, channel-meet, meeting-link, meeting-a/b/c/d, webinar, townhall, calendar (T-1013), group-teams (P-CHAT-24). Vài mục trượt khi hai lượt chạy chồng nhau, chạy lại riêng thì đạt. Bốn nhóm còn lại: xem mục kế. Lỗi thật tìm được: BUG-363, BUG-364.
 - P-CHAT-27 (khách theo `guestAccess`) với BlueID dev 1.89 và một khách thật, 27/12: Admin thử bật, tắt, bật lại, đạt. Kênh riêng tư khi khách trở lại mới có phép thử tự động (`GroupTeamsTests.cs`).
 
 ## Kết quả kiểm trên máy của Hung, với gói BlueID.AspNetCore 1.26.0 thật
+- **E2E với BlueID dev, 27/12 17:52, mã `c9179c69`:** bots 1/1, webhooks 2/2, org-apps 4/4, group-teams 2/2, calendar 10/10, channels 19/19, teams 15/15,
+  meeting-a 10/10, đều ở khổ máy tính và điện thoại (trừ org-apps, không có giao diện). Còn chưa chạy: org-tiles (cần BlueAdmin). App Windows: thử thật
+  cửa sổ nội dung chia sẻ và chống chụp màn hình với cuộc họp mẫu.
 - **27/12, 17:17, mã `b6071760`:** web 1721/1721, kiểu TypeScript sạch. Máy chủ: đủ mọi lớp test tích hợp, 917 đạt, 0 đỏ. 786 phép thử trong số đó
   chạy trên `b520419c`; sau hai thay đổi máy chủ tiếp theo (BUG-365 và thư báo nhóm sắp hết hạn, T-741) chỉ chạy lại các lớp liên quan, đều đạt.
   Các bộ media, gateway và app máy tính chưa chạy lại trên mã này. Các dòng dưới là những lượt trước đó.
@@ -40,6 +43,8 @@ máy này); cài và chia sẻ trên điện thoại thật; trình đọc màn 
 ## Còn dở
 - Thăm dò và lời khen chưa hẹn giờ, đánh dấu quan trọng hay giới hạn trả lời được; bài nhiều kênh chưa hẹn giờ được và chưa kèm tệp.
 - Từ cần người Việt xem: "họp toàn thể", "phòng chuẩn bị", "chỗ chờ", "thông báo bật lên", "Tin chưa xem", "giao diện cuộc họp".
+
+- P-CHAT-25 (khảo sát NPS): câu hỏi hiện cho mọi người dùng, chờ Hung quyết. P-CHAT-26 (mở sớm theo kênh phát hành): chưa làm, chưa có tính năng nào đang thử.
 
 ## Còn khác Teams, đã có thiết kế nhưng chưa làm
 - Hiện lịch Outlook hoặc Google trong BlueChat: chờ Hung quyết.
