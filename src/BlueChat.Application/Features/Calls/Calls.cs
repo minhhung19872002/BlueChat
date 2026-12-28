@@ -357,7 +357,8 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     }
 
     /// <summary>Tells every device of every member (ringing starts, stops, the call changes): one event type, the call inside.</summary>
-    public async Task PublishAsync(Call call, string type, CancellationToken ct)
+    /// <param name="opened">A meeting's room that opens rings nobody, so its type does not say it.</param>
+    public async Task PublishAsync(Call call, string type, CancellationToken ct, bool opened = false)
     {
         var dto = await FullDtoAsync(call, ct);
         var members = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == call.ConversationId && m.LeftAt == null)
@@ -393,7 +394,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             : new UserEvent(Guid.CreateVersion7(), call.TenantId, userId, type, PayloadFor(userId), clock.GetUtcNow())).ToList(), ct);
 
         // A channel meeting's post shows that its room opened: every reader of the channel reloads it (BUG-122; CallEndings tells them it closed).
-        if (type == "call.ringing")
+        if (opened)
         {
             await ChannelPostNotice.PublishAsync(db, events, call.TenantId, call.ConversationId, clock.GetUtcNow(), ct);
         }
@@ -816,7 +817,7 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         }
 
         // The chat's people see that the meeting has started (a join button), nobody rings.
-        await access.PublishAsync(call, "call.changed", ct);
+        await access.PublishAsync(call, "call.changed", ct, opened: true);
         return await access.DtoAsync(call, ct);
     }
 }

@@ -152,10 +152,22 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         post.GetProperty("meetingId").GetGuid().Should().Be(meeting.GetProperty("id").GetGuid());
         post.GetProperty("meetingLive").GetBoolean().Should().BeFalse("nobody has joined yet");
 
-        // Ben reads the channel and joins from the post: the room opens; the invitee from outside the team joins it too.
+        // Ben reads the channel and joins from the post: the room opens; the invitee from outside the team joins it too. Ann's open channel
+        // hears that there is a room to join now (BUG-376).
+        await using var events = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await events.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(ann.Id), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId == ann.Id && userEvent.Type == "channel.activity" && userEvent.Payload.GetProperty("postId").GetGuid() == postId)
+            {
+                told.TrySetResult();
+            }
+        });
         var joined = await DataAsync(await ben.Client.PostAsync($"{channel}/posts/{postId}/join-meeting", null));
         var callId = joined.GetProperty("call").GetProperty("id").GetGuid();
         ((CallState)joined.GetProperty("call").GetProperty("state").GetInt32()).Should().Be(CallState.Active);
+        await told.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await DataAsync(await ben.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         (await guest.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null)).StatusCode.Should().Be(HttpStatusCode.OK, "invited people are in the meeting's chat");
 
@@ -197,6 +209,46 @@ public sealed class ChannelMeetingTests(StackFixture stack)
             HttpStatusCode.NotFound, "channel_calendar_unavailable");
         (await ben.Client.GetAsync($"{channel}/meetings?from={Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O"))}&to={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(90).ToString("O"))}"))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    /// <summary>T-1030: "Meet now" from a post's replies: the room opens in that post, a second person joins it, and it can be opened again once over.</summary>
+    [Fact]
+    public async Task A_meeting_started_from_a_posts_replies_keeps_to_that_post()
+    {
+        var tenant = "chrep-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var outsider = await PersonAsync(tenant, "Out");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-reply");
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Team", firstChannelName = "General", memberIds = new[] { ben.Id } }));
+        var channel = $"/api/v1/teams/{team.GetProperty("id").GetGuid()}/channels/{team.GetProperty("channels")[0].GetProperty("id").GetGuid()}";
+        async Task<Guid> PostAsync(bool limited) => (await DataAsync(await ann.Client.PostAsJsonAsync($"{channel}/posts",
+            new { clientMessageId = Guid.NewGuid(), subject = "Budget", text = "What about it?", repliesLimited = limited }))).GetProperty("postId").GetGuid();
+        var post = await PostAsync(limited: false);
+        async Task<JsonElement> ShownAsync() => (await DataAsync(await ann.Client.GetAsync($"{channel}/posts"))).EnumerateArray().Single(p => p.GetProperty("postId").GetGuid() == post);
+
+        // Two at once make one meeting with one room.
+        var both = await Task.WhenAll(ben.Client.PostAsync($"{channel}/posts/{post}/meet-now", null), ann.Client.PostAsync($"{channel}/posts/{post}/meet-now", null));
+        var (first, second) = (await DataAsync(both[0]), await DataAsync(both[1]));
+        first.GetProperty("title").GetString().Should().Be("Budget");
+        first.GetProperty("postId").GetGuid().Should().Be(post);
+        second.GetProperty("meetingId").GetGuid().Should().Be(first.GetProperty("meetingId").GetGuid());
+        var call = first.GetProperty("call").GetProperty("id").GetGuid();
+        second.GetProperty("call").GetProperty("id").GetGuid().Should().Be(call);
+        (await ShownAsync()).GetProperty("meetingLive").GetBoolean().Should().BeTrue();
+        (await DataAsync(await ann.Client.GetAsync($"{channel}/posts"))).GetArrayLength().Should().Be(1, "no post of its own");
+
+        // Over, then opened again in the same post.
+        var organiser = (await DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{first.GetProperty("meetingId").GetGuid()}"))).GetProperty("organizerId").GetGuid();
+        await DataAsync(await (organiser == ann.Id ? ann : ben).Client.PostAsync($"/api/v1/calls/{call}/end", null));
+        (await ShownAsync()).GetProperty("meetingLive").GetBoolean().Should().BeFalse();
+        var again = await DataAsync(await ben.Client.PostAsync($"{channel}/posts/{post}/meet-now", null));
+        again.GetProperty("meetingId").GetGuid().Should().Be(first.GetProperty("meetingId").GetGuid());
+        again.GetProperty("call").GetProperty("id").GetGuid().Should().NotBe(call);
+        (await ShownAsync()).GetProperty("meetingLive").GetBoolean().Should().BeTrue();
+
+        await RefusedAsync(await outsider.Client.PostAsync($"{channel}/posts/{post}/meet-now", null), HttpStatusCode.NotFound, "team_not_found");
+        await RefusedAsync(await ben.Client.PostAsync($"{channel}/posts/{await PostAsync(limited: true)}/meet-now", null), HttpStatusCode.Forbidden, "post_replies_limited");
     }
 
     /// <summary>T-1027, "Send personal invites": everyone who reads the channel, besides those invited by name; only for a channel, and only one of mine.</summary>

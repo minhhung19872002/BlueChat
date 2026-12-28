@@ -686,6 +686,23 @@ describe("channel posts", () => {
     expect(screen.getByText("posts.meetingOver")).toBeTruthy();
   });
 
+  it.each(["posts", "threads"] as const)("starts a meeting from a post's replies, not while one is on (T-1030, %s)", (layout) => {
+    const onMeetInPost = vi.fn();
+    const quiet: ChannelPostView = { postId: "pq", subject: null, post: message("mq", "ann", "A question"), replyCount: 0, replies: [] };
+    const open = (post: ChannelPostView) => {
+      cleanup();
+      render(<ChannelPosts {...base} layout={layout} linked={layout === "threads" ? { postId: "pq", reply: null } : null} posts={[post]} newestFirst onPost={vi.fn()} onReply={vi.fn()}
+        onShowAllReplies={vi.fn()} onMeetInPost={onMeetInPost} />);
+      if (!document.querySelector(".bc-post-reply")) fireEvent.click(screen.getAllByRole("button", { name: /posts\.(reply|replyInThread|openThread)$/ })[0]!);
+    };
+    open(quiet);
+    fireEvent.click(screen.getByRole("button", { name: "posts.meetNow" }));
+    expect(onMeetInPost).toHaveBeenCalledExactlyOnceWith("pq");
+    open({ ...quiet, meetingId: "m", meetingLive: true });
+    expect(document.querySelector(".bc-post-reply")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "posts.meetNow" })).toBeNull();
+  });
+
   it("shows the threads layout oldest first, sends without a subject and opens a thread beside", async () => {
     const onPost = vi.fn().mockResolvedValue(undefined);
     const onShowAllReplies = vi.fn();

@@ -765,6 +765,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       save: (postId, draft) => keepDraft(selected, postId, draft),
     }} newSince={visit?.channelId === selected.channelId ? visit.since : null} layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf}
     postLink={(postId, replyId) => `${window.location.origin}/teams?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}&post=${encodeURIComponent(postId)}${replyId ? `&reply=${encodeURIComponent(replyId)}` : ""}`}
+    onMeetInPost={!frozen && canMeetNow ? (postId) => void api.meetInPost(selected.teamId, selected.channelId, postId)
+      .then((m) => calls.prepare(m.postId, m.title), (failure: Error) => message.error(failure.message)) : undefined}
     onJoinMeeting={(postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)}
     linked={linked} older={windowPost === null ? { more: posts.more, onLoad: posts.older, gap: furtherDown?.postId ?? null } : undefined}

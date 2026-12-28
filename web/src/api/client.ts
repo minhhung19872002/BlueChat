@@ -266,6 +266,9 @@ export const api = {
   /** Meet now in a channel (T-146): a post announces it and the room opens. */
   meetNow: (teamId: string, channelId: string, title: string | null) =>
     request<{ postId: string; meetingId: string; title: string }>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/meet-now`, { title, video: true }),
+  /** Meet now from a post's replies (T-1030): the room opens in that post, or the one on now is joined. */
+  meetInPost: (teamId: string, channelId: string, postId: string) =>
+    request<{ postId: string; meetingId: string; title: string }>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/meet-now`),
   /** Join a channel meeting from its post (joins the post's thread first). */
   joinChannelMeeting: (teamId: string, channelId: string, postId: string) =>
     request<{ postId: string; meetingId: string; title: string }>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/join-meeting`),

@@ -88,6 +88,8 @@ interface ChannelPostsProps {
   trustOf?: (userId: string) => TrustKind | undefined;
   /** Join the channel meeting a post announces (T-146). */
   onJoinMeeting?: (postId: string) => void;
+  /** "Meet now" from a post's replies (T-1030): the room opens in that post. */
+  onMeetInPost?: (postId: string) => void;
   loading: boolean;
   /** Display name of a sender. */
   nameOf: (userId: string) => string;
@@ -683,7 +685,9 @@ function useBody() {
   return { body, setBody, editor, reset, start, open };
 }
 
-function ReplyBox({ postId, drafts, onReply, startOpen = false, mentionItems, offerChannel = false, onUpload, cloudFiles, onSchedule }: { postId: string; drafts?: PostDrafts;
+function ReplyBox({ postId, drafts, onReply, startOpen = false, mentionItems, offerChannel = false, onUpload, cloudFiles, onSchedule, onMeetNow }: { postId: string; drafts?: PostDrafts;
+  /** Not while the post has a meeting on, which is joined from the post. */
+  onMeetNow?: () => void;
   onReply: (postId: string, text: string, html?: string | null, alsoToChannel?: boolean, attachmentIds?: string[]) => Promise<void>;
   startOpen?: boolean; mentionItems?: MentionItem[]; offerChannel?: boolean;
   /** Files with a reply (T-442), from this device or from BlueChat, as with a post. */
@@ -739,6 +743,7 @@ function ReplyBox({ postId, drafts, onReply, startOpen = false, mentionItems, of
           attachments.attach(chosen);
         }} /></label>}
       {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
+      {onMeetNow && <button type="button" className="bc-chat-action bc-post-attach" onClick={onMeetNow}><VideoCameraOutlined aria-hidden="true" />{t("posts.meetNow")}</button>}
     </div>
     {emoji.picker}{sticker.picker}{clip.recorder}{later.field}
     <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && !withFiles)} aria-label={t(later.active ? "posts.scheduleReply" : "posts.sendReply")}><SendOutlined aria-hidden="true" /></button>
@@ -807,7 +812,7 @@ function PostHeading({ item }: { item: ChannelPostView }) {
 const mayReply = (item: ChannelPostView, canReply: boolean) => canReply && item.youMayReply !== false;
 
 function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
-  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, otherChannels, postChannels, onCreatePoll, onPraise, onJoinMeeting, newSince, scheduled, older, linked }: ChannelPostsProps) {
+  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, otherChannels, postChannels, onCreatePoll, onPraise, onJoinMeeting, onMeetInPost, newSince, scheduled, older, linked }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset, start, open: openWith } = useBody();
@@ -906,13 +911,13 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
       </li>)}</ul>
       {thread.repliesLimited && <RepliesLimited author={nameOf(thread.post.senderId)} />}
       {mayReply(thread, canReply) && <ReplyBox key={thread.postId} postId={thread.postId} drafts={drafts} onReply={onReply} startOpen mentionItems={mentionItems} offerChannel={canPost}
-        onUpload={onUpload} cloudFiles={cloudFiles} onSchedule={scheduled?.onSchedule} />}
+        onUpload={onUpload} cloudFiles={cloudFiles} onSchedule={scheduled?.onSchedule} onMeetNow={onMeetInPost && !thread.meetingLive ? () => onMeetInPost(thread.postId) : undefined} />}
     </aside>}
   </div>;
 }
 
 function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, cloudFiles, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, onCreatePoll, onPraise, onJoinMeeting, postChannels, newSince, scheduled, older }: ChannelPostsProps) {
+  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, onCreatePoll, onPraise, onJoinMeeting, onMeetInPost, postChannels, newSince, scheduled, older }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const [composing, setComposing] = useState(false);
@@ -1043,7 +1048,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
           {item.repliesLimited && <RepliesLimited author={nameOf(item.post.senderId)} />}
           <div className="bc-post-foot">
           {mayReply(item, canReply) && <ReplyBox postId={item.postId} drafts={drafts} onReply={onReply} mentionItems={mentionItems} onUpload={onUpload} cloudFiles={cloudFiles}
-            onSchedule={scheduled?.onSchedule} />}
+            onSchedule={scheduled?.onSchedule} onMeetNow={onMeetInPost && !item.meetingLive ? () => onMeetInPost(item.postId) : undefined} />}
           {onFollow && <button type="button" className="bc-post-reply-link" aria-pressed={Boolean(item.following)}
             onClick={() => void onFollow(item.postId, !item.following)}>{t(item.following ? "posts.following" : "posts.follow")}</button>}
           {pinnedIds?.has(item.postId) && !onPin && <span className="bc-post-pinned">{t("posts.pinned")}</span>}
