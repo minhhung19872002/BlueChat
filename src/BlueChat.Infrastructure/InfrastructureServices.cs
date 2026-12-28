@@ -58,10 +58,11 @@ public static class InfrastructureServices
         services.AddScoped<ITenantContext, TenantContext>();
         services.AddScoped<AuditColumnsInterceptor>();
         services.AddScoped<TeamChangeNotifications>();
+        services.AddScoped<ChannelAutoMembers>();
         services.AddDbContext<BlueChatDbContext>((sp, o) => o
             .UseNpgsql(settings.DbConnection, n => n.MigrationsHistoryTable("__ef_migrations", "tenant"))
             .UseSnakeCaseNamingConvention()
-            .AddInterceptors(sp.GetRequiredService<TeamChangeNotifications>(), sp.GetRequiredService<AuditColumnsInterceptor>()));
+            .AddInterceptors(sp.GetRequiredService<ChannelAutoMembers>(), sp.GetRequiredService<TeamChangeNotifications>(), sp.GetRequiredService<AuditColumnsInterceptor>()));
         services.AddScoped<AuditWriter>();
         services.AddScoped<AuditChainVerifier>();
 

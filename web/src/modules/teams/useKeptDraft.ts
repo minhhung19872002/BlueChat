@@ -86,11 +86,12 @@ export function useKeptDraft(drafts: PostDrafts | undefined, postId: string | nu
       if (onTheWay.current === 0 && isBlank(latest.current)) write(EMPTY);
     },
     /** It could not be sent; when its box is gone by now, it is kept together with what was typed after it. */
-    failed: (message: { text: string; html: string | null }) => {
+    failed: (message: Omit<Partial<PostDraft>, "html"> & { text: string; html: string | null }) => {
       onTheWay.current--;
       const since = latest.current;
-      if (!gone.current || (!message.text.trim() && !since.files?.length)) return;
-      write({ ...since, text: [message.text, since.text].filter((text) => text.trim()).join("\n"), html: `${message.html ?? ""}${since.html}` });
+      const files = [...message.files ?? [], ...since.files ?? []];
+      if (!gone.current || (!message.text.trim() && !message.subject && files.length === 0)) return;
+      write({ ...since, ...message, ...(files.length > 0 ? { files } : {}), subject: message.subject || since.subject, text: [message.text, since.text].filter((text) => text.trim()).join("\n"), html: `${message.html ?? ""}${since.html}` });
     },
     /** A file finished uploading; when its box is gone by now, it joins what is kept. */
     added: (file: DraftFile) => {

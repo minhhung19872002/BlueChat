@@ -13,7 +13,8 @@ namespace BlueChat.Desktop.Core;
 /// is pinned on top, T-469), <c>screenLocked</c> (Windows was locked, T-681), <c>reply</c> (<c>chat</c>, <c>body</c>: what the person
 /// wrote in a message's notification, T-902). An incoming call (T-945): <c>ring</c> (<c>title</c>, <c>body</c>, <c>call</c>, <c>buttons</c>: the words for
 /// declining, answering with sound and, for a video call, with video) and <c>ringEnd</c> from the web; <c>ringAnswer</c> back, <c>body</c> being one of
-/// <see cref="RingAnswers"/>.
+/// <see cref="RingAnswers"/>. A call goes on in a small window on top (T-1034): <c>windowHidden</c> (<c>on</c>) tells the page that its window went out of
+/// sight or is back, <c>showWindow</c> asks for it back.
 /// </summary>
 public sealed record BridgeMessage(
     [property: JsonPropertyName("type")] string Type,

@@ -135,6 +135,12 @@ public sealed class Channel : Entity
 
     /// <summary>jsonb: channel moderation (T-081) — on or off, who starts posts, whether members reply, the moderators.</summary>
     public string Moderation { get; set; } = "{}";
+
+    /// <summary>Private and shared channels: whoever joins the team comes into the channel too (T-1033).</summary>
+    public bool AutoAddNewMembers { get; set; }
+
+    /// <summary>Private and shared channels: the team's tags whose people come into the channel when they get the tag (T-1033).</summary>
+    public List<Guid> AutoAddTags { get; set; } = [];
 }
 
 /// <summary>team.join_requests: a member asked the owners to add someone (T-056). Answered requests are soft deleted.</summary>

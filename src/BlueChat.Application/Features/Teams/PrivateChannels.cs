@@ -16,7 +16,7 @@ namespace BlueChat.Application.Features.Teams;
 public static class PrivateChannels
 {
     /// <summary>Microsoft Learn limits: 5 000 members per private channel (docs/doi-chieu-teams.md, Z6).</summary>
-    public const int MaxMembers = 5_000;
+    public const int MaxMembers = ChannelAutoMembers.MaxMembers;
 
     public static async Task<Dictionary<Guid, ChannelMemberRole>> MyRolesAsync(BlueChatDbContext db, Guid userId, IReadOnlyCollection<Guid> teamIds, CancellationToken ct) =>
         await db.ChannelMembers.AsNoTracking().Where(item => item.UserId == userId && teamIds.Contains(item.TeamId))

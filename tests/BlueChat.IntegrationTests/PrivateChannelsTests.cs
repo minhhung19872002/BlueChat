@@ -67,6 +67,52 @@ public sealed class PrivateChannelsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task People_given_a_tag_and_new_members_of_the_team_come_into_the_channels_whose_owners_asked_for_it()
+    {
+        var (owner, ann, ben, outsider, team) = await TeamAsync();
+        var id = (await CreatePrivateAsync(ann, team, "Trực ca", null)).GetProperty("id").GetGuid();
+        var channel = $"/api/v1/teams/{team}/channels/{id}";
+        var tags = $"/api/v1/teams/{team}/tags";
+        async Task<List<Guid>> InsideAsync() => (await StackFixture.DataAsync(await ann.Client.GetAsync($"{channel}/members"))).EnumerateArray()
+            .Select(m => m.GetProperty("userId").GetGuid()).ToList();
+        var tag = (await StackFixture.DataAsync(await owner.Client.PostAsJsonAsync(tags, new { name = "Trực", userIds = new[] { ben.Id } }))).GetProperty("id").GetGuid();
+
+        // Only the channel's owners; only tags of the team. Whoever has the tag now comes in at once.
+        await Expect(await ben.Client.PutAsJsonAsync($"{channel}/auto-add", new { newMembers = true, tagIds = new[] { tag } }), HttpStatusCode.NotFound, "channel_not_found");
+        await Expect(await ann.Client.PutAsJsonAsync($"{channel}/auto-add", new { newMembers = false, tagIds = new[] { Guid.NewGuid() } }), HttpStatusCode.NotFound, "tag_not_found");
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{channel}/auto-add", new { newMembers = false, tagIds = new[] { tag } }));
+        (await InsideAsync()).Should().BeEquivalentTo([ann.Id, ben.Id]);
+        await Expect(await ben.Client.GetAsync($"{channel}/auto-add"), HttpStatusCode.Forbidden, "channel_owner_required");
+
+        // Taken out, Ben stays out while he keeps the tag; losing it takes nobody out either.
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"{channel}/members/{ben.Id}"));
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{channel}/auto-add", new { newMembers = false, tagIds = new[] { tag } }));
+        (await InsideAsync()).Should().Equal(ann.Id);
+
+        // Whoever manages the team's tags cannot open the channel with one: the team owner is not an owner of the channel.
+        await Expect(await owner.Client.PutAsJsonAsync($"{tags}/{tag}", new { name = "Trực", userIds = new[] { ben.Id, owner.Id } }), HttpStatusCode.Forbidden, "tag_opens_channel");
+        await StackFixture.DataAsync(await owner.Client.PutAsJsonAsync($"/api/v1/teams/{team}/members/{ann.Id}", new { role = (int)TeamMemberRole.Owner }));
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{tags}/{tag}", new { name = "Trực đêm", userIds = new[] { ann.Id } }));
+        (await InsideAsync()).Should().Equal(ann.Id);
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{tags}/{tag}", new { name = "Trực đêm", userIds = new[] { ben.Id } }));
+        (await InsideAsync()).Should().BeEquivalentTo([ann.Id, ben.Id]);
+
+        // New members of the team, once the owner asks for it; not those who were in the team before.
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{channel}/auto-add", new { newMembers = true, tagIds = Array.Empty<Guid>() }));
+        (await InsideAsync()).Should().BeEquivalentTo([ann.Id, ben.Id]);
+        await StackFixture.DataAsync(await owner.Client.PostAsJsonAsync($"/api/v1/teams/{team}/members", new { userIds = new[] { outsider.Id } }));
+        (await InsideAsync()).Should().BeEquivalentTo([ann.Id, ben.Id, outsider.Id]);
+        await StackFixture.DataAsync(await outsider.Client.GetAsync($"{channel}/posts"));
+
+        // A tag deleted since is not in the rule any more.
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{channel}/auto-add", new { newMembers = false, tagIds = new[] { tag } }));
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"{tags}/{tag}"));
+        var left = await StackFixture.DataAsync(await ann.Client.GetAsync($"{channel}/auto-add"));
+        left.GetProperty("tagIds").GetArrayLength().Should().Be(0);
+        left.GetProperty("newMembers").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Team_owners_delete_a_private_channel_they_are_not_in_and_can_stop_members_creating_them()
     {
         var (owner, ann, ben, _, team) = await TeamAsync();

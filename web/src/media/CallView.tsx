@@ -44,7 +44,7 @@ import { BESIDE_DEFAULT, BESIDE_MAX, BESIDE_MIN, LARGE_GALLERY, LARGE_GALLERY_CA
 import { arrange, largeTiles, MAX_SPOTLIGHTS, type Layout } from "./layout";
 import { gridColumns, pageSizeFor, readMaxGridSize, slotsNeeded, type MaxGridSize } from "./gridSize";
 import { efficiencyOn } from "./efficiency";
-import { micHost, onHost, offWhenLocked } from "../desktop/bridge";
+import { micHost, onHost, offWhenLocked, showWindowHost } from "../desktop/bridge";
 import { messageReportsApi } from "../api/messageReports";
 import { ReportMessage } from "../modules/chat/ReportMessage";
 import { TrustBadge } from "../modules/chat/TrustBadge";
@@ -1212,7 +1212,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {/* The same, over every window, while the call's tab is out of sight (T-1032). */}
       {top.child && createPortal(<section className="bc-call" aria-label={t("call.title")} data-mini data-theme={callPalette ? "dark" : undefined}
         style={(callPalette || meetingTheme ? { ...callPalette, ...themeStyle(meetingTheme) } : undefined) as React.CSSProperties | undefined}>
-        {smallCall(() => { window.focus(); top.close(); }, true)}
+        {smallCall(() => { showWindowHost(); window.focus(); top.close(); }, true)}
       </section>, top.child.root)}
       {meetingTheme?.logo && <img className="bc-call-theme-logo" src={meetingTheme.logo} alt="" data-testid="call-theme-logo" />}
       {meetingLabel && <span className="bc-call-label" role="note" title={meetingLabel.description ?? undefined}>

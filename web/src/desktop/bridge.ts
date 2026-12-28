@@ -5,11 +5,13 @@
  * `navigate` (a path on this server), `toggleMute`, `keptOnTop` (whether the window is pinned on top, T-469) and `screenLocked`
  * (Windows was locked, T-681), `windowsQuiet` (its "Do not disturb", T-909) and `reply` (what the person wrote in a chat message's notification, T-902).
  * The microphone of a call here, for Windows' taskbar (T-1026): `mic` (on) and `micEnd` to the host, `mic` (as chosen there) from it.
+ * `windowHidden` from the host when this page's window goes out of sight or comes back, `showWindow` to it to bring it back (T-1034).
  * An incoming call (T-945): `ring` and `ringEnd` to the host, `ringAnswer` from it.
  */
 export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" } | { type: "mic"; on: boolean } | { type: "keptOnTop"; on: boolean }
   | { type: "startsWithWindows"; on: boolean } | { type: "screenLocked" }
   | { type: "windowsQuiet"; on: boolean } | { type: "reply"; chat: string; body: string }
+  | { type: "windowHidden"; on: boolean }
   | { type: "ringAnswer"; call: string; answer: "decline" | "audio" | "video" };
 
 /** "Turn off my camera and mic when my screen locks" (T-681), a choice of this device's app. */
@@ -31,6 +33,15 @@ export const inDesktopApp = (): boolean => webview() !== null;
 /** Whether this page may open an empty window and draw into it (T-984): in a browser always, in the app since 1.11.0, which says so (DrawnForm.cs). */
 export const canDrawWindows = (): boolean =>
   !inDesktopApp() || (window as unknown as { bluechatHost?: { drawnWindows?: unknown } }).bluechatHost?.drawnWindows === true;
+
+/** Whether the app keeps the small window of a call on top (T-1034): since 1.11.0, which says so (DrawnForm.cs). */
+export const hostKeepsCallOnTop = (): boolean =>
+  inDesktopApp() && (window as unknown as { bluechatHost?: { topWindow?: unknown } }).bluechatHost?.topWindow === true;
+
+/** Brings this page's window back in front (T-1034). */
+export function showWindowHost(): void {
+  webview()?.postMessage(JSON.stringify({ type: "showWindow" }));
+}
 
 /** A notification of the app (shown only while its window is not in front); with `chat`, it can be answered in place (T-902). */
 export function notifyHost(title: string, body: string, path: string, chat?: string): void {
@@ -110,6 +121,7 @@ export function onHost(handler: (message: HostMessage) => void): () => void {
     else if (message.type === "screenLocked") handler({ type: "screenLocked" });
     else if (message.type === "keptOnTop") handler({ type: "keptOnTop", on: (data as { on?: unknown }).on === true });
     else if (message.type === "startsWithWindows") handler({ type: "startsWithWindows", on: (data as { on?: unknown }).on === true });
+    else if (message.type === "windowHidden") handler({ type: "windowHidden", on: (data as { on?: unknown }).on === true });
     else if (message.type === "windowsQuiet") handler({ type: "windowsQuiet", on: (data as { on?: unknown }).on === true });
     else if (message.type === "reply") {
       const { chat, body } = data as { chat?: unknown; body?: unknown };

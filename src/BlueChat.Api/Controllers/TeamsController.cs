@@ -442,6 +442,15 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<PrivateChannelMemberDto>>> AddChannelMembers(Guid teamId, Guid channelId, AddTeamMembersRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AddChannelMembers(teamId, channelId, request.UserIds ?? []), ct));
 
+    /// <summary>Who comes into a private or shared channel by themselves (T-1033), for its owners.</summary>
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/auto-add")]
+    public async Task<ApiResponse<ChannelAutoAddDto>> ChannelAutoAdd(Guid teamId, Guid channelId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelAutoAdd(teamId, channelId), ct));
+
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/auto-add")]
+    public async Task<ApiResponse<ChannelAutoAddDto>> SetChannelAutoAdd(Guid teamId, Guid channelId, ChannelAutoAddRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetChannelAutoAdd(teamId, channelId, request.NewMembers, request.TagIds ?? []), ct));
+
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/members/{userId:guid}")]
     public async Task<ApiResponse<IReadOnlyList<PrivateChannelMemberDto>>> SetChannelRole(Guid teamId, Guid channelId, Guid userId, ChannelRoleRequest request,
         CancellationToken ct) =>
@@ -680,6 +689,8 @@ public sealed record ChannelDraftRequest(string Text, Guid? PostId = null, strin
     MessageImportance Importance = MessageImportance.Normal);
 
 public sealed record ChannelNoteRequest(string? Html, int BaseVersion);
+
+public sealed record ChannelAutoAddRequest(bool NewMembers, IReadOnlyList<Guid>? TagIds);
 
 public sealed record ChannelRoleRequest(ChannelMemberRole Role);
 

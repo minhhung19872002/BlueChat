@@ -1831,6 +1831,17 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("archived_at");
 
+                    b.Property<bool>("AutoAddNewMembers")
+                        .HasColumnType("boolean")
+                        .HasColumnName("auto_add_new_members");
+
+                    b.PrimitiveCollection<List<Guid>>("AutoAddTags")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("auto_add_tags")
+                        .HasDefaultValueSql("'{}'::uuid[]");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");

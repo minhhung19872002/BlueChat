@@ -53,6 +53,7 @@ import { AllChannelsPanel } from "./AllChannelsPanel";
 import { searchApi } from "../../api/search";
 import { FilesPanel } from "../chat/FilesPanel";
 import { ChatRecordings } from "../chat/ChatRecordings";
+import { ChannelAutoAddSection } from "./ChannelAutoAddSection";
 import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
 import { ChannelUpload } from "./ChannelUpload";
 import { FileTransferBar, useFilePick } from "./FileTransfer";
@@ -524,6 +525,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       onAdd={async (userIds) => { await api.addChannelMembers(teamId, channelId, userIds); await reloadPeople(); }}
       onAddExternal={shared && !isGuest ? async (address) => { await externalChannelsApi.addMember(teamId, channelId, address); await reloadPeople(); } : undefined}
       externalTeams={shared && !isGuest ? <ExternalTeamSharesSection teamId={teamId} channelId={channelId} /> : undefined}
+      autoAdd={isGuest ? undefined : <ChannelAutoAddSection teamId={teamId} channelId={channelId} tagged={find(teamId)?.tagsEnabled !== false} onSaved={reloadPeople} />}
       onRole={async (userId, role) => { await api.setChannelRole(teamId, channelId, userId, role); await reloadPeople(); }}
       onRemove={async (userId) => {
         await api.removeChannelMember(teamId, channelId, userId);

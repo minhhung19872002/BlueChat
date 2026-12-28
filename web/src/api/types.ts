@@ -860,6 +860,9 @@ export interface TeamJoinRequest {
   requestedAt: string;
 }
 
+/** Who comes into a private or shared channel by themselves (T-1033). */
+export interface ChannelAutoAdd { newMembers: boolean; tagIds: string[] }
+
 export interface PrivateChannelMember {
   userId: string;
   displayName: string;

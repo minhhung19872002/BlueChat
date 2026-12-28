@@ -43,6 +43,7 @@ import "./ChannelPosts.css";
 import { messageReportsApi } from "../../api/messageReports";
 import { ReportMessage } from "../chat/ReportMessage";
 import { TrustBadge, type TrustKind } from "../chat/TrustBadge";
+import { UploadFailed, useBackgroundSends, type LeftFiles } from "./BackgroundSends";
 import { useKeptDraft, type DraftFile, type PostDrafts } from "./useKeptDraft";
 import { OlderPosts, PostList, type OlderPostsSource } from "./OlderPosts";
 import { ImportantLabel, RepliesLimited, postExtras, usePostOptions, type PostOptions } from "./PostOptions";
@@ -408,12 +409,8 @@ function useSend(action: (text: string, html: string | null) => Promise<void>) {
 }
 
 /**
- * Files attached to a post or thread start uploading as soon as they are chosen, and the person keeps writing and may send at once: the
- * send waits for the uploads still going and then carries every file (T-315, like T-314 in chats). A failed upload is dropped with a message.
- */
-/**
  * Sends from a reply or thread box (BUG-173): the text leaves the box at once, so what is typed meanwhile is the next message; messages go one
- * after the other, and one that could not be sent comes back into the box. With files, the next one waits until they are in.
+ * after the other, and one that could not be sent comes back into the box. One whose files are still uploading goes in the background (T-1035).
  */
 function useSendQueue(editor: React.RefObject<RichEditorHandle | null>, attachments: ReturnType<typeof useAttachments>,
   /** `sendAt`: scheduled for that time instead of sent now (T-986). */
@@ -423,11 +420,19 @@ function useSendQueue(editor: React.RefObject<RichEditorHandle | null>, attachme
   const [busy, setBusy] = useState(false);
   const [onTheWay, setOnTheWay] = useState(0);
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const background = useBackgroundSends(kept);
   useAskBeforeLeaving(onTheWay > 0);
   const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
   const send = (text: string, html: string | null, sendAt: string | null = null) => {
     if (busy || (!text && !withFiles)) return;
     setError(null);
+    if (attachments.pending.length > 0) {
+      // Its files are still uploading: it goes when they are in, and whatever is written meanwhile goes before it (T-1035).
+      editor.current?.take();
+      background.start({ subject: "", text, html: html ?? "" }, attachments.leave(), (fileIds) => action(text, html, fileIds, sendAt));
+      return;
+    }
+
     if (withFiles) setBusy(true);
     setOnTheWay((count) => count + 1);
     kept?.leaving();
@@ -443,51 +448,72 @@ function useSendQueue(editor: React.RefObject<RichEditorHandle | null>, attachme
       kept?.failed({ text, html });
     }).finally(() => { if (withFiles) setBusy(false); setOnTheWay((count) => count - 1); });
   };
-  return { error, busy, send, withFiles };
+  return { error, busy, send, withFiles, sending: background.list };
 }
 
+interface Uploads { done: DraftFile[]; going: Set<Promise<void>>; names: string[]; failed: { name: string; again: () => void }[] }
+
+/**
+ * Files attached to a post or thread start uploading as soon as they are chosen, and the person keeps writing and may send at once: the message
+ * leaves with its uploads and goes once they are in (T-315, T-1035). An upload that fails while it is in the box is dropped with a message.
+ */
 function useAttachments(onUpload?: (file: File) => Promise<string>, copy?: (fileId: string) => Promise<string>) {
   const { t } = useTranslation();
-  // The ref is the truth the send reads after awaiting the uploads; the state renders it.
-  const done = useRef<{ id: string; name: string }[]>([]);
-  const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
+  // The ref is the truth a send reads; the state renders it. A message that leaves takes these uploads along and the box starts new ones.
+  const box = useRef<Uploads>({ done: [], going: new Set(), names: [], failed: [] });
+  const [files, setFiles] = useState<DraftFile[]>([]);
   const [pending, setPending] = useState<string[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
-  const uploads = useRef(new Set<Promise<void>>());
-  const keep = (next: { id: string; name: string }[]) => { done.current = next; setFiles(next); };
+  const keep = (next: DraftFile[]) => { box.current.done = next; setFiles(next); };
   // Told of each file that is in, also when the box is gone by then: the draft keeps it (T-966).
   const added = useRef<((file: DraftFile) => void) | undefined>(undefined);
-  const take = (id: string, name: string) => { keep([...done.current, { id, name }]); added.current?.({ id, name }); };
+  const upload = (own: Uploads, name: string, work: () => Promise<string>) => {
+    own.names = [...own.names, name];
+    if (own === box.current) setPending(own.names);
+    const job: Promise<void> = work().then((id) => {
+      own.done = [...own.done, { id, name }];
+      if (own === box.current) { setFiles(own.done); added.current?.({ id, name }); }
+    }).catch(() => {
+      if (own === box.current) setFailed(t("posts.uploadFailed", { name }));
+      else own.failed.push({ name, again: () => upload(own, name, work) });
+    }).finally(() => {
+      own.going.delete(job);
+      const index = own.names.indexOf(name);
+      own.names = own.names.filter((_, i) => i !== index);
+      if (own === box.current) setPending(own.names);
+    });
+    own.going.add(job);
+  };
   const attach = (chosen: FileList | File[] | null) => {
     if (!chosen || !onUpload) return;
     setFailed(null);
-    for (const file of Array.from(chosen)) {
-      setPending((current) => [...current, file.name]);
-      const job: Promise<void> = onUpload(file)
-        .then((id) => take(id, file.name))
-        .catch(() => setFailed(t("posts.uploadFailed", { name: file.name })))
-        .finally(() => { uploads.current.delete(job); setPending((current) => { const index = current.indexOf(file.name); return current.filter((_, i) => i !== index); }); });
-      uploads.current.add(job);
-    }
+    for (const file of Array.from(chosen)) upload(box.current, file.name, () => onUpload(file));
   };
   // Files already in BlueChat (T-338) are copied into the channel the same way: the send waits for the copies too.
   const attachCopies = (chosen: CloudFile[]) => {
     if (!copy) return;
     setFailed(null);
-    for (const file of chosen) {
-      setPending((current) => [...current, file.name]);
-      const job: Promise<void> = copy(file.fileId)
-        .then((id) => take(id, file.name))
-        .catch(() => setFailed(t("posts.uploadFailed", { name: file.name })))
-        .finally(() => { uploads.current.delete(job); setPending((current) => { const index = current.indexOf(file.name); return current.filter((_, i) => i !== index); }); });
-      uploads.current.add(job);
-    }
+    for (const file of chosen) upload(box.current, file.name, () => copy(file.fileId));
   };
-  const restore = (kept: DraftFile[] | undefined) => { if (kept?.length) keep([...done.current, ...kept.filter((file) => !done.current.some((x) => x.id === file.id))]); };
-  const ready = async () => { await Promise.all([...uploads.current]); return done.current.map((file) => file.id); };
-  return { files, pending, failed, attach, attachCopies, ready, restore, added, clear: () => { keep([]); setFailed(null); },
-    sent: (ids: string[]) => { keep(done.current.filter((file) => !ids.includes(file.id))); setFailed(null); },
-    remove: (id: string) => keep(done.current.filter((file) => file.id !== id)) };
+  const restore = (kept: DraftFile[] | undefined) => { if (kept?.length) keep([...box.current.done, ...kept.filter((file) => !box.current.done.some((x) => x.id === file.id))]); };
+  /** The message leaves with its files, those still uploading too; the box is empty. */
+  const leave = (): LeftFiles => {
+    const own = box.current;
+    box.current = { done: [], going: new Set(), names: [], failed: [] };
+    setFiles([]);
+    setPending([]);
+    setFailed(null);
+    return { names: [...own.done.map((file) => file.name), ...own.names], done: () => own.done, ready: async () => {
+      own.failed.splice(0).forEach((file) => file.again());
+      await Promise.all([...own.going]);
+      if (own.failed.length > 0) throw new UploadFailed(t("posts.uploadFailed", { name: own.failed.map((file) => file.name).join(", ") }));
+      return own.done.map((file) => file.id);
+    } };
+  };
+  const ready = async () => { await Promise.all([...box.current.going]); return box.current.done.map((file) => file.id); };
+  return { files, pending, failed, attach, attachCopies, ready, leave, restore, added, clear: () => { keep([]); setFailed(null); },
+    sent: (ids: string[]) => { keep(box.current.done.filter((file) => !ids.includes(file.id))); setFailed(null); },
+    remove: (id: string) => keep(box.current.done.filter((file) => file.id !== id)) };
 }
 
 /** A sticker for a channel compose box (T-449), as in a chat's: picked from the library, it goes at once as its own message. */
@@ -709,7 +735,7 @@ function ReplyBox({ postId, drafts, onReply, startOpen = false, mentionItems, of
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
   const emoji = useEmojiButton(editor);
-  const { error, busy, send, withFiles } = useSendQueue(editor, attachments, async (value, html, fileIds, sendAt) => {
+  const { error, busy, send, withFiles, sending } = useSendQueue(editor, attachments, async (value, html, fileIds, sendAt) => {
     if (sendAt) return later.keep(onSchedule!({ postId, subject: null, text: value, html, sendAt, attachmentIds: fileIds, alsoToChannel }));
     if (fileIds.length > 0) return onReply(postId, value, html, alsoToChannel, fileIds);
     return alsoToChannel ? onReply(postId, value, html, true) : onReply(postId, value, html);
@@ -728,6 +754,7 @@ function ReplyBox({ postId, drafts, onReply, startOpen = false, mentionItems, of
         <option value="thread">{t("posts.threadOnly")}</option>
         <option value="both">{t("posts.threadAndChannel")}</option>
       </select></label>}
+    {sending}
     {commands.list}
     <RichEditor key={start.key} autoFocus={asked} initialHtml={start.html} ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
       onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
@@ -827,10 +854,9 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
   const emoji = useEmojiButton(editor);
-  const { error, busy, send } = useSendQueue(editor, attachments, async (value, html, fileIds, sendAt) => sendAt
-    ? later.keep(scheduled!.onSchedule!({ postId: null, subject: null, text: value, html, sendAt, attachmentIds: fileIds, ...chosen.current })) : onPost(null, value, null, [], fileIds, html, ...postExtras(null, chosen.current)), kept);
-  // The choices go with the message that leaves the box; the next one starts without them.
-  const chosen = useRef(choices.options);
+  // The choices of the message that leaves the box, as they are then; the next one starts without them.
+  const { error, busy, send, sending } = useSendQueue(editor, attachments, async (value, html, fileIds, sendAt) => sendAt
+    ? later.keep(scheduled!.onSchedule!({ postId: null, subject: null, text: value, html, sendAt, attachmentIds: fileIds, ...choices.options })) : onPost(null, value, null, [], fileIds, html, ...postExtras(null, choices.options)), kept);
   const later = useSendLater(scheduled?.onSchedule !== undefined);
   const sticker = useStickerButton((text, html) => onPost(null, text, null, [], [], html));
   const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
@@ -868,11 +894,11 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
         if (commands.takeExact()) return;
         const sendAt = later.take();
         if (sendAt === false || (sendAt && !body.text.trim() && attachments.files.length === 0 && attachments.pending.length === 0)) return;
-        chosen.current = choices.options;
         send(body.text.trim(), body.html, sendAt);
         choices.clear();
         later.close();
       }}>
+        {sending}
         {commands.list}
         <RichEditor key={start.key} initialHtml={start.html} ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems} enterSends
           onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
@@ -939,7 +965,9 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
   });
   attachments.added.current = kept.added;
   const written = body.text.trim() || subject.trim() || attachments.files[0]?.name;
-  const startOver = () => { kept.forget(); setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); choices.clear(); attachments.clear(); setComposing(false); };
+  const background = useBackgroundSends(kept);
+  const emptyBox = () => { setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); choices.clear(); attachments.clear(); setComposing(false); };
+  const startOver = () => { kept.forget(); emptyBox(); };
   const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
@@ -952,13 +980,13 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
   // A post for several channels goes now: each channel has its own rules, and one of them could refuse it later.
   const later = useSendLater(scheduled?.onSchedule !== undefined && alsoIn === null);
   const sendAt = useRef<string | null>(null);
-  const { error, busy, send } = useSend(async (value, html) => {
-    const fileIds = await attachments.ready();
-    if (sendAt.current) return scheduled!.onSchedule!({ postId: null, subject: subject.trim() || null, text: value, html, sendAt: sendAt.current, attachmentIds: fileIds,
+  const publish = (value: string, html: string | null, fileIds: string[], at: string | null) => {
+    if (at) return scheduled!.onSchedule!({ postId: null, subject: subject.trim() || null, text: value, html, sendAt: at, attachmentIds: fileIds,
       announcementColor: announcement, announcementImageId: announcement ? bannerImage?.id ?? null : null, ...choices.options });
     return onPost(subject.trim() || null, value, announcement, [...(alsoIn ?? [])],
       fileIds, html, ...postExtras(announcement && bannerImage ? bannerImage.id : null, choices.options));
-  });
+  };
+  const { error, busy, send } = useSend(async (value, html) => publish(value, html, await attachments.ready(), sendAt.current));
   const sticker = useStickerButton((text, html) => onPost(null, text, null, [], [], html));
   const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
   const commands = useChannelCommands(body.text, reset, editor, clip.open, later.open);
@@ -977,6 +1005,16 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
       const at = later.take();
       if (at === false) return;
       sendAt.current = at;
+      if (attachments.pending.length > 0) {
+        // Its files are still uploading: the post goes when they are in, and another may be written meanwhile (T-1035).
+        const text = body.text.trim();
+        const html = body.html;
+        background.start({ subject: subject.trim(), text, html, ...choices.options, ...(announcement ? { color: announcement } : {}), ...(announcement && bannerImage ? { banner: bannerImage } : {}) },
+          attachments.leave(), (fileIds) => publish(text, html, fileIds, at));
+        later.close();
+        emptyBox();
+        return;
+      }
       void send(body.text.trim(), body.html).then((sent) => { if (sent) { later.close(); startOver(); } });
     }}>
       <label className="bc-team-toggle"><input type="checkbox" checked={announcement !== null} onChange={(event) => setAnnouncement(event.target.checked ? "blue" : null)} />{t("posts.announcement")}</label>
@@ -1030,6 +1068,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
       </select></label>
     </div>
     {newestFirst && composer}
+    {newestFirst && background.list}
     {scheduled && <ScheduledPosts {...scheduled} formatTime={formatTime} mentionItems={mentionItems} />}
     {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyBody")}</p></div>
       : <PostList newestFirst={newestFirst} className="bc-post-list">{!newestFirst && older?.more && older.gap === null && <OlderPosts key="older" older={older} loaded={posts.length} />}{ordered.map((item) => <Fragment key={item.postId}>
@@ -1058,6 +1097,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
         </article></>}
       </li>{!newestFirst && older?.more && older.gap === item.postId && <OlderPosts older={older} loaded={posts.length} />}</Fragment>)}
         {newestFirst && older?.more && older.gap === null && <OlderPosts key="older" older={older} loaded={posts.length} />}</PostList>}
+    {!newestFirst && background.list}
     {!newestFirst && composer}
   </div>;
 }

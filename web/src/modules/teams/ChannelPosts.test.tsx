@@ -1,6 +1,6 @@
 import { useSession } from "../../store/session";
 import { readFileSync } from "node:fs";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../../api/types";
 import { ChannelPosts, type ChannelPostView } from "./ChannelPosts";
@@ -402,6 +402,45 @@ describe("channel posts", () => {
     fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
     fireEvent.change(document.querySelector<HTMLInputElement>(".bc-post-attach input")!, { target: { files: [new File(["x"], "bad.txt")] } });
     expect(await screen.findByText("posts.uploadFailed")).toBeTruthy();
+  });
+
+  it("frees the boxes while files upload: another message goes first, a failed upload is tried again or given up (T-1035)", async () => {
+    const onPost = vi.fn().mockResolvedValue(undefined);
+    const onReply = vi.fn().mockResolvedValue(undefined);
+    const uploads: { ok: (id: string) => void; no: () => void }[] = [];
+    const onUpload = vi.fn(() => new Promise<string>((ok, no) => { uploads.push({ ok, no: () => no(new Error("network")) }); }));
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={onPost} onReply={onReply} onUpload={onUpload} />);
+    const big = { target: { files: [new File(["x"], "big.mp4", { type: "video/mp4" })] } };
+
+    // A new post: the composer closes, the post waits in a line of its own and goes once the file is in.
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.subject" }), { target: { value: "Demo" } });
+    fireEvent.change(document.querySelector<HTMLInputElement>(".bc-post-new .bc-post-attach input")!, big);
+    fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
+    expect(screen.queryByRole("button", { name: "posts.publish" })).toBeNull();
+    expect(screen.getByRole("list", { name: "posts.sending" }).textContent).toContain("Demo");
+    await act(async () => { uploads[0]!.no(); });
+    expect(onPost).not.toHaveBeenCalled();
+    expect(screen.getByRole("list", { name: "posts.sending" }).textContent).toContain("posts.uploadFailed");
+    fireEvent.click(screen.getByRole("button", { name: "posts.sendAgain" }));
+    expect(onUpload).toHaveBeenCalledTimes(2);
+    await act(async () => { uploads[1]!.ok("f1"); });
+    expect(onPost).toHaveBeenCalledWith("Demo", "", null, [], ["f1"], "");
+    expect(screen.queryByRole("list", { name: "posts.sending" })).toBeNull();
+
+    // A reply: what is written next goes first.
+    fireEvent.click(screen.getAllByRole("button", { name: "posts.reply" })[0]!);
+    fireEvent.change(document.querySelector<HTMLInputElement>(".bc-post-reply .bc-post-attach input")!, big);
+    fireEvent.click(screen.getByRole("button", { name: "posts.sendReply" }));
+    const box = screen.getByRole("textbox", { name: "posts.replyLabel" });
+    fireEvent.change(box, { target: { value: "video in a minute" } });
+    fireEvent.click(screen.getByRole("button", { name: "posts.sendReply" }));
+    await waitFor(() => expect(onReply).toHaveBeenCalledTimes(1));
+    expect(onReply.mock.calls[0]![1]).toBe("video in a minute");
+    await act(async () => { uploads[2]!.no(); });
+    fireEvent.click(screen.getByRole("button", { name: "posts.giveUp" }));
+    expect(screen.queryByRole("list", { name: "posts.sending" })).toBeNull();
+    expect(onReply).toHaveBeenCalledTimes(1);
   });
 
   it("frees the reply box at once: what is typed meanwhile is kept and goes next, a refused reply comes back (BUG-173)", async () => {

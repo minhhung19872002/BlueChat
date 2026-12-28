@@ -135,6 +135,17 @@ public sealed class TeamTagAccess(BlueChatDbContext db, TeamAccess teams, ICurre
         }
     }
 
+    /// <summary>A tag that brings people into channels (T-1033) is given only by an owner of each of them: managing tags, which members may
+    /// have, must not open a private channel.</summary>
+    public async Task RequireChannelOwnerAsync(Guid tagId, CancellationToken ct)
+    {
+        if (!teams.ActingAsAdmin && await db.Channels.AnyAsync(channel => channel.Type != ChannelType.Standard && channel.AutoAddTags.Contains(tagId)
+            && !db.ChannelMembers.Any(item => item.ChannelId == channel.Id && item.UserId == currentUser.UserId && item.Role == ChannelMemberRole.Owner), ct))
+        {
+            throw AppException.Forbidden("tag_opens_channel");
+        }
+    }
+
     public async Task<TeamTagDto> ToDtoAsync(TeamTag tag, CancellationToken ct)
     {
         var members = await (from item in db.TeamTagMembers.AsNoTracking()
@@ -217,7 +228,13 @@ public sealed class UpdateTeamTagHandler(BlueChatDbContext db, TeamAccess teams,
             gone.DeletedAt = now;
         }
 
-        foreach (var userId in request.UserIds.Where(id => current.All(item => item.UserId != id)))
+        var coming = request.UserIds.Where(id => current.All(item => item.UserId != id)).ToList();
+        if (coming.Count > 0)
+        {
+            await tags.RequireChannelOwnerAsync(tag.Id, ct);
+        }
+
+        foreach (var userId in coming)
         {
             db.TeamTagMembers.Add(new TeamTagMember { TagId = tag.Id, TeamId = team.Id, UserId = userId });
         }

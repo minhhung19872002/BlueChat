@@ -1087,6 +1087,11 @@
     "privateChannelPeople": "Người trong nhóm",
     "channelPeople": "Người trong kênh {name}",
     "channelOwner": "Chủ kênh",
+    "autoAdd": "Tự thêm người",
+    "autoAddHint": "Người đã bị đưa ra khỏi kênh không tự vào lại. Mất nhãn cũng không bị đưa ra.",
+    "autoAddNew": "Mọi người mới vào nhóm (trừ khách)",
+    "autoAddTag": "Người mang nhãn {name}",
+    "autoAddFailed": "Chưa lưu được. Thử lại sau.",
     "makeChannelOwner": "Đặt làm chủ kênh",
     "removeFromChannel": "Xoá {name} khỏi kênh",
     "addToChannel": "Thêm người trong nhóm",
@@ -2063,6 +2068,10 @@
     "tabKind": "Loại tab",
     "tabWebsite": "Trang web",
     "uploadingFile": "Đang tải {name}…",
+    "sending": "Đang gửi",
+    "sendsAfterUpload": "sẽ tự đăng khi tải xong {names}.",
+    "sendAgain": "Thử lại",
+    "giveUp": "Bỏ",
     "uploadFailed": "Không tải lên được {name}. Hãy thử lại."
   },
   "notes": {

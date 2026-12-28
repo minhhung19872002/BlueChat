@@ -21,6 +21,14 @@ internal sealed class PopOutForm : Form
     public CoreWebView2? Page => _web.CoreWebView2;
 
     private bool _left;
+    private bool _leaving;
+
+    /// <summary>Hides the window for good; its page still says goodbye.</summary>
+    public void LeaveSight()
+    {
+        _leaving = true;
+        Hide();
+    }
 
     /// <summary>A call in this window: asked first, then hung up at once (BUG-236).</summary>
     protected override async void OnFormClosing(FormClosingEventArgs e)
@@ -38,7 +46,7 @@ internal sealed class PopOutForm : Form
             return;
         }
 
-        Hide(); // at once; what it still saves may take a few seconds
+        LeaveSight(); // at once; what it still saves may take a few seconds
         await PageLeave.SayGoodbyeAsync([page]); // a message or notes being written there are kept too (BUG-375)
 
         _left = true;
@@ -78,13 +86,17 @@ internal sealed class PopOutForm : Form
             };
             core.PermissionRequested += (_, e) => e.State = MainForm.PermissionFor(e, server);
             // Of what a page tells the app, only this is about the window it is in: a call here, in a meeting that prevents captures (T-592,
-            // BUG-368), and its microphone (T-1026).
+            // BUG-368), its microphone (T-1026), and the way back to it (T-1034).
             core.WebMessageReceived += (_, e) =>
             {
                 switch (MainForm.Read(e, server))
                 {
                     case { Type: "captureProtection", On: { } protect }:
                         protectCapture(this, protect);
+                        break;
+                    case { Type: "showWindow" }:
+                        WindowState = WindowState == FormWindowState.Minimized ? FormWindowState.Normal : WindowState;
+                        Activate();
                         break;
                     case { Type: "mic", On: { } on }:
                         TaskbarMic.Show(core, on);
@@ -128,6 +140,7 @@ internal sealed class PopOutForm : Form
             // The browser process is the main window's too: that one starts the app again (BUG-181).
             var recovery = new PageRecovery(_web, server, browserEnded: Close);
             core.ContentLoading += (_, _) => TaskbarMic.End(core);
+            WindowSight.Tell(this, core, () => _leaving);
             FormClosed += (_, _) =>
             {
                 TaskbarMic.End(core);

@@ -1087,6 +1087,11 @@
     "privateChannelPeople": "People from the team",
     "channelPeople": "People of {name}",
     "channelOwner": "Channel owner",
+    "autoAdd": "Add people automatically",
+    "autoAddHint": "People taken out of the channel don't come back by themselves, and losing a tag takes nobody out.",
+    "autoAddNew": "Everyone new to the team (not guests)",
+    "autoAddTag": "People with the tag {name}",
+    "autoAddFailed": "That wasn't saved. Try again later.",
     "makeChannelOwner": "Make channel owner",
     "removeFromChannel": "Remove {name} from the channel",
     "addToChannel": "Add people from the team",
@@ -2063,6 +2068,10 @@
     "tabKind": "Kind of tab",
     "tabWebsite": "Website",
     "uploadingFile": "Uploading {name}…",
+    "sending": "Being sent",
+    "sendsAfterUpload": "goes when {names} is uploaded.",
+    "sendAgain": "Try again",
+    "giveUp": "Discard",
     "uploadFailed": "{name} was not uploaded. Try again."
   },
   "notes": {

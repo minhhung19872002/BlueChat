@@ -2,7 +2,7 @@ import { insufficientClaims, sessionHeaders, signIn } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
 import type { MessagePlace, ChannelDetails, ChannelPins, FeedbackBody } from "./types";
-import type { DiscoverPost, ChatJoinLink, ChatJoinPreview, TeamAnalytics, TeamAnalyticsRow, ChatMessage, ChatSection, SharedFile, SharedLink, PersonProfile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
+import type { ChannelAutoAdd, DiscoverPost, ChatJoinLink, ChatJoinPreview, TeamAnalytics, TeamAnalyticsRow, ChatMessage, ChatSection, SharedFile, SharedLink, PersonProfile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 import { send } from "./leaving";
 
@@ -251,6 +251,9 @@ export const api = {
   unshareChannel: (teamId: string, channelId: string, targetTeamId: string) =>
     request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/shares/${targetTeamId}`),
   privateChannels: (teamId: string) => request<PrivateChannelSummary[]>("GET", `/api/v1/teams/${teamId}/private-channels`),
+  channelAutoAdd: (teamId: string, channelId: string) => request<ChannelAutoAdd>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/auto-add`),
+  setChannelAutoAdd: (teamId: string, channelId: string, rule: ChannelAutoAdd) =>
+    request<ChannelAutoAdd>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/auto-add`, rule),
   channelMembers: (teamId: string, channelId: string) => request<PrivateChannelMember[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/members`),
   addChannelMembers: (teamId: string, channelId: string, userIds: string[]) =>
     request<PrivateChannelMember[]>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/members`, { userIds }),

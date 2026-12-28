@@ -8,6 +8,9 @@
 .bc-post-new textarea { min-block-size: 5rem; resize: vertical; }
 /* The buttons take another row when there is no room: on a phone "Post" stays within reach (BUG-190). */
 .bc-post-new-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; min-inline-size: 0; }
+.bc-post-sending { grid-column: 1 / -1; display: grid; gap: 0.35rem; margin: 0 0 0.5rem; padding: 0; list-style: none; }
+.bc-post-sending li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.45rem 0.75rem; border-radius: 0.5rem; background: var(--bc-surfaceRaised); }
+.bc-post-sending span { flex: 1 1 12rem; min-inline-size: 0; overflow-wrap: anywhere; }
 .bc-post-new-actions > :is(button, label) { white-space: nowrap; }
 .bc-post-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
 .bc-post { padding: 0.9rem 1rem; border: 1px solid var(--bc-border); border-radius: 0.8rem; background: var(--bc-surface); display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }

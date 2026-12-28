@@ -26,6 +26,9 @@ internal sealed class MainForm : Form
     private bool _quiet;
     private readonly System.Windows.Forms.Timer _quietWatch = new() { Interval = 3000 };
     private bool _quitting;
+
+    /// <summary>On the way out, hidden already: the pages are saying goodbye.</summary>
+    private bool _leaving;
     private BridgeMessage? _ring;
     private string? _pendingPath;
 
@@ -88,7 +91,7 @@ internal sealed class MainForm : Form
     {
         TopMost = on;
         // Popped-out chats follow the main window (T-455).
-        foreach (var window in _popOuts.Concat<Form>(_drawn).Where(window => !window.IsDisposed))
+        foreach (var window in _popOuts.Concat<Form>(_drawn.Where(window => !window.AlwaysOnTop)).Where(window => !window.IsDisposed))
         {
             window.TopMost = on;
         }
@@ -199,6 +202,7 @@ internal sealed class MainForm : Form
             browserEnded: () => { if (!_quitting && DateTime.UtcNow - started > TimeSpan.FromMinutes(1)) { Restart(); } },
             beforeRetry: async () => _signIn ??= await SignInOriginAsync());
         core.ContentLoading += (_, _) => TaskbarMic.End(core); // a new document has no call yet
+        WindowSight.Tell(this, core, () => _leaving);
         await core.AddScriptToExecuteOnDocumentCreatedAsync(DrawnForm.Announcement);
         core.Navigate(new Uri(_server, _pendingPath ?? "/").ToString());
         _pendingPath = null;
@@ -423,6 +427,10 @@ internal sealed class MainForm : Form
             case { Type: "captureProtection", On: { } protect }:
                 SetCaptureProtected(this, protect);
                 break;
+            // "Back" in the small window of a call (T-1034).
+            case { Type: "showWindow" }:
+                ShowWindow();
+                break;
             // The microphone of a call here, for the taskbar (T-1026).
             case { Type: "mic", On: { } on } when _web.CoreWebView2 is { } page:
                 TaskbarMic.Show(page, on);
@@ -584,9 +592,10 @@ internal sealed class MainForm : Form
         // Gone from the screen at once: what the pages still save may take the server a few seconds (BUG-375).
         foreach (var window in _popOuts.Where(w => !w.IsDisposed))
         {
-            window.Hide();
+            window.LeaveSight();
         }
 
+        _leaving = true;
         Hide();
         await PageLeave.SayGoodbyeAsync(pages);
         return true;

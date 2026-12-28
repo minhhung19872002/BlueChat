@@ -157,6 +157,37 @@ describe("call view", () => {
     frame.remove();
   });
 
+  it("goes on in a small window of the Windows app while its own window is minimised (T-1034)", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const win = frame.contentWindow!;
+    const close = vi.fn();
+    Object.defineProperty(win, "close", { configurable: true, value: close });
+    const openWindow = vi.spyOn(window, "open").mockReturnValue(win);
+    const hear = new Set<(event: { data: unknown }) => void>();
+    const say = vi.fn();
+    Object.assign(window, { chrome: { webview: { postMessage: say, addEventListener: (_: string, l: (event: { data: unknown }) => void) => hear.add(l),
+      removeEventListener: (_: string, l: (event: { data: unknown }) => void) => hear.delete(l) } }, bluechatHost: { drawnWindows: true, topWindow: true } });
+    const tell = (on: boolean) => act(() => hear.forEach((l) => l({ data: { type: "windowHidden", on } })));
+    const { unmount } = render(<CallView snapshot={{ ...snapshot, speaker: "bob" }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    tell(true); tell(true);
+    expect(openWindow).toHaveBeenCalledTimes(1);
+    expect(openWindow.mock.calls[0]![1]).toBe("bc-call-top");
+    expect(win.document.querySelector("figcaption")!.textContent).toBe("Bob");
+    fireEvent.click(within(win.document.body).getByRole("button", { name: "Back to the meeting" }));
+    expect(say).toHaveBeenCalledWith(JSON.stringify({ type: "showWindow" }));
+    expect(close).toHaveBeenCalledTimes(1);
+    // Brought back another way, it closes too; the page going away takes it along.
+    tell(true); tell(false);
+    expect(close).toHaveBeenCalledTimes(2);
+    tell(true);
+    act(() => { window.dispatchEvent(new Event("pagehide")); });
+    expect(close).toHaveBeenCalledTimes(3);
+    unmount();
+    openWindow.mockRestore();
+    for (const name of ["chrome", "bluechatHost"]) Reflect.deleteProperty(window, name);
+    frame.remove();
+  });
+
   it("shrinks to a smaller window with mic, camera, share and leave, and comes back (T-695)", () => {
     const onHangUp = vi.fn();
     const { container } = render(<CallView snapshot={{ ...snapshot, speaker: "bob" }} connection={connection} callId="call-1" onHangUp={onHangUp} />);

@@ -373,7 +373,7 @@ export function ModerationPanel({ channelName, moderation, teamMembers, onSave, 
 }
 
 /** The people of a private channel: its owners add team members, change roles and remove people; anyone leaves. */
-export function ChannelMembersPanel({ channelName, members, teamMembers, currentUserId, onAdd, onRole, onRemove, onClose, search, shares, ownedTeams = [], onShare, onUnshare, onApprove, onFindTeams, onAddExternal, externalTeams }: {
+export function ChannelMembersPanel({ channelName, members, teamMembers, currentUserId, onAdd, onRole, onRemove, onClose, search, shares, ownedTeams = [], onShare, onUnshare, onApprove, onFindTeams, onAddExternal, externalTeams, autoAdd }: {
   channelName: string;
   /** Shared channels: their teams of other organisations, for owners (T-073). */
   externalTeams?: React.ReactNode;
@@ -387,6 +387,8 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
   onUnshare?: (teamId: string) => Promise<void>;
   /** A channel owner approves (true) or rejects an invite the other team accepted. */
   onApprove?: (teamId: string, approve: boolean) => Promise<void>;
+  /** Who comes in by themselves (T-1033), for the channel's owners. */
+  autoAdd?: ReactNode;
   /** Teams another person owns, to invite one of them. */
   onFindTeams?: (ownerId: string) => Promise<{ id: string; name: string }[]>;
   members: PrivateChannelMember[];
@@ -479,6 +481,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
         onChange={(event) => setChosen((current) => { const next = new Set(current); if (event.target.checked) next.add(member.userId); else next.delete(member.userId); return next; })} />{member.displayName}</label>)}
       <button type="button" className="bc-people-primary" disabled={busy || chosen.size === 0} onClick={() => void run(async () => { await onAdd([...chosen]); setChosen(new Set()); })}>{t("teams.addMembers")}</button>
     </fieldset>}
+    {owner && autoAdd}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
     {currentUserId && <button type="button" className="bc-chat-action bc-team-leave" disabled={busy} onClick={() => void run(() => onRemove(currentUserId))}>{t("teams.leaveChannel")}</button>}
   </Panel>;
