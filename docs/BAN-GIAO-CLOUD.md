@@ -2,12 +2,23 @@
 
 Không có mật khẩu, khoá hay token trong tệp này. Bản bàn giao gốc của phiên cloud nằm trong lịch sử git của tệp.
 
+## Trạng thái khi dừng, 28/12/2026 khoảng 11:00
+Phiên tổng hợp chuyển lời Hung: cập nhật trạng thái, đẩy lên main rồi dừng. Không còn dịch vụ, build hay phép thử nào của phiên Chat đang chạy.
+
+- **Đã xong, ở `main`:** tới T-1035 và BUG-378. Web 1768/1768. Máy chủ: trọn bộ chạy lần cuối ở mã qua T-1030; sau T-1033 chạy lại 107 phép thử liên quan, đạt.
+  App 25/25. E2E với BlueID dev, cả hai khổ: T-1030, T-1031, T-1033 đạt, nhóm channels 20/21.
+- **Còn dở, ở nhánh `wip/e2e-t1035`:** bước nghiệm thu E2E của T-1035. Nó kẹt ở cú bấm đầu tiên vì không thấy nút "Bắt đầu bài đăng" trong kênh Chung; chưa rõ nguyên nhân
+  (có thể một bước trước để lại bản nháp nên nút đổi chữ). Tính năng thì đạt phép thử web và thử tay trong trình duyệt.
+- **Chưa kiểm:** tự mở cửa sổ nằm trên cùng khi rời tab (T-1032); thoát app khi cửa sổ nhỏ đang mở (T-1034); T-1018 với hai tổ chức thật; T-1020 với sự kiện dài, đông người.
+- **Chờ Hung:** triển khai lên chat.bluestar.com.vn (máy chủ thật đang chạy `022cf823`; sao lưu CSDL trước, các migration chỉ thêm bảng và cột), rồi phát hành app 1.11.0
+  (bản đã phát hành gần nhất là 1.10.0); sao lưu hằng đêm và bật ghi hình trên máy chủ; lịch Outlook, Google; khảo sát P-CHAT-25; xoá CSDL thử `bluechat_migtest`; nhánh `wip/cloud-handoff`.
+
 ## Đang ở đâu
 - `main` đã gồm trọn `wip/cloud-server`. **Chưa triển khai**: máy chủ thật vẫn chạy bản cũ (`022cf823`). Triển khai là quyết định của Hung.
 - `wip/cloud-handoff` (cũ): việc trong đó đã vào `main` bằng commit khác. Không tự xoá: hỏi Hung.
 
 ## Migration
-Mới nhất: `ChannelAutoAdd` (T-1033): thêm hai cột có giá trị mặc định vào `team.channels`; đã chạy trên CSDL thử và CSDL xem thử.
+Mới nhất: `ChannelAutoAdd` (T-1033): thêm hai cột có giá trị mặc định vào `team.channels`; đã chạy trên CSDL thử, CSDL xem thử và CSDL dev (581 kênh còn nguyên).
 
 Phiên máy 2026-12-28 thêm `ChatNotes` (T-1023: một bảng mới `chat.chat_notes`) và `QaPrivateRepliesAndArchive` (T-1021): chỉ thêm ba cột cho câu hỏi và câu trả lời; đã chạy trên CSDL dev (43 câu hỏi cũ còn nguyên). E2E: meeting-c 8/8 (có T-1021, T-1022) và webinar 3/3, ở cả hai khổ. Trên mã `8fbf451e` (thêm T-1023, T-1024): chat-a, chat-b, activity, meeting-a, meeting-b đạt hết, ở cả hai khổ; media node 51/51.
 

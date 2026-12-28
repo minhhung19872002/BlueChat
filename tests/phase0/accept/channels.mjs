@@ -334,6 +334,26 @@ const rows = [
     region = await channel(b, x, 'Kế hoạch');
     if (await region.getByRole('button', { name: 'Bắt đầu bài đăng' }).count()) throw new Error('B sees the posts layout');
   } },
+  { id: 'T-1033', title: 'Kênh riêng tư tự thêm người mang nhãn và người mới vào nhóm', shot: true, async check(x) {
+    const { a, c, mb, mc, size } = x;
+    const name = `Ca trực ${size.name}`;
+    const label = `Trực ${size.name}`;
+    const made = await api(a, 'POST', `/api/v1/teams/${x.teamId}/tags`, { name: label, userIds: [mb.userId] });
+    if (made.status >= 400) throw new Error(`tag: ${made.status}`);
+    await addChannel(a, x, name, 'Riêng tư');
+    const region = await channel(a, x, name);
+    await region.getByRole('button', { name: `Người trong kênh ${name}` }).click();
+    const panel = a.getByRole('region', { name: `Người trong kênh ${name}` });
+    // Whoever has the tag comes in at once, new members of the team from now on.
+    await panel.getByRole('checkbox', { name: `Người mang nhãn ${label}` }).click();
+    await panel.getByText(mb.displayName).first().waitFor();
+    await panel.getByRole('checkbox', { name: 'Mọi người mới vào nhóm (trừ khách)' }).click();
+    await until(() => panel.getByRole('checkbox', { name: 'Mọi người mới vào nhóm (trừ khách)' }).isChecked(), 'the choice is kept');
+    const joined = await api(a, 'POST', `/api/v1/teams/${x.teamId}/members`, { userIds: [mc.userId] });
+    if (joined.status >= 400) throw new Error(`member: ${joined.status}`);
+    await (await channel(c, x, name)).getByText('Chưa có bài đăng').waitFor();
+    await api(a, 'DELETE', `/api/v1/teams/${x.teamId}/members/${mc.userId}`);
+  } },
   { id: 'T-cleanup', title: 'Dọn nhóm thử', async check(x) {
     await api(x.a, 'DELETE', `/api/v1/teams/${x.teamId}`);
   } },
