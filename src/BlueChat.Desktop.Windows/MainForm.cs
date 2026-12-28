@@ -54,7 +54,7 @@ internal sealed class MainForm : Form
         _tray.DoubleClick += (_, _) => ShowWindow();
         _tray.BalloonTipClicked += (_, _) => ShowWindow();
         var menu = new ContextMenuStrip();
-        menu.Items.Add(Texts.Open, null, (_, _) => ShowWindow());
+        var openItem = menu.Items.Add(Texts.Open, null, (_, _) => ShowWindow());
         _startWithWindows.Checked = settings.StartWithWindows;
         _startWithWindows.CheckedChanged += (_, _) =>
         {
@@ -70,11 +70,14 @@ internal sealed class MainForm : Form
         TopMost = settings.KeepOnTop;
         _keepOnTop.CheckedChanged += (_, _) => SetKeepOnTop(_keepOnTop.Checked);
         menu.Items.Add(_keepOnTop);
-        menu.Items.Add(Texts.CheckUpdates, null, async (_, _) => await CheckUpdatesAsync(tell: true));
+        var updates = menu.Items.Add(Texts.CheckUpdates, null, async (_, _) => await CheckUpdatesAsync(tell: true));
         _restart.Click += async (_, _) => { if (await LeavePageAsync()) Restart(); };
         menu.Items.Add(_restart);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(Texts.Quit, null, async (_, _) => { if (await LeavePageAsync()) Quit(); });
+        var quit = menu.Items.Add(Texts.Quit, null, async (_, _) => { if (await LeavePageAsync()) Quit(); });
+        // In the language chosen since the app started (BUG-379).
+        menu.Opening += (_, _) => (openItem.Text, _startWithWindows.Text, _keepOnTop.Text, updates.Text, _restart.Text, quit.Text) =
+            (Texts.Open, Texts.StartWithWindows, Texts.KeepOnTop, Texts.CheckUpdates, Texts.Restart, Texts.Quit);
         _tray.ContextMenuStrip = menu;
 
         _pendingPath = link is null ? null : DesktopLinks.ToServerUri(link, server)?.PathAndQuery;
@@ -441,6 +444,7 @@ internal sealed class MainForm : Form
             // The web app's language, for the app's own words from the next start (tray menu, messages).
             case { Type: "language", Language: "en" or "vi" } message when message.Language != _settings.Language:
                 _settings = _settings with { Language = message.Language };
+                Texts.Language = message.Language;
                 _settings.Save();
                 break;
             // Settings > "Position on the screen" and banner size (T-903), as the web app's own banners.
