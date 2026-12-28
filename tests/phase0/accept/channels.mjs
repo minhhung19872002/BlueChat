@@ -354,6 +354,31 @@ const rows = [
     await (await channel(c, x, name)).getByText('Chưa có bài đăng').waitFor();
     await api(a, 'DELETE', `/api/v1/teams/${x.teamId}/members/${mc.userId}`);
   } },
+  { id: 'T-1035', title: 'Bài có tệp còn đang tải: ô soạn rảnh ngay, bài tự đăng khi tải xong', async check(x) {
+    const { a, b, size } = x;
+    const region = await channel(a, x, 'Chung');
+    // The channel opens with the tab last used there (T-910); an earlier row leaves it on the notes.
+    await region.getByRole('tab', { name: 'Bài đăng' }).click();
+    const title = `Biên bản ${run} ${size.name}`;
+    let hold = true;
+    const slow = async (route) => { while (hold) await new Promise((next) => setTimeout(next, 100)); await route.continue(); };
+    await a.route('**/api/v1/files/**', slow);
+    try {
+      await region.getByRole('button', { name: 'Bắt đầu bài đăng' }).click();
+      await region.getByRole('textbox', { name: 'Tiêu đề (không bắt buộc)' }).fill(title);
+      await region.locator('.bc-post-new .bc-post-attach input').setInputFiles({ name: 'bien-ban.txt', mimeType: 'text/plain', buffer: Buffer.from('Biên bản họp') });
+      await region.getByRole('button', { name: 'Đăng', exact: true }).click();
+      await region.getByRole('list', { name: 'Đang gửi' }).getByText(title).waitFor();
+      await region.getByRole('button', { name: 'Bắt đầu bài đăng' }).waitFor();
+    } finally {
+      hold = false;
+    }
+    await region.getByRole('list', { name: 'Đang gửi' }).waitFor({ state: 'detached' });
+    await a.unroute('**/api/v1/files/**');
+    const theirs = await channel(b, x, 'Chung');
+    await theirs.getByRole('tab', { name: 'Bài đăng' }).click();
+    await theirs.locator('article, .bc-post').filter({ hasText: title }).getByText('bien-ban.txt').first().waitFor();
+  } },
   { id: 'T-cleanup', title: 'Dọn nhóm thử', async check(x) {
     await api(x.a, 'DELETE', `/api/v1/teams/${x.teamId}`);
   } },
