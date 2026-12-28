@@ -119,6 +119,44 @@ describe("call view", () => {
     localStorage.removeItem("bc.call.miniMore");
   });
 
+  it("keeps the call in a window on top of everything while its tab is left (T-1032)", async () => {
+    const frame = document.createElement("iframe");
+    document.body.appendChild(frame);
+    const win = frame.contentWindow!;
+    const close = vi.fn();
+    Object.defineProperty(win, "close", { configurable: true, value: close });
+    const requestWindow = vi.fn(() => Promise.resolve(win));
+    Object.assign(window, { documentPictureInPicture: { requestWindow } });
+    const actions = new Map<string, (() => void) | null>();
+    Object.defineProperty(navigator, "mediaSession", { configurable: true, value: { setActionHandler: (name: string, run: (() => void) | null) => actions.set(name, run) } });
+    const onHangUp = vi.fn();
+    const watermark = { sharedContent: true, video: true, text: "me@acme.test" };
+    const { unmount } = render(<CallView snapshot={{ ...snapshot, speaker: "bob", video: new Map([["bob", new MediaStream() as unknown as MediaStreamTrack]]) }} connection={connection}
+      callId="call-1" onHangUp={onHangUp} watermark={watermark} />);
+    // The browser asks for it when the tab is left; asked twice, there is still one.
+    await act(async () => { actions.get("enterpictureinpicture")!(); actions.get("enterpictureinpicture")!(); });
+    expect(requestWindow).toHaveBeenCalledTimes(1);
+    const small = within(win.document.body);
+    expect(win.document.querySelector("figcaption")!.textContent).toBe("Bob");
+    expect(win.document.querySelector("[data-watermark]")!.getAttribute("data-watermark")).toBe("me@acme.test");
+    fireEvent.click(small.getByRole("button", { name: "Mute" }));
+    expect(connection.setMic).toHaveBeenCalledWith(false);
+    fireEvent.click(small.getByRole("button", { name: "Leave the call" }));
+    expect(onHangUp).toHaveBeenCalled();
+    // Back on the tab it goes; it can be asked for by hand too, and ends with the call.
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(close).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Minimize meeting" }));
+    await act(async () => { fireEvent.click(within(screen.getByRole("toolbar", { name: "Meeting" })).getByRole("button", { name: "Keep the call on top" })); });
+    expect(requestWindow).toHaveBeenCalledTimes(2);
+    unmount();
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(actions.get("enterpictureinpicture")).toBeNull();
+    delete (window as { documentPictureInPicture?: unknown }).documentPictureInPicture;
+    Reflect.deleteProperty(navigator, "mediaSession");
+    frame.remove();
+  });
+
   it("shrinks to a smaller window with mic, camera, share and leave, and comes back (T-695)", () => {
     const onHangUp = vi.fn();
     const { container } = render(<CallView snapshot={{ ...snapshot, speaker: "bob" }} connection={connection} callId="call-1" onHangUp={onHangUp} />);

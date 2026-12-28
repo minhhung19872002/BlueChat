@@ -821,15 +821,15 @@ public sealed class RecordingTests(StackFixture stack)
         async Task<bool> KeptAsync() => (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/rewind"))).GetProperty("available").GetBoolean();
         (await KeptAsync()).Should().BeFalse("no recorder has room; the event goes on all the same");
 
-        // The organisation has them not recorded: not kept either, whoever is free.
-        busy = false;
-        await alive.NowAsync();
+        // The organisation has them not recorded: not kept either, whoever is free (set first: the server sweeps by itself too).
         var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
         var policy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new
         {
             type = (int)PolicyType.LiveEvents, name = "Not recorded", settings = new { recordingForTownhall = false },
         }))).GetProperty("id").GetGuid();
         await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { org.Id } }));
+        busy = false;
+        await alive.NowAsync();
         await SweepAsync();
         (await KeptAsync()).Should().BeFalse();
 

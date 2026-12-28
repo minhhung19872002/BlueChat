@@ -6,7 +6,11 @@ export interface ChildWindow { win: Window; root: HTMLElement }
  */
 export function openChildWindow(name: string, title: string, className: string, width: number, height: number): ChildWindow | null {
   const win = window.open("", name, `popup,width=${width},height=${height}`);
-  if (!win || win.closed) return null;
+  return !win || win.closed ? null : { win, root: dressWindow(win, title, className) };
+}
+
+/** Gives an empty window this page's styles, theme and language, and the element to draw into. */
+export function dressWindow(win: Window, title: string, className: string): HTMLElement {
   win.document.title = title;
   for (const attribute of ["lang", "dir", "style", "data-theme"]) {
     const value = document.documentElement.getAttribute(attribute);
@@ -23,7 +27,7 @@ export function openChildWindow(name: string, title: string, className: string, 
   win.document.body.className = className;
   const root = win.document.createElement("div");
   win.document.body.appendChild(root);
-  return { win, root };
+  return root;
 }
 
 /** Calls back once the window is closed, or its page goes away (a reload empties it). Returns the way to stop watching. */

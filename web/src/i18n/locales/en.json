@@ -2755,6 +2755,7 @@
     "restore": "Back to the meeting",
     "miniWindow": "Meeting",
     "miniMore": "Show more people",
+    "stayOnTop": "Keep the call on top",
     "viewLobby": "View lobby",
     "muteLobby": "Mute these notifications",
     "audioFor": "Audio",
@@ -2763,6 +2764,14 @@
     "downloadAttendance": "Download attendance list"
   },
   "calls": {
+    "quick": {
+      "title": "Call settings",
+      "forwarding": "Call forwarding",
+      "noForwarding": "Don't forward",
+      "forwardTo": "Forward to: {who}",
+      "more": "More settings",
+      "failed": "That wasn't saved. Try again later."
+    },
     "addToContacts": "Add {name} to a contact group",
     "contactGroups": "Contact groups",
     "contactGroupsEmpty": "Group the people you work with, to find and call them quickly.",

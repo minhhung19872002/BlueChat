@@ -2755,6 +2755,7 @@
     "restore": "Về cuộc họp",
     "miniWindow": "Cuộc họp",
     "miniMore": "Hiện thêm người",
+    "stayOnTop": "Luôn hiện cuộc gọi trên cùng",
     "viewLobby": "Xem phòng chờ",
     "muteLobby": "Tắt các thông báo này",
     "audioFor": "Âm thanh",
@@ -2763,6 +2764,14 @@
     "downloadAttendance": "Tải danh sách người dự"
   },
   "calls": {
+    "quick": {
+      "title": "Cài đặt cuộc gọi",
+      "forwarding": "Chuyển tiếp cuộc gọi",
+      "noForwarding": "Không chuyển tiếp",
+      "forwardTo": "Chuyển tiếp tới: {who}",
+      "more": "Cài đặt khác",
+      "failed": "Chưa lưu được. Thử lại sau."
+    },
     "addToContacts": "Thêm {name} vào nhóm liên hệ",
     "contactGroups": "Nhóm liên hệ",
     "contactGroupsEmpty": "Gom những người bạn hay làm việc cùng để tìm và gọi nhanh.",

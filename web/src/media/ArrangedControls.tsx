@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 export interface ControlArrangement { order: string[]; unpinned: string[]; /** Those of UNDER_MORE I put on the bar. */ pinned: string[] }
 
 /** Used now and then: under "More" until I pin them (T-944), so the bar keeps to what everyone uses and fits a phone. */
-export const UNDER_MORE = ["park", "lock", "consult", "captions", "rtt", "breakout", "options", "record", "timer", "notes", "health", "apps", "qa",
+export const UNDER_MORE = ["park", "lock", "consult", "captions", "rtt", "breakout", "options", "record", "timer", "notes", "health", "apps", "qa", "onTop",
   "restart", "endAll", "report", "add", "leaveAll"];
 
 const KEY = "bc.call.controls";

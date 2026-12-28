@@ -14,6 +14,7 @@ import { Dropdown, Modal } from "antd";
 import { api } from "../../api/client";
 import type { UserSettings } from "../../api/types";
 import { CallHandlingCard } from "../settings/CallHandlingCard";
+import { CallSettingsQuick } from "./CallSettingsQuick";
 import { useCalls } from "../../media/CallProvider";
 import { callDuration } from "../../media/duration";
 import { onEvent } from "../../realtime/gateway";
@@ -477,6 +478,7 @@ export default function CallsPage() {
       <Voicemails canCall={canCall} />
       <ContactGroups />
       <Delegators />
+      {canCall && <CallSettingsQuick />}
       </div></div>
     </section>
     </PersonCardProvider>

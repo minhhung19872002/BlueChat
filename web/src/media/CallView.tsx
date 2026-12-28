@@ -50,6 +50,8 @@ import { ReportMessage } from "../modules/chat/ReportMessage";
 import { TrustBadge } from "../modules/chat/TrustBadge";
 import { MicLevel } from "./MicLevel";
 import { TrackVideo } from "./TrackVideo";
+import { createPortal } from "react-dom";
+import { canStayOnTop, useTopWindow } from "./topWindow";
 import { SharedContentWindow, canOpenSharedWindow, useSharedWindows } from "./SharedContentWindow";
 import { useScreenZoom } from "./useScreenZoom";
 import { Watermark, type CallWatermark } from "./Watermark";
@@ -1138,6 +1140,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       onClick={() => toggleOnScreen(`screen:${sharer}`)}>{live ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}</button>;
   };
   const sharedWatermark = watermark?.sharedContent && <Watermark text={watermark.text} opacity={watermark.sharedContentOpacity} pattern={watermark.sharedContentPattern} />;
+  const videoWatermark = watermark?.video && <Watermark text={watermark.text} opacity={watermark.videoOpacity} pattern={watermark.videoPattern} />;
   const nameOf = (id: string | undefined) => snapshot.participants.find((p) => p.id === id)?.name ?? "";
   const mayOpenWindow = useMemo(canOpenSharedWindow, []);
   const windowButton = (sharer: string) => mayOpenWindow && <button type="button" className="bc-call-screen-window" data-sharer={sharer}
@@ -1155,34 +1158,31 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   }, [elsewhereKey]);
   // Several people in the smaller window, unless content is shared: then the content.
   const miniPeople = miniMore && !sharedOnScreen;
-  return (
-    <section ref={callRoot} className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`}
-      data-gallery-top={galleryTop && !swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined}
-      data-gallery-side={gallerySide ? true : undefined}
-      data-swapped={swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined} aria-label={t("call.title")}
-      style={(callPalette || meetingTheme ? { ...callPalette, ...themeStyle(meetingTheme) } : undefined) as React.CSSProperties | undefined}
-      data-theme={callPalette ? "dark" : undefined} data-mini={mini ? true : undefined}>
-      {mini && miniPeople && <div className="bc-call-mini-stage bc-call-mini-people">
+  const top = useTopWindow(t("call.title"));
+  const smallCall = (back: () => void, onTop = false) => <>
+      {miniPeople && <div className="bc-call-mini-stage bc-call-mini-people">
         {[...snapshot.participants].sort((a, b) => Number(b.id === snapshot.speaker) - Number(a.id === snapshot.speaker)).slice(0, 4).map((p) => {
           const track = incomingOff ? undefined : snapshot.video.get(p.id);
-          return <figure key={p.id} className={`bc-call-tile${snapshot.speaker === p.id ? " bc-call-speaking" : ""}`} onDoubleClick={() => setMini(false)}>
+          return <figure key={p.id} className={`bc-call-tile${snapshot.speaker === p.id ? " bc-call-speaking" : ""}`} onDoubleClick={back}>
             {track ? <TrackVideo track={track} label={p.name} muted /> : <CallFace person={p} name={p.name} />}
+            {track && videoWatermark}
             <figcaption>{p.name}</figcaption></figure>;
         })}
         {snapshot.participants.length === 0 && <figure className="bc-call-tile"><figcaption>{t("call.waiting")}</figcaption></figure>}
       </div>}
-      {mini && !miniPeople && (() => {
+      {!miniPeople && (() => {
         // The shared content if any, otherwise whoever speaks (or the first person), small.
         const screenId = arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? arrangement.screen : null;
         const person = snapshot.participants.find((p) => p.id === snapshot.speaker) ?? snapshot.participants[0];
         const track = screenId ? snapshot.video.get(`screen:${screenId}`) : person && !incomingOff ? snapshot.video.get(person.id) : undefined;
         const label = screenId ? snapshot.participants.find((p) => p.id === screenId)?.name ?? "" : person?.name ?? t("call.waiting");
-        return <figure className="bc-call-tile bc-call-mini-stage" onDoubleClick={() => setMini(false)}>
+        return <figure className="bc-call-tile bc-call-mini-stage" onDoubleClick={back}>
           {track ? <TrackVideo track={track} label={label} muted /> : <CallFace person={screenId ? snapshot.participants.find((p) => p.id === screenId) : person} name={label} />}
+          {track && (screenId ? sharedWatermark : videoWatermark)}
           <figcaption>{label}</figcaption>
         </figure>;
       })()}
-      {mini && <div className="bc-call-mini-bar" role="toolbar" aria-label={t("call.miniWindow")}>
+      <div className="bc-call-mini-bar" role="toolbar" aria-label={t("call.miniWindow")}>
         <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic}
           aria-label={!canMic ? t("call.micLocked") : snapshot.micOn ? t("call.mute") : t("call.unmute")} onClick={() => connection.setMic(!snapshot.micOn)}>
           {snapshot.micOn ? <AudioOutlined aria-hidden="true" /> : <AudioMutedOutlined aria-hidden="true" />}</button>
@@ -1195,9 +1195,25 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           <DesktopOutlined aria-hidden="true" /></button>}
         <button type="button" aria-pressed={miniMore} aria-label={t("call.miniMore")} title={t("call.miniMore")} onClick={toggleMiniMore}>
           <TeamOutlined aria-hidden="true" /></button>
-        <button type="button" aria-label={t("call.restore")} onClick={() => setMini(false)}><ArrowsAltOutlined aria-hidden="true" /></button>
+        {!onTop && canStayOnTop() && <button type="button" aria-label={t("call.stayOnTop")} title={t("call.stayOnTop")} onClick={() => void top.open()}>
+          <PushpinOutlined aria-hidden="true" /></button>}
+        <button type="button" aria-label={t("call.restore")} onClick={back}><ArrowsAltOutlined aria-hidden="true" /></button>
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
-      </div>}
+      </div>
+  </>;
+  return (
+    <section ref={callRoot} className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`}
+      data-gallery-top={galleryTop && !swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined}
+      data-gallery-side={gallerySide ? true : undefined}
+      data-swapped={swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined} aria-label={t("call.title")}
+      style={(callPalette || meetingTheme ? { ...callPalette, ...themeStyle(meetingTheme) } : undefined) as React.CSSProperties | undefined}
+      data-theme={callPalette ? "dark" : undefined} data-mini={mini ? true : undefined}>
+      {mini && smallCall(() => setMini(false))}
+      {/* The same, over every window, while the call's tab is out of sight (T-1032). */}
+      {top.child && createPortal(<section className="bc-call" aria-label={t("call.title")} data-mini data-theme={callPalette ? "dark" : undefined}
+        style={(callPalette || meetingTheme ? { ...callPalette, ...themeStyle(meetingTheme) } : undefined) as React.CSSProperties | undefined}>
+        {smallCall(() => { window.focus(); top.close(); }, true)}
+      </section>, top.child.root)}
       {meetingTheme?.logo && <img className="bc-call-theme-logo" src={meetingTheme.logo} alt="" data-testid="call-theme-logo" />}
       {meetingLabel && <span className="bc-call-label" role="note" title={meetingLabel.description ?? undefined}>
         <LockOutlined aria-hidden="true" /> {t("call.sensitivity", { name: meetingLabel.name })}</span>}
@@ -1383,7 +1399,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           return (
             <figure key={p.id} className={classes} data-participant={p.id}>
               {track ? <TrackVideo track={track} label={p.name} muted /> : <CallFace person={p} name={p.name} />}
-              {track && !mine && watermark?.video && <Watermark text={watermark.text} opacity={watermark.videoOpacity} pattern={watermark.videoPattern} />}
+              {track && !mine && videoWatermark}
               {/* Microsoft Support "Express yourself in Teams meetings with live reactions" (read 2026-12-14): reactions "also appear on the
                   profile pictures of participants who send reactions" (T-379); the flying one above already says it to screen readers. */}
               <TileReaction reactions={snapshot.reactions} participant={p.id} branded={branded} />
@@ -1608,6 +1624,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           <QuestionCircleOutlined aria-hidden="true" /></button>],
           ["people", role !== null && call && <button type="button" aria-pressed={listing} aria-label={t("call.people")} onClick={() => setListing((open) => !open)}>
           <TeamOutlined aria-hidden="true" /></button>],
+          ["onTop", canStayOnTop() && <button type="button" aria-pressed={top.child !== null} aria-label={t("call.stayOnTop")} title={t("call.stayOnTop")}
+            onClick={() => { if (top.child) top.close(); else void top.open(); }}><PushpinOutlined aria-hidden="true" /></button>],
           ["restart", townHall && meetingId && !greenRoom && (runsMeeting(role) || producer) && <button type="button" aria-label={t("townHall.restart")}
           onClick={() => { if (window.confirm(t("townHall.restartConfirm"))) void townHallsApi.restart(meetingId).then(() => setGreenRoom(true)).catch(() => undefined); }}>
           <ReloadOutlined aria-hidden="true" /></button>],
