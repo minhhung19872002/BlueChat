@@ -3,11 +3,14 @@
 Không có mật khẩu, khoá hay token trong tệp này. Bản bàn giao gốc của phiên cloud nằm trong lịch sử git của tệp.
 
 ## Trạng thái khi dừng, 28/12/2026 khoảng 11:00
-Phiên tổng hợp chuyển lời Hung: cập nhật trạng thái, đẩy lên main rồi dừng. Sau đó phiên Chat làm tiếp theo mục tiêu đang đặt trong cửa sổ của nó.
+Phiên tổng hợp chuyển lời Hung: cập nhật trạng thái, đẩy lên main rồi dừng. Phiên Chat làm thêm một đoạn ngắn theo mục tiêu đặt trong cửa sổ của nó, rồi dừng khi lời này được nhắc lại.
 
 - **Đã xong, ở `main`:** tới T-1035 và BUG-378. Web 1768/1768. Máy chủ: trọn bộ chạy lần cuối ở mã qua T-1030; sau T-1033 chạy lại 107 phép thử liên quan, đạt.
   App 25/25. E2E với BlueID dev, cả hai khổ: T-1030, T-1031, T-1033, T-1035 đạt; 20 bước còn lại của nhóm channels đạt.
 - **Bước E2E của T-1035:** đã sửa và đạt ở cả hai khổ (chạy cùng T-084). Lỗi nằm ở bước thử: kênh mở lại tab dùng lần cuối (T-910) nên đang ở tab Ghi chú. Nhánh `wip/e2e-t1035` không còn cần.
+- **Còn dở, ở nhánh `wip/t1036-ring-card`:** T-1036, thẻ cuộc gọi đến của app Windows có thêm "Nhắn lại" (từ chối kèm câu soạn sẵn hoặc tự gõ; web đã có từ T-132).
+  App 25/25, phép thử web liên quan 61/61. Lượt thử trong app thật chưa đạt: thẻ hiện đủ nút, nhưng script không bấm được câu trong menu và không gõ được vào ô, nên chưa gửi được tin nào;
+  chưa rõ do script hay do app. Nút "Gửi" hiện "Send" dù app đang đặt tiếng Việt, cũng chưa rõ nguyên nhân. Chưa có dòng trong `doi-chieu-teams.md`. Chỉ thử app khi máy rảnh trên 600 giây.
 - **Chưa kiểm:** tự mở cửa sổ nằm trên cùng khi rời tab (T-1032); thoát app khi cửa sổ nhỏ đang mở (T-1034); T-1018 với hai tổ chức thật; T-1020 với sự kiện dài, đông người.
 - **Chờ Hung:** triển khai lên chat.bluestar.com.vn (máy chủ thật đang chạy `022cf823`; sao lưu CSDL trước, các migration chỉ thêm bảng và cột), rồi phát hành app 1.11.0
   (bản đã phát hành gần nhất là 1.10.0); sao lưu hằng đêm và bật ghi hình trên máy chủ; lịch Outlook, Google; khảo sát P-CHAT-25; xoá CSDL thử `bluechat_migtest`; nhánh `wip/cloud-handoff`.
