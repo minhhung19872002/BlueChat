@@ -198,6 +198,20 @@ const rows = [
     // Calling back from the history.
     await a.locator('.bc-calls').getByText(/Đã từ chối|Gọi đi/).first().waitFor();
   } },
+  { id: 'T-1031', title: 'Cài đặt cuộc gọi ngay ở trang Cuộc gọi', async check(x) {
+    const { a } = x;
+    await a.goto(`${base}/calls`);
+    const forward = a.getByRole('combobox', { name: 'Chuyển tiếp cuộc gọi' });
+    await until(async () => await forward.inputValue() === 'none', 'not forwarded at first');
+    await forward.selectOption('voicemail');
+    await a.waitForTimeout(1000);
+    await a.reload();
+    await until(async () => await forward.inputValue() === 'voicemail', 'forwarding kept');
+    await forward.selectOption('none');
+    await a.waitForTimeout(1000);
+    await a.getByRole('link', { name: 'Cài đặt khác' }).click();
+    await a.getByText('Khi có người gọi 1-1 cho tôi').first().waitFor();
+  } },
   { id: 'BUG-235', title: 'Đóng hẳn trang khi đang gọi 1-1: người kia thấy cuộc gọi kết thúc ngay', async check(x) {
     const { a, b, direct, mb, ma } = x;
     await call(x, a, direct, mb.displayName, false, [b]);

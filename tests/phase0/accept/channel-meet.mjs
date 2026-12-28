@@ -72,6 +72,22 @@ const rows = [
     // The room closes once the media node has seen it empty for 30 s (docs/00 D34); the open channel hears of it (BUG-122).
     await post.getByText('Cuộc họp đã kết thúc').waitFor({ timeout: 120000 });
   } },
+  { id: 'T-1030', title: 'Họp ngay từ phần trả lời của một bài: người đang mở kênh thấy nút Tham gia', async check(x) {
+    const { a, b } = x;
+    const words = `bàn tiếp bài này ${run} ${x.size.name}`;
+    await api(a, 'POST', `/api/v1/teams/${x.teamId}/channels/${x.channelId}/posts`, { clientMessageId: crypto.randomUUID(), text: words });
+    const region = await channel(a, x);
+    const bRegion = await channel(b, x);
+    await postWith(region, words).getByRole('button', { name: 'Trả lời', exact: true }).click();
+    await postWith(region, words).getByRole('button', { name: 'Họp ngay' }).click();
+    await a.getByRole('button', { name: 'Vào ngay' }).click();
+    await callView(a).waitFor({ timeout: 30000 });
+    // B has had the channel open all along (BUG-376).
+    await postWith(bRegion, words).getByRole('button', { name: 'Tham gia', exact: true }).click({ timeout: 20000 });
+    await b.getByRole('button', { name: 'Vào ngay' }).click();
+    await callView(a).getByText('2 người trong cuộc gọi').waitFor({ timeout: 30000 });
+    for (const p of [b, a]) await control(p, 'Rời cuộc gọi').click();
+  } },
   { id: 'T-088', title: 'Họp kênh lên lịch: bài đăng trong kênh, chat của cuộc họp là luồng của bài', async check(x) {
     const { a, b, mb } = x;
     const title = `Họp kênh định kỳ ${run} ${x.size.name}`;
