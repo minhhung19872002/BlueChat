@@ -426,7 +426,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
       {owner && member.userId !== currentUserId && <>
         {!member.external && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onRole(member.userId, member.role === ChannelRole.Owner ? ChannelRole.Member : ChannelRole.Owner))}>
           {t(member.role === ChannelRole.Owner ? "teams.makeMember" : "teams.makeChannelOwner")}</button>}
-        <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.removeFromChannel", { name: member.displayName })} onClick={() => void run(() => onRemove(member.userId))}>{t("teams.remove")}</button>
+        <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.removeFromChannel", { name: member.displayName })} onClick={() => void run(() => onRemove(member.userId))}>{t("teams.outOfChannel")}</button>
       </>}
     </li>)}</ul>
     {owner && search && <>
@@ -455,7 +455,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
             onClick={() => void run(() => onApprove(share.teamId, false))}>{t("teams.reject")}</button>
         </>}
         {onUnshare && (owner || ownedTeams.some((team) => team.id === share.teamId)) && <button type="button" className="bc-chat-action" disabled={busy}
-          aria-label={t("teams.unshareWith", { name: share.teamName })} onClick={() => void run(() => onUnshare(share.teamId))}>{t("teams.remove")}</button>}
+          aria-label={t("teams.unshareWith", { name: share.teamName })} onClick={() => void run(() => onUnshare(share.teamId))}>{t("teams.outOfChannel")}</button>}
       </li>)}</ul>
       {owner && onShare && shareable.length > 0 && <div className="bc-team-danger">
         <select aria-label={t("teams.shareWithTeam")} value={target} onChange={(event) => setTarget(event.target.value)}>

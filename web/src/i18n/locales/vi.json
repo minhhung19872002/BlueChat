@@ -1094,6 +1094,7 @@
     "autoAddFailed": "Chưa lưu được. Thử lại sau.",
     "makeChannelOwner": "Đặt làm chủ kênh",
     "removeFromChannel": "Xoá {name} khỏi kênh",
+    "outOfChannel": "Xoá khỏi kênh",
     "addToChannel": "Thêm người trong nhóm",
     "leaveChannel": "Rời kênh",
     "membersCanCreatePrivate": "Tạo kênh riêng tư",

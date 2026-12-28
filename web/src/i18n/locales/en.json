@@ -1094,6 +1094,7 @@
     "autoAddFailed": "That wasn't saved. Try again later.",
     "makeChannelOwner": "Make channel owner",
     "removeFromChannel": "Remove {name} from the channel",
+    "outOfChannel": "Remove",
     "addToChannel": "Add people from the team",
     "leaveChannel": "Leave the channel",
     "membersCanCreatePrivate": "Create private channels",

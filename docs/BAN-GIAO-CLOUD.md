@@ -7,6 +7,8 @@ Không có mật khẩu, khoá hay token trong tệp này. Bản bàn giao gốc
 - `wip/cloud-handoff` (cũ): việc trong đó đã vào `main` bằng commit khác. Không tự xoá: hỏi Hung.
 
 ## Migration
+Mới nhất: `ChannelAutoAdd` (T-1033): thêm hai cột có giá trị mặc định vào `team.channels`; đã chạy trên CSDL thử và CSDL xem thử.
+
 Phiên máy 2026-12-28 thêm `ChatNotes` (T-1023: một bảng mới `chat.chat_notes`) và `QaPrivateRepliesAndArchive` (T-1021): chỉ thêm ba cột cho câu hỏi và câu trả lời; đã chạy trên CSDL dev (43 câu hỏi cũ còn nguyên). E2E: meeting-c 8/8 (có T-1021, T-1022) và webinar 3/3, ở cả hai khổ. Trên mã `8fbf451e` (thêm T-1023, T-1024): chat-a, chat-b, activity, meeting-a, meeting-b đạt hết, ở cả hai khổ; media node 51/51.
 
 Sáu migration của phiên cloud, chỉ thêm bảng hoặc cột: `InvitationReplies`, `FollowNewPosts`, `TeamLabelForwarding`, `ScheduledPosts`,
@@ -17,6 +19,11 @@ rồi mới áp lên CSDL dev, 3662 tin nhắn, 314 nhóm và 266 cuộc họp c
 - P-CHAT-27 (khách theo `guestAccess`) với BlueID dev 1.89 và một khách thật, 27/12: Admin thử bật, tắt, bật lại, đạt. Kênh riêng tư khi khách trở lại mới có phép thử tự động (`GroupTeamsTests.cs`).
 
 ## Kết quả kiểm trên máy của Hung, với gói BlueID.AspNetCore 1.26.0 thật
+- **28/12 trưa, T-1033 tới T-1035, BUG-378** (`d76ce523` và sau đó): các lớp thử máy chủ về nhóm, kênh, nhãn, thông báo ứng dụng, dữ liệu mẫu đạt (107), app 25/25. Thử thật
+  trong trình duyệt với ba người: gán nhãn và vào nhóm thì tự vào kênh riêng tư; bài có tệp đang tải tự đăng khi tải xong. Trong app Windows:
+  thu nhỏ cửa sổ đang gọi thì cửa sổ nhỏ hiện trên cùng (T-1034). Chưa thử: thoát app khi cửa sổ nhỏ đang mở.
+- **28/12 trưa, T-1031, T-1032 và trọn bộ thử máy chủ** (mã qua T-1030): 927 đạt, một phép thử đỏ vì thứ tự trong chính nó, đã sửa và chạy lại đạt. Xem trong trình duyệt:
+  cài đặt cuộc gọi ở trang Cuộc gọi, cửa sổ nằm trên cùng mở bằng nút. Dựng thử bản phát hành app (win-x64, tự chứa) được, 144 MB; chưa phát hành gì.
 - **28/12 sáng, T-1026 tới T-1030, BUG-375, BUG-376**: trọn bộ thử web 1761/1761 (mã `51631e68`), các lớp thử máy chủ liên quan đạt. Thử thật: mic trên
   thanh tác vụ Windows ở cửa sổ chính và cửa sổ tách riêng; họp ngay từ phần trả lời với hai người; mời riêng cả kênh.
 - **28/12 sáng, app Windows chạy thật** (bản dựng thử, phiên có dữ liệu mẫu): T-1023, T-1024, T-1025 chạy đúng trong app; tìm ra và sửa BUG-375 (mất chữ ghi chú khi
@@ -65,7 +72,7 @@ máy này); cài và chia sẻ trên điện thoại thật; trình đọc màn 
 - Hiện lịch Outlook hoặc Google trong BlueChat: chờ Hung quyết.
 
 ## Mã còn trống
-T-1036, BUG-378, D159. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
+T-1036, BUG-379, D159. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
 
 ## Còn hiệu lực từ trước
 - `BlueID.AspNetCore` đang dùng 1.26.0, đã có bản mới hơn, chưa nâng.
