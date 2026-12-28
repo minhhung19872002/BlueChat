@@ -6,13 +6,14 @@
  * (Windows was locked, T-681), `windowsQuiet` (its "Do not disturb", T-909) and `reply` (what the person wrote in a chat message's notification, T-902).
  * The microphone of a call here, for Windows' taskbar (T-1026): `mic` (on) and `micEnd` to the host, `mic` (as chosen there) from it.
  * `windowHidden` from the host when this page's window goes out of sight or comes back, `showWindow` to it to bring it back (T-1034).
- * An incoming call (T-945): `ring` and `ringEnd` to the host, `ringAnswer` from it.
+ * An incoming call (T-945): `ring` and `ringEnd` to the host, `ringAnswer` from it, or `ringReply` with the words it is declined with (T-1036).
  */
 export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" } | { type: "mic"; on: boolean } | { type: "keptOnTop"; on: boolean }
   | { type: "startsWithWindows"; on: boolean } | { type: "screenLocked" }
   | { type: "windowsQuiet"; on: boolean } | { type: "reply"; chat: string; body: string }
   | { type: "windowHidden"; on: boolean }
-  | { type: "ringAnswer"; call: string; answer: "decline" | "audio" | "video" };
+  | { type: "ringAnswer"; call: string; answer: "decline" | "audio" | "video" }
+  | { type: "ringReply"; call: string; body: string };
 
 /** "Turn off my camera and mic when my screen locks" (T-681), a choice of this device's app. */
 export const LOCK_OFF_KEY = "bc.desktop.lockOff";
@@ -48,9 +49,10 @@ export function notifyHost(title: string, body: string, path: string, chat?: str
   webview()?.postMessage(JSON.stringify({ type: "notify", title, body, path, ...(chat ? { chat } : {}) }));
 }
 
-/** An incoming call (T-945), shown on a card while the app's window is not in front; `buttons`: decline, answer, answer with video. */
-export function ringHost(call: string, title: string, body: string, buttons: string[]): void {
-  webview()?.postMessage(JSON.stringify({ type: "ring", call, title, body, buttons }));
+/** An incoming call (T-945), shown on a card while the app's window is not in front; `buttons`: decline, answer, answer with video;
+ * `replies`: the words of "reply with a message", then the ready-made ones (T-1036). */
+export function ringHost(call: string, title: string, body: string, buttons: string[], replies: string[]): void {
+  webview()?.postMessage(JSON.stringify({ type: "ring", call, title, body, buttons, replies }));
 }
 
 /** It rings no more: answered, declined or over. */
@@ -129,6 +131,9 @@ export function onHost(handler: (message: HostMessage) => void): () => void {
     } else if (message.type === "ringAnswer") {
       const { call, body } = data as { call?: unknown; body?: unknown };
       if (typeof call === "string" && (body === "decline" || body === "audio" || body === "video")) handler({ type: "ringAnswer", call, answer: body });
+    } else if (message.type === "ringReply") {
+      const { call, body } = data as { call?: unknown; body?: unknown };
+      if (typeof call === "string" && typeof body === "string" && body.trim()) handler({ type: "ringReply", call, body: body.trim() });
     } else if (message.type === "navigate" && typeof message.path === "string" && message.path.startsWith("/") && !message.path.startsWith("//")) {
       handler({ type: "navigate", path: message.path });
     }

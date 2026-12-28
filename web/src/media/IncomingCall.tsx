@@ -62,11 +62,17 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
   const about = [scamSuspected && t("call.scamSuspected"), groupCall && (place ? t("call.inGroup", { place }) : t("call.groupCall")), onBehalfOf && t("call.onBehalfOf", { name: onBehalfOf }),
     waiting && t("call.waitingEndsCurrent"), topic && t("call.contextTopicIs", { topic })].filter(Boolean).join(" · ");
   const buttons = [t("call.decline"), t(screenShare ? "call.acceptScreen" : "call.acceptAudio"), ...(video ? [t("call.acceptVideo")] : [])].join("\n");
-  useEffect(() => { if (callId) ringHost(callId, title, about, buttons.split("\n")); }, [callId, title, about, buttons]);
+  const replies = ["call.reply", ...QUICK_REPLIES].map((key) => t(key)).join("\n");
+  useEffect(() => { if (callId) ringHost(callId, title, about, buttons.split("\n"), replies.split("\n")); }, [callId, title, about, buttons, replies]);
   useEffect(() => callId ? ringEndHost : undefined, [callId]);
   const answered = useRef<(answer: "decline" | "audio" | "video") => void>(() => undefined);
   answered.current = (answer) => { if (answer === "decline") onDecline(); else onAccept(answer === "video"); };
-  useEffect(() => onHost((message) => { if (message.type === "ringAnswer" && message.call === callId) answered.current(message.answer); }), [callId]);
+  const said = useRef(onReply);
+  said.current = onReply;
+  useEffect(() => onHost((message) => {
+    if (message.type === "ringAnswer" && message.call === callId) answered.current(message.answer);
+    else if (message.type === "ringReply" && message.call === callId) said.current(message.body);
+  }), [callId]);
   return (
     <div className={large ? "bc-call-incoming bc-call-incoming-large" : "bc-call-incoming"} role="alertdialog" aria-labelledby="bc-call-incoming-title">
       <p id="bc-call-incoming-title">{title}</p>

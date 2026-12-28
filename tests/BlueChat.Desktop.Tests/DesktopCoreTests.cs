@@ -130,6 +130,11 @@ public sealed class DesktopCoreTests
         ring.Buttons.Should().Equal("No", "Yes", "Video");
         BridgeMessage.Parse("""{"type":"ring","title":"Ann","call":"x","buttons":["No"]}""")!.Should().Match<BridgeMessage>(m => m.Call == null && m.Buttons == null);
         BridgeMessage.RingAnswers.Should().Equal("decline", "audio", "video");
+        // Declined with a message (T-1036): the button's words and at least one ready-made reply, or none at all.
+        BridgeMessage.Parse("""{"type":"ring","title":"Ann","replies":["Reply","Later"]}""")!.Replies.Should().Equal("Reply", "Later");
+        BridgeMessage.Parse("""{"type":"ring","title":"Ann","replies":["Reply"]}""")!.Replies.Should().BeNull();
+        BridgeMessage.Parse("""{"type":"ring","title":"Ann","replies":["Reply"," "]}""")!.Replies.Should().BeNull();
+        new BridgeMessage("ringReply", Body: "later", Call: "c1").ToJson().Should().Be("""{"type":"ringReply","body":"later","call":"c1"}""");
     }
 }
 

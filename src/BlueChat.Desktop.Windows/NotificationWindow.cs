@@ -53,7 +53,7 @@ internal sealed class NotificationWindow : Form
     }
 
     /// <summary>An incoming call while the window is not in front (T-945): stays until answered, declined or over.</summary>
-    public static void Ring(BridgeMessage message, Action open, Action<string> answer)
+    public static void Ring(BridgeMessage message, Action open, Action<string> answer, Action<string> say)
     {
         if (Open.Exists(w => w._call == message.Call) || SHQueryUserNotificationState(out var state) == 0 && state is not (AcceptsNotifications or WindowsStoreApp))
         {
@@ -61,7 +61,7 @@ internal sealed class NotificationWindow : Form
         }
 
         EndRing();
-        var window = new NotificationWindow(message, open, answer);
+        var window = new NotificationWindow(message, open, answer, say);
         Open.Add(window);
         Arrange();
         window.Show();
@@ -85,7 +85,7 @@ internal sealed class NotificationWindow : Form
 
     private bool Writing => _answer is { TextLength: > 0 } || (_answer?.Focused ?? false);
 
-    private NotificationWindow(BridgeMessage message, Action open, Action<string> reply)
+    private NotificationWindow(BridgeMessage message, Action open, Action<string> reply, Action<string>? say = null)
     {
         _chat = message.Chat;
         _call = message.Buttons is null ? null : message.Call;
@@ -109,7 +109,8 @@ internal sealed class NotificationWindow : Form
         Text = AccessibleName = message.Title;
         // Compact shows one line of the text instead of two.
         var lines = _call is not null && string.IsNullOrEmpty(message.Body) ? 0 : _compact && _call is null ? 24 : 50;
-        ClientSize = new Size(Px(360), Px((message.Chat is null && _call is null ? 42 : 82) + lines));
+        var replies = _call is not null && say is not null ? message.Replies : null;
+        ClientSize = new Size(Px(360), Px((message.Chat is null && _call is null ? 42 : replies is null ? 82 : 120) + lines));
         Padding = new Padding(Px(14), Px(10), Px(10), Px(10));
 
         var close = new Button { Text = "\u00d7", AccessibleName = Texts.Close, FlatStyle = FlatStyle.Flat, Size = new Size(Px(26), Px(26)), Location = new Point(ClientSize.Width - Px(32), Px(6)), TabStop = false };
@@ -167,6 +168,35 @@ internal sealed class NotificationWindow : Form
                     reply(answer);
                 };
                 Controls.Add(button);
+            }
+
+            // "Decline with a message" (T-1036): ready-made words from the button's menu, or one's own.
+            if (replies is not null)
+            {
+                void Say(string words)
+                {
+                    Close();
+                    say!(words);
+                }
+
+                var menu = new ContextMenuStrip();
+                foreach (var words in replies.Skip(1))
+                {
+                    menu.Items.Add(new ToolStripMenuItem(words.Replace("&", "&&", StringComparison.Ordinal), null, (_, _) => Say(words)));
+                }
+
+                Disposed += (_, _) => menu.Dispose();
+                var ready = new Button { Text = replies[0] + " \u25be", AccessibleName = replies[0], AutoEllipsis = true, UseMnemonic = false, FlatStyle = FlatStyle.System,
+                    TabIndex = labels.Count, Cursor = Cursors.Default, Bounds = new Rectangle(Px(14), Px(80 + lines), Px(98), Px(28)) };
+                ready.Click += (_, _) => menu.Show(ready, new Point(0, ready.Height));
+                var send = new Button { Text = Texts.Send, FlatStyle = FlatStyle.System, Enabled = false, TabIndex = labels.Count + 2, Cursor = Cursors.Default,
+                    Bounds = new Rectangle(ClientSize.Width - Px(84), Px(80 + lines), Px(70), Px(28)) };
+                _answer = new TextBox { PlaceholderText = replies[0], AccessibleName = replies[0], MaxLength = BridgeMessage.MaxReply, TabIndex = labels.Count + 1, Cursor = Cursors.IBeam,
+                    Bounds = new Rectangle(Px(120), Px(82 + lines), ClientSize.Width - Px(212), Px(26)) };
+                _answer.TextChanged += (_, _) => send.Enabled = _answer.Text.Trim().Length > 0;
+                send.Click += (_, _) => Say(_answer.Text.Trim());
+                AcceptButton = send;
+                Controls.AddRange([ready, _answer, send]);
             }
         }
 

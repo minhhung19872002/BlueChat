@@ -500,6 +500,11 @@ internal sealed class MainForm : Form
             }
 
             _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("ringAnswer", Body: answer, Call: ring.Call).ToJson());
+        }, words =>
+        {
+            // Declined with a message (T-1036): the page declines and writes it in the call's chat; the window stays where it is.
+            _ring = null;
+            _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("ringReply", Body: words, Call: ring.Call).ToJson());
         });
     }
 

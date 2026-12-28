@@ -33,15 +33,22 @@ describe("an incoming call", () => {
     let say = (_event: { data: unknown }) => undefined as void;
     (window as unknown as { chrome?: unknown }).chrome = { webview: { postMessage: (m: string) => posted.push(JSON.parse(m) as { type: string }),
       addEventListener: (_: string, l: typeof say) => { say = l; }, removeEventListener: () => undefined } };
-    const onAccept = vi.fn(), onDecline = vi.fn();
-    const { unmount } = render(<IncomingCall callId="c1" callerName="Alice" video groupCall place="Kho" onAccept={onAccept} onDecline={onDecline} onReply={noop} />);
-    expect(posted).toEqual([{ type: "ring", call: "c1", title: "call.incomingVideo", body: "call.inGroup", buttons: ["call.decline", "call.acceptAudio", "call.acceptVideo"] }]);
+    const onAccept = vi.fn(), onDecline = vi.fn(), onReply = vi.fn();
+    const { unmount } = render(<IncomingCall callId="c1" callerName="Alice" video groupCall place="Kho" onAccept={onAccept} onDecline={onDecline} onReply={onReply} />);
+    expect(posted).toEqual([{ type: "ring", call: "c1", title: "call.incomingVideo", body: "call.inGroup", buttons: ["call.decline", "call.acceptAudio", "call.acceptVideo"],
+      replies: ["call.reply", "call.replyLater", "call.replyBusy", "call.replyText"] }]);
     say({ data: { type: "ringAnswer", call: "other", body: "video" } });
     expect(onAccept).not.toHaveBeenCalled();
     say({ data: { type: "ringAnswer", call: "c1", body: "video" } });
     expect(onAccept).toHaveBeenCalledWith(true);
     say({ data: { type: "ringAnswer", call: "c1", body: "decline" } });
     expect(onDecline).toHaveBeenCalledTimes(1);
+    // Declined with a message on the card (T-1036): only this call's, and only with words.
+    say({ data: { type: "ringReply", call: "other", body: "later" } });
+    say({ data: { type: "ringReply", call: "c1", body: "  " } });
+    expect(onReply).not.toHaveBeenCalled();
+    say({ data: { type: "ringReply", call: "c1", body: "later " } });
+    expect(onReply).toHaveBeenCalledWith("later");
     unmount();
     expect(posted.at(-1)).toEqual({ type: "ringEnd" });
     delete (window as unknown as { chrome?: unknown }).chrome;
