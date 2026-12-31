@@ -227,7 +227,7 @@
   /* No wider than the notice: its longest line pushed "Turn away" and "Send" past the edge of the screen. */
   grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
-  z-index: 2;
+  z-index: 5;
 }
 .bc-call-lobby-list h2 { margin: 0; font-size: 0.95rem; }
 .bc-call-lobby-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; max-block-size: 14rem; overflow: auto; }
@@ -901,8 +901,25 @@
 /* CART captions (T-793): the captioner's last lines over the bottom of the meeting, above the controls. */
 .bc-call-captions { position: absolute; inset-inline: 10%; inset-block-end: 5.5rem; z-index: 4; display: flex; flex-direction: column; align-items: center;
   gap: 0.2rem; pointer-events: none; }
+/* Below the bar that says I am sharing. */
+.bc-call-captions.bc-captions-top { inset-block: 5.75rem auto; }
+/* However many and large the lines, they keep to part of the meeting: the oldest go out of sight first. */
+.bc-captions-lines { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.2rem; max-inline-size: 100%; max-block-size: 40vh; overflow: hidden; }
+.bc-captions-lines p { flex: none; }
+@media (max-width: 600px) {
+  .bc-call-captions { inset-inline: 1rem; inset-block-end: 8.25rem; }
+  .bc-call-captions.bc-captions-top { inset-block: 10.5rem auto; }
+}
+.bc-captions-settings { pointer-events: auto; padding: 0.2rem 0.5rem; border: 0; border-radius: 4px; background: rgba(0, 0, 0, 0.75); color: #fff; cursor: pointer; }
+.bc-captions-style { pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; padding: 0.6rem 0.8rem; border-radius: 0.5rem;
+  background: rgba(0, 0, 0, 0.85); color: #fff; }
+.bc-captions-style label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; }
 .bc-call-captions p { margin: 0; padding: 0.2rem 0.6rem; border-radius: 4px; background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 1.05rem;
   line-height: 1.4; max-inline-size: 100%; overflow-wrap: anywhere; }
+.bc-captions-size-small p { font-size: 0.9rem; }
+.bc-captions-size-large p { font-size: 1.5rem; }
+.bc-captions-color-yellow p { color: #ffe45c; }
+.bc-captions-color-cyan p { color: #6fe7ff; }
 
 /* "Rate My Call" after a call (T-803). */
 .bc-call-survey { position: fixed; inset-block-end: 1.5rem; inset-inline-end: 1.5rem; z-index: 1100; width: min(22rem, calc(100vw - 2rem));

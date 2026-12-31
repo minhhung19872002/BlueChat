@@ -2437,6 +2437,18 @@
     "rttPopOut": "Mở RTT ở cửa sổ mới",
     "rttBack": "Về cửa sổ cuộc gọi",
     "rttInWindow": "Văn bản thời gian thực đang mở ở cửa sổ riêng.",
+    "captionStyle": "Kiểu phụ đề",
+    "captionLines": "Số dòng",
+    "captionPlace": "Vị trí",
+    "captionColors": {
+      "white": "Trắng",
+      "yellow": "Vàng",
+      "cyan": "Xanh lơ"
+    },
+    "captionPlaces": {
+      "bottom": "Phía dưới",
+      "top": "Phía trên"
+    },
     "rttStyle": "Kiểu chữ",
     "rttSize": "Cỡ chữ",
     "rttColor": "Màu chữ",

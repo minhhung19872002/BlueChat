@@ -10,6 +10,7 @@ Phiên tổng hợp chuyển lời Hung: cập nhật trạng thái, đẩy lên
 - **Bước E2E của T-1035:** đã sửa và đạt ở cả hai khổ (chạy cùng T-084). Lỗi nằm ở bước thử: kênh mở lại tab dùng lần cuối (T-910) nên đang ở tab Ghi chú. Nhánh `wip/e2e-t1035` không còn cần.
 - **T-1036 và BUG-379 (thẻ cuộc gọi đến của app Windows: "Nhắn lại"; chữ của app theo ngôn ngữ vừa chọn):** xong, ở `main`. Thẻ được thử riêng ngoài màn hình, trang được thử với máy chủ thật
   bằng tín hiệu giả từ app; còn một lượt trọn trong app thật, chỉ làm khi máy rảnh trên 600 giây. Nhánh `wip/t1036-ring-card` không còn cần.
+- **31/12, T-1037 (kiểu phụ đề):** xong, ở `main`; chỉ đổi web. Phép thử liên quan đạt, xem bằng mắt ở cả hai khổ với cuộc họp mẫu.
 - **Chưa kiểm:** tự mở cửa sổ nằm trên cùng khi rời tab (T-1032); thoát app khi cửa sổ nhỏ đang mở (T-1034); T-1018 với hai tổ chức thật; T-1020 với sự kiện dài, đông người.
 - **Chờ Hung:** triển khai lên chat.bluestar.com.vn (máy chủ thật đang chạy `022cf823`; sao lưu CSDL trước, các migration chỉ thêm bảng và cột), rồi phát hành app 1.11.0
   (bản đã phát hành gần nhất là 1.10.0); sao lưu hằng đêm và bật ghi hình trên máy chủ; lịch Outlook, Google; khảo sát P-CHAT-25; xoá CSDL thử `bluechat_migtest`; nhánh `wip/cloud-handoff`.
@@ -84,7 +85,7 @@ máy này); cài và chia sẻ trên điện thoại thật; trình đọc màn 
 - Hiện lịch Outlook hoặc Google trong BlueChat: chờ Hung quyết.
 
 ## Mã còn trống
-T-1037, BUG-380, D159. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
+T-1038, BUG-380, D159. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
 
 ## Còn hiệu lực từ trước
 - `BlueID.AspNetCore` đang dùng 1.26.0, đã có bản mới hơn, chưa nâng.

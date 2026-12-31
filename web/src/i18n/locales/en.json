@@ -2437,6 +2437,18 @@
     "rttPopOut": "Open RTT in a new window",
     "rttBack": "Back to the call window",
     "rttInWindow": "Real-time text is open in its own window.",
+    "captionStyle": "Caption style",
+    "captionLines": "Lines shown",
+    "captionPlace": "Position",
+    "captionColors": {
+      "white": "White",
+      "yellow": "Yellow",
+      "cyan": "Cyan"
+    },
+    "captionPlaces": {
+      "bottom": "Bottom",
+      "top": "Top"
+    },
     "rttStyle": "Text style",
     "rttSize": "Text size",
     "rttColor": "Text colour",
