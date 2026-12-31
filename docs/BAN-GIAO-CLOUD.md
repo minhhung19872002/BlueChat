@@ -15,7 +15,7 @@ Phiên tổng hợp chuyển lời Hung: cập nhật trạng thái, đẩy lên
   thử thật với một người tổ chức và một khách vào bằng liên kết, cả hai thấy phụ đề. Chưa thử với hai tổ chức thật.
 - **Cổng dev trên máy này:** sau khi khởi động lại, Windows có thể giữ riêng cổng 58432, 58900 và 58443 nên Postgres, Garage và Caddy dev không mở cổng ra máy (container vẫn báo healthy).
   Container `bluechat-dev-hostfwd` chuyển tiếp Postgres sang 54632 và Garage sang 54690; script thử trong `D:\tmp-bluechat` tự dùng khi nó đang chạy, `scripts/dev-blueid.sh` thì chưa.
-- **Chưa kiểm:** tự mở cửa sổ nằm trên cùng khi rời tab (T-1032); thoát app khi cửa sổ nhỏ đang mở (T-1034); T-1018 với hai tổ chức thật; T-1020 với sự kiện dài, đông người.
+- **Chưa kiểm:** tự mở cửa sổ nằm trên cùng khi rời tab (T-1032); T-1018 với hai tổ chức thật; T-1020 với sự kiện dài, đông người.
 - **Chờ Hung:** triển khai lên chat.bluestar.com.vn (máy chủ thật đang chạy `022cf823`; sao lưu CSDL trước, các migration chỉ thêm bảng và cột), rồi phát hành app 1.11.0
   (bản đã phát hành gần nhất là 1.10.0); sao lưu hằng đêm và bật ghi hình trên máy chủ; lịch Outlook, Google; khảo sát P-CHAT-25; xoá CSDL thử `bluechat_migtest`; nhánh `wip/cloud-handoff`.
 
@@ -38,7 +38,7 @@ rồi mới áp lên CSDL dev, 3662 tin nhắn, 314 nhóm và 266 cuộc họp c
 ## Kết quả kiểm trên máy của Hung, với gói BlueID.AspNetCore 1.26.0 thật
 - **28/12 trưa, T-1033 tới T-1035, BUG-378** (`d76ce523` và sau đó): các lớp thử máy chủ về nhóm, kênh, nhãn, thông báo ứng dụng, dữ liệu mẫu đạt (107), app 25/25. Thử thật
   trong trình duyệt với ba người: gán nhãn và vào nhóm thì tự vào kênh riêng tư; bài có tệp đang tải tự đăng khi tải xong. Trong app Windows:
-  thu nhỏ cửa sổ đang gọi thì cửa sổ nhỏ hiện trên cùng (T-1034). Chưa thử: thoát app khi cửa sổ nhỏ đang mở.
+  thu nhỏ cửa sổ đang gọi thì cửa sổ nhỏ hiện trên cùng (T-1034). Thoát app khi cửa sổ nhỏ đang mở: đã thử 2026-12-31.
 - **28/12 trưa, T-1031, T-1032 và trọn bộ thử máy chủ** (mã qua T-1030): 927 đạt, một phép thử đỏ vì thứ tự trong chính nó, đã sửa và chạy lại đạt. Xem trong trình duyệt:
   cài đặt cuộc gọi ở trang Cuộc gọi, cửa sổ nằm trên cùng mở bằng nút. Dựng thử bản phát hành app (win-x64, tự chứa) được, 144 MB; chưa phát hành gì.
 - **28/12 sáng, T-1026 tới T-1030, BUG-375, BUG-376**: trọn bộ thử web 1761/1761 (mã `51631e68`), các lớp thử máy chủ liên quan đạt. Thử thật: mic trên
