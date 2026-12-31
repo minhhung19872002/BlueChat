@@ -140,3 +140,6 @@
 }
 /* The team list's buttons stay at the edge of the table while its columns scroll (BUG-294). */
 @media (min-width: 861px) { .bc-admin-table-scroll tr > :is(th, td):last-child:not([colspan]) { position: sticky; inset-inline-end: 0; background: var(--bc-bg); } }
+/* One call's details stay in sight while the wide table around them scrolls sideways (T-1039). */
+.bc-admin-call-detail { position: sticky; inset-inline-start: 0.5rem; max-inline-size: calc(100vw - 3.5rem); overflow-x: auto; }
+.bc-admin-code { white-space: nowrap; }

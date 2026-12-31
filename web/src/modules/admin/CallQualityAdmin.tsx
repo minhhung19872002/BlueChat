@@ -26,7 +26,6 @@ export function CallQualityAdmin() {
   const from = new Date(to.getTime() - days * DAY);
   const summary = useQuery({ queryKey: ["admin-call-quality", days], queryFn: () => reportsApi.callQuality(from.toISOString(), to.toISOString()) });
   const [call, setCall] = useState<string | null>(null);
-  const detail = useQuery({ queryKey: ["admin-call-quality-call", call], queryFn: () => reportsApi.callQualityOfCall(call!), enabled: call !== null });
   const when = dateFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   // A week is named by its Monday, a UTC date (the server groups in UTC).
   const week = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeZone: "UTC" });
@@ -86,22 +85,31 @@ export function CallQualityAdmin() {
           </tr>)}</tbody>
         </table>}
       </>}
-      {call && detail.data && <table className="bc-admin-table">
-        <caption>{t("admin.quality.perMinute")}</caption>
-        <thead><tr><th>{t("admin.quality.person")}</th><th>{t("admin.quality.time")}</th><th>{t("admin.quality.result")}</th><th>{t("admin.quality.rtt")}</th>
-          <th>{t("admin.quality.loss")}</th><th>{t("admin.quality.jitter")}</th><th title={t("admin.quality.atNodeHint")}>{t("admin.quality.atNode")}</th><th>{t("admin.quality.connection")}</th><th>{t("admin.quality.network")}</th><th>{t("admin.quality.building")}</th><th>{t("admin.quality.video")}</th>
-          <th>{t("admin.quality.frameLoss")}</th><th>{t("admin.quality.frozen")}</th></tr></thead>
-        <tbody>{detail.data.map((r, i) => <tr key={i}>
-          <td>{r.displayName}</td><td>{when.format(new Date(r.from))}</td>
-          <td>{t(judged(r.quality))}</td>
-          <td>{ms(r.rttMsAvg)}</td><td>{pct(Math.max(r.lossUpAvg ?? 0, r.lossDownAvg ?? 0))}</td><td>{ms(r.jitterMsAvg)}</td>
-          <td>{r.nodeLossUpAvg == null ? "—" : `${pct(r.nodeLossUpAvg)} · ${ms(r.nodeJitterUpMsAvg ?? null)}`}</td><td>{r.connection ?? "—"}</td><td>{t(networkLabel(r.network ?? "unknown"))}</td><td>{r.building ?? "—"}</td>
-          <td>{t(judged(r.videoQuality ?? 2))}</td><td>{pct(r.videoFrameLossAvg ?? null)}</td><td>{frozen(r.videoFreezes ?? null, r.videoFreezeMs ?? null)}</td>
-        </tr>)}</tbody>
-      </table>}
+      {call && <CallMinutes call={call} />}
       <BuildingData />
     </section>
   );
+}
+
+/** What each person's browser said of a call, minute by minute. */
+export function CallMinutes({ call }: { call: string }) {
+  const { t, i18n } = useTranslation();
+  const detail = useQuery({ queryKey: ["admin-call-quality-call", call], queryFn: () => reportsApi.callQualityOfCall(call) });
+  const when = dateFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  if (!detail.data) return null;
+  return <table className="bc-admin-table">
+    <caption>{t("admin.quality.perMinute")}</caption>
+    <thead><tr><th>{t("admin.quality.person")}</th><th>{t("admin.quality.time")}</th><th>{t("admin.quality.result")}</th><th>{t("admin.quality.rtt")}</th>
+      <th>{t("admin.quality.loss")}</th><th>{t("admin.quality.jitter")}</th><th title={t("admin.quality.atNodeHint")}>{t("admin.quality.atNode")}</th><th>{t("admin.quality.connection")}</th><th>{t("admin.quality.network")}</th><th>{t("admin.quality.building")}</th><th>{t("admin.quality.video")}</th>
+      <th>{t("admin.quality.frameLoss")}</th><th>{t("admin.quality.frozen")}</th></tr></thead>
+    <tbody>{detail.data.map((r, i) => <tr key={i}>
+      <td>{r.displayName}</td><td>{when.format(new Date(r.from))}</td>
+      <td>{t(judged(r.quality))}</td>
+      <td>{ms(r.rttMsAvg)}</td><td>{pct(Math.max(r.lossUpAvg ?? 0, r.lossDownAvg ?? 0))}</td><td>{ms(r.jitterMsAvg)}</td>
+      <td>{r.nodeLossUpAvg == null ? "—" : `${pct(r.nodeLossUpAvg)} · ${ms(r.nodeJitterUpMsAvg ?? null)}`}</td><td>{r.connection ?? "—"}</td><td>{t(networkLabel(r.network ?? "unknown"))}</td><td>{r.building ?? "—"}</td>
+      <td>{t(judged(r.videoQuality ?? 2))}</td><td>{pct(r.videoFrameLossAvg ?? null)}</td><td>{frozen(r.videoFreezes ?? null, r.videoFreezeMs ?? null)}</td>
+    </tr>)}</tbody>
+  </table>;
 }
 
 /**

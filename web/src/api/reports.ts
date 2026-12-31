@@ -50,6 +50,17 @@ export interface NetworkSite { networkIp: string; networkRange: number; networkN
 /** Problems name a line: columns, address, range, name, flag, overlap (with the other line), too_many. */
 export interface BuildingDataResult { networks: number; problems: { line: number; problem: string; otherLine: number | null }[] }
 
+/** Meetings and calls across the organisation (T-1039); a meeting is named by its ID. */
+export interface MonitoredCall { callId: string; meeting: boolean; meetingId: string | null; video: boolean; startedAt: string; endedAt: string | null; people: number;
+  audioPoorMinutes: number; videoPoorMinutes: number }
+export interface MonitoredCalls { calls: MonitoredCall[]; next: string | null; shares: { days: number; calls: number; withIssues: number }[] }
+/** Causes: minutes over each threshold, by delay, loss, jitter, video. */
+export interface MonitoredPerson { userId: string; displayName: string; guest: boolean; stretches: { joinedAt: string; leftAt: string | null }[]; minutes: number;
+  audioPoorMinutes: number; videoPoorMinutes: number; causes: Record<string, number> }
+export interface MonitoredFilter { userId?: string; issue?: string; kind?: string; meetingId?: string; from?: string; to?: string }
+
+const query = (values: Record<string, string | undefined>) =>
+  new URLSearchParams(Object.entries(values).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();
 const period = (from: string, to: string) => `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
 
 export const reportsApi = {
@@ -61,6 +72,10 @@ export const reportsApi = {
   callQuality: (from: string, to: string) =>
     request<CallQualitySummary>("GET", `/api/v1/admin/reports/call-quality?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   callQualityOfCall: (callId: string) => request<CallQualityReport[]>("GET", `/api/v1/admin/reports/call-quality/calls/${callId}`),
+  calls: (inProgress: boolean, filter: MonitoredFilter, before?: string) =>
+    request<MonitoredCalls>("GET", `/api/v1/admin/reports/calls?${query({ inProgress: String(inProgress), ...filter, before })}`),
+  call: (callId: string) => request<{ call: MonitoredCall; people: MonitoredPerson[] }>("GET", `/api/v1/admin/reports/calls/${callId}`),
+  callsCsvUrl: (filter: MonitoredFilter) => `${config().apiUrl}/api/v1/admin/reports/calls/export?${query({ ...filter })}`,
   buildingData: () => request<NetworkSite[]>("GET", "/api/v1/admin/reports/building-data"),
   uploadBuildingData: (content: string) => request<BuildingDataResult>("PUT", "/api/v1/admin/reports/building-data", { content }),
 };

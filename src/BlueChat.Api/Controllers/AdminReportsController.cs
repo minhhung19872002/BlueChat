@@ -52,6 +52,24 @@ public sealed class AdminReportsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<CallQualityReportDto>>> CallQualityOfCall(Guid callId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetCallQualityOfCall(callId), ct));
 
+    /// <summary>Meetings and calls in progress, or completed in the last 30 days (T-1039).</summary>
+    [HttpGet("calls")]
+    [RequirePermission(Permissions.ReportsView)]
+    public async Task<ApiResponse<MonitoredCallsDto>> Calls([FromQuery] MonitoredCallsFilter filter, [FromQuery] bool inProgress = false,
+        [FromQuery] DateTimeOffset? before = null, [FromQuery] int limit = 50, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetMonitoredCalls(inProgress, filter, before, limit), ct));
+
+    [HttpGet("calls/export")]
+    [RequirePermission(Permissions.ReportsView)]
+    public async Task<IActionResult> CallsExport([FromQuery] MonitoredCallsFilter filter, CancellationToken ct) =>
+        File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportMonitoredCalls(filter), ct)), "text/csv; charset=utf-8", "calls.csv");
+
+    /// <summary>One of them: who was in it, when, and what went wrong for whom.</summary>
+    [HttpGet("calls/{callId:guid}")]
+    [RequirePermission(Permissions.ReportsView)]
+    public async Task<ApiResponse<MonitoredCallDetailDto>> Call(Guid callId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMonitoredCall(callId), ct));
+
     /// <summary>The tenant's networks and buildings, so call quality reads by building (T-242, docs/00 D53).</summary>
     [HttpGet("building-data")]
     [RequirePermission(Permissions.ReportsView)]

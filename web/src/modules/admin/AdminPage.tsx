@@ -5,6 +5,7 @@ import { useSession } from "../../store/session";
 import { EmptyModule } from "../../layout/EmptyModule";
 import { AuditAdmin } from "./AuditAdmin";
 import { BarriersDlpAdmin } from "./BarriersDlpAdmin";
+import { CallMonitorAdmin } from "./CallMonitorAdmin";
 import { CallQualityAdmin } from "./CallQualityAdmin";
 import { ComplianceAdmin } from "./ComplianceAdmin";
 import { EDiscoveryAdmin } from "./EDiscoveryAdmin";
@@ -64,6 +65,7 @@ export default function AdminPage() {
     { group: "meetings", key: "rooms", show: policies, view: <RoomsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} /> },
     { group: "reportsGroup", key: "usage", show: reports, view: <UsageAdmin /> },
     { group: "reportsGroup", key: "teamUsage", show: reports, view: <TeamUsageAdmin /> },
+    { group: "reportsGroup", key: "monitor", show: reports, view: <CallMonitorAdmin /> },
     { group: "reportsGroup", key: "quality", show: reports, view: <CallQualityAdmin /> },
     { group: "safety", key: "compliance", show: compliance, view: <ComplianceAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} /> },
     { group: "safety", key: "barriers", show: compliance, view: <BarriersDlpAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} canSeeMatches={audit} /> },

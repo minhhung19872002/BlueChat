@@ -4,6 +4,7 @@ using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Calls;
 using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
 using static BlueChat.IntegrationTests.StackFixture;
 
@@ -148,6 +149,94 @@ public sealed class CallQualityTests(StackFixture stack)
         weeks.Select(w => (w.GetProperty("weekStart").GetDateTimeOffset(), w.GetProperty("reports").GetInt32(), w.GetProperty("poor").GetInt32()))
             .Should().Equal((Monday(earlier), 1, 1), (Monday(now), 5, 3));
         weeks[1].GetProperty("poorShare").GetDouble().Should().Be(0.75);
+    }
+
+    [Fact]
+    public async Task Admins_find_a_persons_calls_and_meetings_see_who_was_in_them_and_what_went_wrong()
+    {
+        // T-1039: Microsoft Learn "Monitor and troubleshoot Teams meetings and calls from the Teams admin center".
+        var tenant = "mon-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cat = await PersonAsync(tenant, "Cat");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-mon");
+        var now = DateTimeOffset.UtcNow;
+
+        // A call of Ann and Bob, poor for Bob; a meeting of Cat's with nothing wrong.
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var callId = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        foreach (var minute in new[] { Minute(now.AddMinutes(-3), 3000, 650, 0.2, 5, "relay"), Minute(now.AddMinutes(-2), 3000, 40, 0.2, 5, "udp"), Minute(now.AddMinutes(-1), 3000, 40, 0, 5, "udp") })
+        {
+            (await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/quality", minute)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        var meeting = (await DataAsync(await cat.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Secret plans", startAt = now, endAt = now.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }))).GetProperty("meeting");
+        var code = meeting.GetProperty("joinCode").GetString()!;
+        var room = (await DataAsync(await cat.Client.PostAsJsonAsync($"/api/v1/chats/{meeting.GetProperty("conversationId").GetGuid()}/calls", new { video = false })))
+            .GetProperty("id").GetGuid();
+        await DataAsync(await cat.Client.PostAsync($"/api/v1/calls/{room}/ticket", null));
+
+        async Task<JsonElement> ListAsync(string query) => await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/reports/calls?{query}"));
+        static Guid[] Ids(JsonElement list) => list.GetProperty("calls").EnumerateArray().Select(c => c.GetProperty("callId").GetGuid()).ToArray();
+        (await ann.Client.GetAsync("/api/v1/admin/reports/calls?inProgress=true")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await admin.Client.GetAsync("/api/v1/admin/reports/calls?issue=smell")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var going = await ListAsync("inProgress=true");
+        Ids(going).Should().BeEquivalentTo([callId, room]);
+        going.GetRawText().Should().Contain(code).And.NotContain("Secret plans", "a meeting is named by its ID");
+        Ids(await ListAsync("")).Should().BeEmpty("nothing is over yet");
+
+        // Over: both are completed; one is from before the 30 days.
+        var tenantId = (await DataAsync(await admin.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            foreach (var call in db.Calls.ToList())
+            {
+                call.State = CallState.Ended;
+                call.AnsweredAt ??= now;
+                call.EndedAt = DateTimeOffset.UtcNow;
+            }
+
+            var old = new Call { ConversationId = chat, StartedBy = ann.Id, NodeId = "node-mon", State = CallState.Ended, AnsweredAt = now.AddDays(-31), EndedAt = now.AddDays(-31) };
+            db.Calls.Add(old);
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlAsync($"UPDATE chat.calls SET created_at = {now.AddDays(-31)} WHERE id = {old.Id}");
+        }
+
+        Ids(await ListAsync("inProgress=true")).Should().BeEmpty();
+        var all = await ListAsync("");
+        Ids(all).Should().Equal(room, callId);
+        all.GetProperty("shares").EnumerateArray().Select(s => (s.GetProperty("days").GetInt32(), s.GetProperty("calls").GetInt32(), s.GetProperty("withIssues").GetInt32()))
+            .Should().Equal((7, 2, 1), (30, 2, 1));
+        Ids(await ListAsync($"userId={bob.Id}")).Should().Equal(callId);
+        Ids(await ListAsync("kind=meeting")).Should().Equal(room);
+        Ids(await ListAsync("kind=call&issue=audio")).Should().Equal(callId);
+        Ids(await ListAsync("issue=video")).Should().BeEmpty();
+        Ids(await ListAsync($"meetingId={Uri.EscapeDataString(code[..3] + " " + code[3..])}")).Should().Equal(room);
+        Ids(await ListAsync($"to={Uri.EscapeDataString(now.AddDays(-1).ToString("O"))}")).Should().BeEmpty();
+        var first = await ListAsync("limit=1");
+        Ids(first).Should().Equal(room);
+        Ids(await ListAsync($"limit=1&before={Uri.EscapeDataString(first.GetProperty("next").GetString()!)}")).Should().Equal(callId);
+
+        var detail = await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/reports/calls/{callId}"));
+        var people = detail.GetProperty("people").EnumerateArray().ToList();
+        people.Select(p => (p.GetProperty("displayName").GetString(), p.GetProperty("minutes").GetInt32(), p.GetProperty("audioPoorMinutes").GetInt32()))
+            .Should().Equal(("Bob", 3, 2), ("Ann", 0, 0));
+        people[0].GetProperty("causes").GetRawText().Should().Be("{\"delay\":1,\"loss\":2}");
+        people[0].GetProperty("stretches").GetArrayLength().Should().BeGreaterThan(0);
+        (await admin.Client.GetAsync($"/api/v1/admin/reports/calls/{Guid.NewGuid()}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var other = await PersonAsync("mon-" + Guid.NewGuid().ToString("N")[..10], "Other admin", ["Chat.Admin"]);
+        (await other.Client.GetAsync($"/api/v1/admin/reports/calls/{callId}")).StatusCode.Should().Be(HttpStatusCode.NotFound, "another organisation's call");
+
+        var lines = (await admin.Client.GetStringAsync("/api/v1/admin/reports/calls/export?issue=any")).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        lines.Should().HaveCount(2);
+        lines[1].Should().StartWith($"{callId},call,,").And.EndWith(",2,2,0");
     }
 
     [Fact]
