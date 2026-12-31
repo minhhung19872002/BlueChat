@@ -41,6 +41,7 @@ builder.Services.AddHostedService<BlueChat.Application.Features.Teams.TeamExpiry
 builder.Services.AddHostedService<BlueChat.Application.Features.Apps.BotActivityWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Compliance.RetentionWorker>();
 builder.Services.AddHostedService<BlueChat.Application.Features.Meetings.WebinarReminderWorker>();
+builder.Services.AddHostedService<BlueChat.Application.Features.Meetings.RoomReleaseWorker>();
 builder.Services.AddHostedService<BlueChat.Application.Features.Meetings.BreakoutTimerWorker>();
 builder.Services.AddBlueIdAuthentication(settings);
 builder.Services.AddBlueIdSignIn(settings);

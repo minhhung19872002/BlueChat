@@ -137,6 +137,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
     public DbSet<ChannelEmail> ChannelEmails => Set<ChannelEmail>();
     public DbSet<BookableRoom> BookableRooms => Set<BookableRoom>();
 
+    public DbSet<RoomCheckIn> RoomCheckIns => Set<RoomCheckIn>();
+
     public DbSet<Desk> Desks => Set<Desk>();
 
     public DbSet<DeskReservation> DeskReservations => Set<DeskReservation>();
@@ -1066,6 +1068,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.HasOne<Desk>().WithMany().HasForeignKey(x => x.DeskId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.DeskId, x.EndAt }).HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.EndAt }).HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<RoomCheckIn>(e =>
+        {
+            e.ToTable("room_check_ins", "meeting");
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.MeetingId, x.RoomId, x.StartAt }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

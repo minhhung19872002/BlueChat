@@ -374,7 +374,7 @@ export const MessageKind = { Text: 0, System: 1 } as const;
 export interface SystemEvent {
   type: "members.added" | "member.removed" | "member.left" | "conversation.renamed" | "conversation.imageChanged"
     | "call.missed" | "call.declined" | "call.ended" | "recording.ready" | "recording.failed" | "members.autoAdded" | "members.autoRemoved"
-    | "member.joinedByLink" | "team.settingsChanged";
+    | "member.joinedByLink" | "team.settingsChanged" | "room.checkIn" | "room.checkedIn" | "room.released";
   actorId: string;
   /** An actor the readers may not know, such as an admin outside the team (T-919). */
   actorName?: string | null;
@@ -964,7 +964,7 @@ export interface ChannelMentions {
 }
 
 /** Activity kinds as the API numbers them. */
-export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11, MeetingInvite: 12, TeamJoinRequest: 13, AppNotification: 14, Reminder: 15, MeetingForwarded: 16, AddedAsDelegate: 17, MeetingResponse: 18, MeetingUpdated: 19, MeetingCancelled: 20, MeetingStarted: 21, TeamExpiring: 22, RecapShared: 23, RecapAccessRequested: 24, RecordingShared: 25 } as const;
+export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11, MeetingInvite: 12, TeamJoinRequest: 13, AppNotification: 14, Reminder: 15, MeetingForwarded: 16, AddedAsDelegate: 17, MeetingResponse: 18, MeetingUpdated: 19, MeetingCancelled: 20, MeetingStarted: 21, TeamExpiring: 22, RecapShared: 23, RecapAccessRequested: 24, RecordingShared: 25, RoomReleased: 26 } as const;
 
 /** One entry of the activity feed (spec 8.4). */
 export interface ActivityEntry {

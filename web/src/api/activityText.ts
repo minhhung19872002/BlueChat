@@ -9,7 +9,7 @@ const TEXT_KEYS: Record<number, string> = {
   [ActivityKind.MeetingForwarded]: "meetingForwarded", [ActivityKind.AddedAsDelegate]: "addedAsDelegate",
   [ActivityKind.MeetingUpdated]: "meetingUpdated", [ActivityKind.MeetingCancelled]: "meetingCancelled", [ActivityKind.MeetingStarted]: "meetingStarted",
   [ActivityKind.TeamExpiring]: "teamExpiring", [ActivityKind.RecapShared]: "recapShared", [ActivityKind.RecapAccessRequested]: "recapAccessRequested",
-  [ActivityKind.RecordingShared]: "recordingShared",
+  [ActivityKind.RecordingShared]: "recordingShared", [ActivityKind.RoomReleased]: "roomReleased",
 };
 
 /** A mention in a meeting's notes (T-982): a mention that points at a meeting rather than a message. */

@@ -1,6 +1,8 @@
 import type { TFunction } from "i18next";
 import type { SystemEvent } from "../../api/types";
+import { dateFormat } from "../../format";
 import { callDuration } from "../../media/duration";
+import { roomEvent } from "./roomEvents";
 import { TEAM_PERMISSIONS } from "../teams/teamPermissions";
 
 /** "membersCanMentionTeam=on,…" in words (T-919); a setting this version does not know is left out. */
@@ -9,6 +11,8 @@ const settingChanges = (title: string, t: TFunction) => title.split(",").flatMap
   const label = TEAM_PERMISSIONS.find(([name]) => name === key)?.[1];
   return label ? [`${t(label)}: ${t(value === "on" ? "chat.system.on" : "chat.system.off")}`] : [];
 }).join("; ");
+
+const clockTime = (at: string | undefined, t: TFunction) => at ? dateFormat(t("chat.system.locale"), { hour: "2-digit", minute: "2-digit" }).format(new Date(at)) : "";
 
 /** A system message in the reader's language (chat lines and the notices of a channel); `mine`: what the reader did themselves. */
 export function systemText(event: SystemEvent, person: (userId: string) => string, t: TFunction, mine = false): string {
@@ -27,6 +31,9 @@ export function systemText(event: SystemEvent, person: (userId: string) => strin
     case "members.autoAdded": return t("chat.system.membersAutoAdded", values);
     case "members.autoRemoved": return t("chat.system.membersAutoRemoved", values);
     case "team.settingsChanged": return t("chat.system.teamSettingsChanged", { ...values, changes: settingChanges(event.title ?? "", t) });
+    case "room.checkIn": return t("chat.system.roomCheckIn", { room: roomEvent(event.title)?.room ?? "", at: clockTime(roomEvent(event.title)?.releaseAt, t) });
+    case "room.checkedIn": return t("chat.system.roomCheckedIn", { room: roomEvent(event.title)?.room ?? "" });
+    case "room.released": return t("chat.system.roomReleased", { room: roomEvent(event.title)?.room ?? "" });
     case "member.joinedByLink": return t("chat.system.memberJoinedByLink", values);
   }
 }

@@ -31,6 +31,7 @@ import { DeskDialog } from "./DeskDialog";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { MeetNowDialog } from "./MeetNowDialog";
 import { JoinByIdDialog } from "./JoinByIdDialog";
+import { MeetingRoomCheckIn } from "./RoomCheckIn";
 import { MeetingRoomPicker } from "./MeetingRoomPicker";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
 import { RegistrationsDialog } from "../webinars/RegistrationsDialog";
@@ -609,6 +610,7 @@ export function CalendarWorkspace() {
                   {m.type === TOWN_HALL && <span className="bc-calendar-tag">{t(m.eventStartedAt ? "townHall.live" : "townHall.title")}</span>}
                   {m.location && <span className="bc-calendar-tag">{t("meeting.atPlace", { name: m.location })}</span>}
                   {m.roomName && <span className="bc-calendar-tag">{t("meeting.inRoom", { name: m.roomName })}</span>}
+                  <MeetingRoomCheckIn meeting={m} />
                   {m.recurrence && <span className="bc-calendar-tag bc-calendar-repeat">{repeatOf(m, m.recurrence)}</span>}
                   {m.cancelled && <span className="bc-calendar-tag">{t("meeting.cancelled")}</span>}
                   {!m.cancelled && m.organizerId !== me && m.myResponse !== null && <span className="bc-calendar-tag">{t(`meeting.response${m.myResponse}`)}</span>}

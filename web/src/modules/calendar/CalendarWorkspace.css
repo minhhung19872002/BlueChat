@@ -53,6 +53,7 @@
 .bc-meeting-details > ul { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; max-block-size: 12rem; overflow-y: auto; }
 .bc-meeting-details-text { margin-block-start: 0.35rem; overflow-wrap: anywhere; }
 .bc-calendar-meeting-main { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.bc-room-check-in { padding: 0.15rem 0.6rem; font-size: 0.8125rem; }
 .bc-calendar-tag { font-size: 0.75rem; padding: 0.05rem 0.4rem; border-radius: 0.4rem; border: 1px solid var(--bc-border, #c9d2dd); }
 .bc-calendar-meetings li > :nth-child(n + 3) { grid-column: 2; }
 @media (max-width: 720px) { .bc-calendar-meetings li { grid-template-columns: minmax(0, 1fr); } .bc-calendar-meetings li > :nth-child(n + 3) { grid-column: 1; } }

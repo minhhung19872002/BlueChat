@@ -55,6 +55,7 @@ import { useAppAllowed } from "../apps/appAccess";
 import { ChatWebsiteTabs } from "./ChatWebsiteTabs";
 import { pollsApi } from "../../api/polls";
 import { useCalls } from "../../media/CallProvider";
+import { answeredRooms, roomEvent } from "./roomEvents";
 import { systemText } from "./systemText";
 import { useNavigate } from "react-router-dom";
 import { messageReportsApi } from "../../api/messageReports";
@@ -350,14 +351,19 @@ export default function ChatPage() {
   });
   const previewById = new Map(linked.map((message, index) => [message.id, previews[index]?.data ?? null]));
   const previewKey = previews.map((preview) => preview.dataUpdatedAt).join(",");
+  // The rooms this chat was asked to check in to (T-1049) and nobody has answered for yet.
+  const answered = useMemo(() => answeredRooms(thread.messages.map((message) => message.event)), [thread.messages]);
   const messageViews = useMemo<ChatMessageView[]>(() => thread.messages
     .map((message) => {
+      const asked = message.event?.type === "room.checkIn" ? roomEvent(message.event.title) : null;
+      const roomCheckIn = asked && !answered.has(`${asked.meetingId}|${asked.startAt}`) && Date.now() < new Date(asked.releaseAt).getTime() + 60_000
+        ? { meetingId: asked.meetingId, startAt: asked.startAt } : undefined;
       const preview = previewById.get(message.id);
       return { ...toMessageView(message, currentUserId, t, seenUpTo, names), authorTrust: message.senderId ? trusts.get(message.senderId) : undefined,
-        preview: preview ? { ...preview, image: preview.hasImage ? { conversationId: message.conversationId, messageId: message.id } : undefined } : undefined };
+        preview: preview ? { ...preview, image: preview.hasImage ? { conversationId: message.conversationId, messageId: message.id } : undefined } : undefined, ...(roomCheckIn ? { roomCheckIn } : {}) };
     }),
   // previewKey stands for previewById, which is rebuilt on every render.
-  [currentUserId, thread.messages, names, trusts, seenUpTo, t, previewKey]);
+  [currentUserId, thread.messages, answered, names, trusts, seenUpTo, t, previewKey]);
 
   const conversationTitleRef = useRef<(id: string) => string>(() => "");
   const titles = useMemo(() => new Map(conversations.map((conversation) => [conversation.id, conversation.title])), [conversations]);

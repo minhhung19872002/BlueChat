@@ -459,6 +459,10 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
     }
 
+    /// <summary>Nobody checked in to my meeting's room, so others can book it (T-1049).</summary>
+    public void RoomReleased(Guid userId, Guid conversationId, string roomAndTitle) =>
+        AddCalendar(new ActivityItem { UserId = userId, Kind = ActivityKind.RoomReleased, ActorId = userId, ConversationId = conversationId, Detail = Short(roomAndTitle) }, "updates");
+
     private static string Short(string title) => title.Length > 64 ? title[..63] + "…" : title;
 
     private static string? Clip(string? text) => text is { Length: > 150 } ? text[..149] + "…" : text; // the preview column holds 150

@@ -49,6 +49,8 @@
 .bc-admin-list li > .bc-admin-form { flex: 1 1 100%; min-inline-size: 0; }
 .bc-admin-badge { margin-inline-start: 0.4rem; padding: 0 0.4rem; border-radius: 0.3rem; background: var(--bc-primary); color: var(--bc-onPrimary, #fff); font-size: 0.8rem; }
 .bc-admin-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-inline-start: auto; }
+.bc-room-release { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; max-inline-size: 100%; }
+.bc-room-release select { max-inline-size: 100%; }
 .bc-admin-form .bc-admin-actions { margin-inline-start: 0; }
 .bc-admin-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; padding: 0.75rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); }
 .bc-admin-form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }

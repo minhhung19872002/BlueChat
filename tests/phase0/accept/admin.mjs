@@ -835,6 +835,45 @@ const rows = [
       await desks.getByRole('listitem').filter({ hasText: name }).waitFor({ state: 'detached' });
     }
   } },
+  { id: 'T-1049', title: 'Check-in phòng họp: quản trị bật, chat cuộc họp nhắc, B check-in trong chat, lịch của A thấy đã check-in', shot: true, async check(x) {
+    const { a, b, e, size } = x;
+    const name = `Phòng ${run} ${size.name}`;
+    await e.goto(`${base}/admin?s=rooms`);
+    const rooms = section(e, 'Phòng họp');
+    await rooms.getByLabel('Tên', { exact: true }).fill(name);
+    await rooms.getByRole('button', { name: 'Thêm phòng' }).click();
+    const row = rooms.getByRole('listitem').filter({ hasText: name });
+    await row.getByRole('combobox').selectOption('10');
+    await e.waitForTimeout(800);
+    await e.reload();
+    if (await row.getByRole('combobox').inputValue() !== '10') throw new Error('the release was not kept');
+    await adminFits(e);
+    await e.screenshot({ path: `accept/out/admin-T-1049-${size.name}-rooms.png` });
+    const room = ((await api(e, 'GET', '/api/v1/meeting-rooms')).body.data ?? []).find((r) => r.name === name).id;
+    const bId = (await api(b, 'GET', '/api/v1/me')).body.data.userId;
+    const start = new Date(Math.ceil((Date.now() + 3 * 60000) / 60000) * 60000);
+    const title = `Họp phòng ${run} ${size.name}`;
+    const made = (await api(a, 'POST', '/api/v1/meetings', { title, startAt: start.toISOString(), endAt: new Date(start.getTime() + 1800000).toISOString(),
+      timeZone: 'Asia/Ho_Chi_Minh', invitees: [{ userId: bId, required: true }] })).body.data.meeting;
+    try {
+      const booked = await api(a, 'PUT', `/api/v1/meetings/${made.id}/room`, { roomId: room });
+      if (booked.status !== 200) throw new Error(`booking the room: ${booked.status}`);
+      // The server looks every 30 seconds.
+      await b.goto(`${base}/chat?c=${made.conversationId}`);
+      const button = b.getByRole('button', { name: 'Check-in phòng', exact: true });
+      await button.waitFor({ timeout: 60000 });
+      await b.screenshot({ path: `accept/out/admin-T-1049-${size.name}-asked.png` });
+      await button.click();
+      await b.getByText(`Đã check-in phòng ${name}.`).waitFor();
+      await button.waitFor({ state: 'detached' });
+      await a.goto(`${base}/calendar`);
+      await a.getByText('Đã check-in', { exact: true }).first().waitFor();
+      await a.screenshot({ path: `accept/out/admin-T-1049-${size.name}-calendar.png` });
+    } finally {
+      await api(a, 'POST', `/api/v1/meetings/${made.id}/cancel`);
+      await api(e, 'DELETE', `/api/v1/admin/meeting-rooms/${room}`);
+    }
+  } },
   { id: 'T-243', title: 'Nhật ký kiểm toán: lọc theo hành động, thấy thay đổi vừa làm, kiểm chuỗi, tải CSV', shot: true, async check(x) {
     const { e, size } = x;
     const name = `QT kiểm toán ${run} ${size.name}`;

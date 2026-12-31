@@ -2,7 +2,7 @@ import { isNoteMention } from "./activityText";
 import { ActivityKind, type ActivityEntry } from "./types";
 
 export const MEETING_KINDS = new Set<number>([ActivityKind.MeetingInvite, ActivityKind.MeetingForwarded, ActivityKind.MeetingResponse, ActivityKind.MeetingUpdated,
-  ActivityKind.MeetingCancelled, ActivityKind.RecapShared, ActivityKind.RecapAccessRequested]);
+  ActivityKind.MeetingCancelled, ActivityKind.RoomReleased, ActivityKind.RecapShared, ActivityKind.RecapAccessRequested]);
 
 /** What of an entry says where it happened. */
 type ActivityTargetEntry = Pick<ActivityEntry, "kind"> & Partial<ActivityEntry>;

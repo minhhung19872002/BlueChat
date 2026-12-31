@@ -176,7 +176,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         message.Kind == PushKind.Activity && message.ActivityId is { } id && await db.ActivityItems.IgnoreQueryFilters().AnyAsync(a => a.Id == id
             && (a.Kind == ActivityKind.MissedCall || a.Kind == ActivityKind.MeetingInvite || a.Kind == ActivityKind.MeetingForwarded
                 || a.Kind == ActivityKind.MeetingResponse || a.Kind == ActivityKind.MeetingUpdated || a.Kind == ActivityKind.MeetingCancelled
-                || a.Kind == ActivityKind.MeetingStarted));
+                || a.Kind == ActivityKind.MeetingStarted || a.Kind == ActivityKind.RoomReleased));
 
     /// <summary>True when every subscription took the message (or none is left).</summary>
     private async Task<bool> SendAsync(PushMessage message, (Guid TenantId, Guid UserId) to, PushOptions options, ECDsa key, DateTimeOffset now,

@@ -29,6 +29,14 @@ export function RoomsAdmin({ canEdit }: { canEdit: boolean }) {
       {(rooms.data ?? []).map((room) => <li key={room.id}>
         <strong>{room.name}</strong>
         {[room.building, room.capacity ? t("meeting.roomCapacity", { count: room.capacity }) : null].filter(Boolean).join(" · ")}
+        {canEdit ? <label className="bc-room-release">{t("admin.rooms.release")}
+          <select value={room.releaseAfterMinutes ?? ""} aria-label={t("admin.rooms.releaseOf", { name: room.name })}
+            onChange={(e) => void run(meetingsApi.setRoomRelease(room.id, e.target.value ? Number(e.target.value) : null)).catch(() => undefined)}>
+            <option value="">{t("admin.rooms.releaseNever")}</option>
+            {[...new Set([5, 10, 15, 20, 30, 45, 60, room.releaseAfterMinutes ?? 10])].sort((a, b) => a - b)
+              .map((minutes) => <option key={minutes} value={minutes}>{t("admin.rooms.releaseAfter", { minutes })}</option>)}
+          </select></label>
+          : room.releaseAfterMinutes ? <> · {t("admin.rooms.releaseSet", { minutes: room.releaseAfterMinutes })}</> : null}
         {canEdit && <span className="bc-admin-actions">
           <button type="button" onClick={() => { if (window.confirm(t("admin.rooms.confirmDelete", { name: room.name }))) void run(meetingsApi.removeRoom(room.id)).catch(() => undefined); }}>
             {t("admin.policies.delete")}</button>

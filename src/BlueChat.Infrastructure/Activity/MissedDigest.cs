@@ -62,7 +62,8 @@ public static class ActivityPlaces
         ActivityKind.RecordingShared when recordingId is not null => $"/recordings/{recordingId}",
         ActivityKind.RecapShared or ActivityKind.RecapAccessRequested when meetingId is not null => $"/calendar?recap={meetingId}",
         ActivityKind.Mention when meetingId is not null => $"/calendar?notes={meetingId}",
-        ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded or ActivityKind.MeetingResponse or ActivityKind.MeetingUpdated or ActivityKind.MeetingCancelled => "/calendar",
+        ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded or ActivityKind.MeetingResponse or ActivityKind.MeetingUpdated or ActivityKind.MeetingCancelled
+            or ActivityKind.RoomReleased => "/calendar",
         ActivityKind.AddedAsDelegate => "/settings",
         _ => null,
     };

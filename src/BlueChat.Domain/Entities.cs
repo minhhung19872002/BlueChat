@@ -1610,6 +1610,9 @@ public enum ActivityKind
 
     /// <summary>Someone shared a recording with this person (T-883): the meeting's or chat's title in <c>Detail</c>; the entry opens it.</summary>
     RecordingShared,
+
+    /// <summary>Nobody checked in to the room of this organiser's meeting, so it was released (T-1049): room and title in <c>Detail</c>.</summary>
+    RoomReleased,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,
@@ -2235,6 +2238,35 @@ public sealed class BookableRoom : Entity
     public string? Building { get; set; }
 
     public int? Capacity { get; set; }
+
+    /// <summary>Released when nobody of a meeting checked in this many minutes after its start (T-1049); null: never.</summary>
+    public int? ReleaseAfterMinutes { get; set; }
+}
+
+public enum RoomCheckInState
+{
+    /// <summary>The meeting chat was asked for someone to check in.</summary>
+    Asked,
+    CheckedIn,
+
+    /// <summary>Nobody did: the room is free for others at that time.</summary>
+    Released,
+}
+
+/// <summary>meeting.room_check_ins: whether someone of a meeting is in its room (T-1049), for one time the meeting takes place.</summary>
+public sealed class RoomCheckIn : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public Guid RoomId { get; set; }
+
+    /// <summary>When the meeting, or that occurrence of it, starts: moved, it is asked again.</summary>
+    public DateTimeOffset StartAt { get; set; }
+
+    public RoomCheckInState State { get; set; }
+
+    /// <summary>Who checked in.</summary>
+    public Guid? UserId { get; set; }
 }
 
 /// <summary>How a desk is used (T-1047).</summary>

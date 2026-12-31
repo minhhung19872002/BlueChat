@@ -24,6 +24,7 @@ import { AdaptiveCard, type CardAction } from "./AdaptiveCard";
 import { RemindMe } from "./RemindMe";
 import { ReportMessage } from "./ReportMessage";
 import { TrustBadge } from "./TrustBadge";
+import { RoomCheckInButton } from "../calendar/RoomCheckIn";
 // Loaded only for a recording notice (T-887): it brings the API client along.
 const RecordingExpiryNote = lazy(() => import("./RecordingExpiryNote").then((m) => ({ default: m.RecordingExpiryNote })));
 
@@ -105,7 +106,8 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   // My single-character shortcuts (T-536), over BlueChat's defaults.
   const keys = effectiveShortcuts(useSession((state) => state.settings?.messageShortcuts));
   if (message.system) return <p className="bc-chat-notice">{message.text}{message.sentAt && <> <MessageTime at={message.sentAt} /></>}{message.link && <> <Link to={message.link.href}>{message.link.label}</Link></>}
-    {message.link?.recordingId && <Suspense fallback={null}><RecordingExpiryNote recordingId={message.link.recordingId} /></Suspense>}</p>;
+    {message.link?.recordingId && <Suspense fallback={null}><RecordingExpiryNote recordingId={message.link.recordingId} /></Suspense>}
+    {message.roomCheckIn && <> <RoomCheckInButton {...message.roomCheckIn} /></>}</p>;
 
   if (message.deleted) {
     return (

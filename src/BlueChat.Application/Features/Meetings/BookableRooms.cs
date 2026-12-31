@@ -15,7 +15,7 @@ namespace BlueChat.Application.Features.Meetings;
 // "What's new in Microsoft Teams", June 2026, read 2026-12-14).
 
 /// <summary><c>Available</c> is set when the list was asked for a time: whether no other meeting books the room then.</summary>
-public sealed record BookableRoomDto(Guid Id, string Name, string? Building, int? Capacity, bool? Available = null);
+public sealed record BookableRoomDto(Guid Id, string Name, string? Building, int? Capacity, bool? Available = null, int? ReleaseAfterMinutes = null);
 
 /// <summary>The organisation's rooms by building and name; with <c>From</c> and <c>To</c>, whether each is free then (the meeting being
 /// edited, <c>MeetingId</c>, does not count against its own room).</summary>
@@ -81,13 +81,46 @@ public sealed class RoomBookings(BlueChatDbContext db)
         var taken = new HashSet<Guid>();
         foreach (var other in others)
         {
-            if ((await TimesAsync(other, from, to, ct)).Any(busy => windows.Any(w => busy.Start < w.End && w.Start < busy.End)))
+            if ((await HeldAsync(other, other.RoomId!.Value, from, to, ct)).Any(busy => windows.Any(w => busy.Start < w.End && w.Start < busy.End)))
             {
                 taken.Add(other.RoomId!.Value);
             }
         }
 
         return taken;
+    }
+
+    /// <summary>The times <paramref name="meeting"/> has the room in [from, to): not those it was released at (T-1049).</summary>
+    public async Task<IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)>> HeldAsync(Meeting meeting, Guid roomId, DateTimeOffset from, DateTimeOffset to,
+        CancellationToken ct)
+    {
+        var times = await TimesAsync(meeting, from, to, ct);
+        if (times.Count == 0)
+        {
+            return times;
+        }
+
+        var first = times.Min(t => t.Start);
+        var released = await db.RoomCheckIns.AsNoTracking().Where(c => c.MeetingId == meeting.Id && c.RoomId == roomId && c.State == RoomCheckInState.Released
+            && c.StartAt >= first && c.StartAt < to).Select(c => c.StartAt).ToListAsync(ct);
+        return released.Count == 0 ? times : [.. times.Where(t => !released.Contains(t.Start))];
+    }
+
+    /// <summary>A room booked while the meeting is on needs no check-in (T-1049: "if the room was invited after the meeting start time").</summary>
+    public async Task ClaimCurrentAsync(Meeting meeting, Guid roomId, DateTimeOffset now, CancellationToken ct)
+    {
+        foreach (var (start, _) in (await TimesAsync(meeting, now, now.AddTicks(1), ct)).Where(t => t.Start <= now))
+        {
+            var row = await db.RoomCheckIns.FirstOrDefaultAsync(c => c.MeetingId == meeting.Id && c.RoomId == roomId && c.StartAt == start, ct);
+            if (row is null)
+            {
+                db.RoomCheckIns.Add(row = new RoomCheckIn { MeetingId = meeting.Id, RoomId = roomId, StartAt = start });
+            }
+
+            row.State = RoomCheckInState.CheckedIn;
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>The times <paramref name="meeting"/> takes place in [from, to).</summary>
@@ -126,11 +159,11 @@ public sealed class GetBookableRoomsHandler(BlueChatDbContext db, RoomBookings b
         var rooms = await db.BookableRooms.AsNoTracking().OrderBy(r => r.Building).ThenBy(r => r.Name).ToListAsync(ct);
         if (request.From is not { } from || request.To is not { } to)
         {
-            return [.. rooms.Select(r => new BookableRoomDto(r.Id, r.Name, r.Building, r.Capacity))];
+            return [.. rooms.Select(r => new BookableRoomDto(r.Id, r.Name, r.Building, r.Capacity, ReleaseAfterMinutes: r.ReleaseAfterMinutes))];
         }
 
         var taken = await bookings.TakenAsync([.. rooms.Select(r => r.Id)], [(from, to)], request.MeetingId, ct);
-        return [.. rooms.Select(r => new BookableRoomDto(r.Id, r.Name, r.Building, r.Capacity, !taken.Contains(r.Id)))];
+        return [.. rooms.Select(r => new BookableRoomDto(r.Id, r.Name, r.Building, r.Capacity, !taken.Contains(r.Id), r.ReleaseAfterMinutes))];
     }
 }
 
@@ -192,6 +225,7 @@ public sealed class SetMeetingRoomHandler(BlueChatDbContext db, ICurrentUser cur
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             // Bookings of one room are decided one at a time, so two meetings cannot take it together.
             await UserLock.AcquireAsync(db, currentUser.TenantId, roomId, "room-booking", ct);
+            await bookings.ClaimCurrentAsync(meeting, roomId, clock.GetUtcNow(), ct);
             await RoomCheck.FreeAsync(bookings, meeting, roomId, clock.GetUtcNow(), ct);
             meeting.RoomId = roomId;
             await db.SaveChangesAsync(ct);
@@ -214,7 +248,7 @@ public static class RoomCheck
     public static async Task FreeAsync(RoomBookings bookings, Meeting meeting, Guid roomId, DateTimeOffset now, CancellationToken ct)
     {
         var from = meeting.Recurrence is null ? meeting.StartAt : meeting.StartAt > now ? meeting.StartAt : now;
-        var times = await bookings.TimesAsync(meeting, from, from + RoomBookings.Horizon + (meeting.EndAt - meeting.StartAt), ct);
+        var times = await bookings.HeldAsync(meeting, roomId, from, from + RoomBookings.Horizon + (meeting.EndAt - meeting.StartAt), ct);
         if ((await bookings.TakenAsync([roomId], times, meeting.Id, ct)).Count > 0)
         {
             throw AppException.Conflict("meeting_room_busy");

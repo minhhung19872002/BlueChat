@@ -78,6 +78,9 @@ export interface Meeting {
   /** The organisation's room it booked (T-511). */
   roomId?: string | null;
   roomName?: string | null;
+  /** The room is released when nobody checked in this many minutes after the start; RoomCheckInState of this time (T-1049). */
+  roomReleaseMinutes?: number | null;
+  roomCheckIn?: number | null;
   /** Where people meet, as the organiser wrote it (T-1006). */
   location?: string | null;
   /** Invitees may propose another time with their answer (T-1007). */
@@ -87,7 +90,7 @@ export interface Meeting {
 }
 
 /** One of the organisation's meeting rooms (T-511); `available` when asked for a time: whether no other meeting books it then. */
-export interface BookableRoom { id: string; name: string; building: string | null; capacity: number | null; available?: boolean | null }
+export interface BookableRoom { id: string; name: string; building: string | null; capacity: number | null; available?: boolean | null; releaseAfterMinutes?: number | null }
 
 export interface MeetingInput {
   title: string;
@@ -355,6 +358,9 @@ export const meetingsApi = {
     + (from && to ? `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${meetingId ? `&meetingId=${meetingId}` : ""}` : "")),
   /** Books a room for a meeting, or frees it (null); refused with `meeting_room_busy` while another meeting has it. */
   setRoom: (id: string, roomId: string | null) => request<Meeting>("PUT", `/api/v1/meetings/${id}/room`, { roomId }),
+  /** Someone is in the room of the time the meeting takes place at `startAt` (T-1049). */
+  checkInToRoom: (id: string, startAt: string) => request<Meeting>("POST", `/api/v1/meetings/${id}/room/check-in`, { startAt }),
+  setRoomRelease: (id: string, afterMinutes: number | null) => request<BookableRoom>("PUT", `/api/v1/admin/meeting-rooms/${id}/release`, { afterMinutes }),
   addRoom: (room: { name: string; building: string | null; capacity: number | null }) => request<BookableRoom>("POST", "/api/v1/admin/meeting-rooms", room),
   removeRoom: (id: string) => request<unknown>("DELETE", `/api/v1/admin/meeting-rooms/${id}`),
   /** When people are busy (0), tentative (1) or out of office (2) in a period, for the scheduler of a new meeting (T-347): times only. */

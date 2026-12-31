@@ -55,6 +55,9 @@ public sealed record MeetingDto(
     // The organisation's room it booked (T-511): everyone invited sees where it is.
     Guid? RoomId = null,
     string? RoomName = null,
+    // Its room is released when nobody checked in this many minutes after the start (T-1049); whether someone did, or it was released.
+    int? RoomReleaseMinutes = null,
+    RoomCheckInState? RoomCheckIn = null,
     // "Enable Green room" (T-600): organisers and presenters gather first and attendees wait until it starts.
     bool GreenRoom = false,
     // "Manage what attendees see" in a scheduled meeting (T-601): attendees watch only who and what is brought on screen.
@@ -359,8 +362,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
         var categories = await db.MeetingCategoryChoices.AsNoTracking().Where(c => ids.Contains(c.MeetingId) && c.UserId == me)
             .ToDictionaryAsync(c => c.MeetingId, c => (IReadOnlyList<string>)c.Categories.Split(',', StringSplitOptions.RemoveEmptyEntries), ct);
         var roomIds = meetings.Where(m => m.RoomId is not null).Select(m => m.RoomId!.Value).Distinct().ToList();
-        var rooms = roomIds.Count == 0 ? new Dictionary<Guid, string>()
-            : await db.BookableRooms.AsNoTracking().Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Name, ct);
+        var rooms = roomIds.Count == 0 ? new Dictionary<Guid, BookableRoom>()
+            : await db.BookableRooms.AsNoTracking().Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, ct);
         var webinarIds = meetings.Where(m => m.Type == MeetingType.Webinar).Select(m => m.Id).ToList();
         var drafts = webinarIds.Count == 0 ? new HashSet<Guid>()
             : (await db.Webinars.AsNoTracking().Where(w => webinarIds.Contains(w.MeetingId) && w.PublishedAt == null).Select(w => w.MeetingId).ToListAsync(ct)).ToHashSet();
@@ -378,7 +381,7 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
         var recordingIds = published.Values.ToList();
         var ready = recordingIds.Count == 0 ? new HashSet<Guid>()
             : (await db.Recordings.AsNoTracking().Where(r => recordingIds.Contains(r.Id) && r.Status == RecordingStatus.Ready).Select(r => r.Id).ToListAsync(ct)).ToHashSet();
-        return meetings.Select(m =>
+        var dtos = meetings.Select(m =>
         {
             var mine = invitees.Where(i => i.MeetingId == m.Id).ToList();
             // A webinar's or town hall's audience sees itself among the invitees, not the other registrants (BUG-079).
@@ -393,13 +396,33 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 TeamId: m.ChannelId is { } channel && teams.TryGetValue(channel, out var team) ? team : null, ChannelId: m.ChannelId,
                 MyShowAs: mineOf.GetValueOrDefault(m.Id)?.ShowAs ?? MeetingShowAs.Busy, MyReminder: mineOf.GetValueOrDefault(m.Id)?.ReminderMinutes,
                 EventStaff: m.Type is MeetingType.Webinar or MeetingType.TownHall && OpenEventChatHandler.Staff(m).Contains(me),
-                RoomId: m.RoomId is { } room && rooms.ContainsKey(room) ? room : null, RoomName: m.RoomId is { } named ? rooms.GetValueOrDefault(named) : null,
+                RoomId: m.RoomId is { } room && rooms.ContainsKey(room) ? room : null, RoomName: m.RoomId is { } named ? rooms.GetValueOrDefault(named)?.Name : null,
+                RoomReleaseMinutes: m.RoomId is { } kept ? rooms.GetValueOrDefault(kept)?.ReleaseAfterMinutes : null,
                 GreenRoom: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).GreenRoom,
                 ManagesAttendeeView: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).ManageAttendeeView,
                 MyCategories: categories.GetValueOrDefault(m.Id, []), EventDraft: drafts.Contains(m.Id), Registered: registered.Contains(m.Id),
                 PublishedRecordingId: published.TryGetValue(m.Id, out var recording) && ready.Contains(recording) ? recording : null, OrganizerName: names.GetValueOrDefault(m.OrganizerId),
                 Location: m.Location, TimeProposals: MeetingRules.TakesProposals(m), AllDay: m.AllDay);
         }).ToList();
+        return await WithRoomCheckInsAsync(dtos, ct);
+    }
+
+    /// <summary>Whether someone checked in to the room each takes place in (T-1049); a time it was released at has no room any more. A whole
+    /// series is left as it is: only its occurrences have a time.</summary>
+    public async Task<IReadOnlyList<MeetingDto>> WithRoomCheckInsAsync(IReadOnlyList<MeetingDto> dtos, CancellationToken ct)
+    {
+        static bool Timed(MeetingDto dto) => dto.RoomId is not null && (dto.Recurrence is null || dto.OccurrenceStart is not null);
+        var ids = dtos.Where(Timed).Select(d => d.Id).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return dtos;
+        }
+
+        var (first, last) = (dtos.Where(Timed).Min(d => d.StartAt), dtos.Where(Timed).Max(d => d.StartAt));
+        var states = (await db.RoomCheckIns.AsNoTracking().Where(c => ids.Contains(c.MeetingId) && c.State != RoomCheckInState.Asked && c.StartAt >= first && c.StartAt <= last)
+            .ToListAsync(ct)).ToDictionary(c => (c.MeetingId, (Guid?)c.RoomId, c.StartAt), c => c.State);
+        return states.Count == 0 ? dtos : [.. dtos.Select(d => !Timed(d) || !states.TryGetValue((d.Id, d.RoomId, d.StartAt), out var state) ? d
+            : state == RoomCheckInState.Released ? d with { RoomId = null, RoomName = null, RoomCheckIn = state } : d with { RoomCheckIn = state })];
     }
 
     public async Task<MeetingDto> DtoAsync(Meeting meeting, CancellationToken ct) => (await DtosAsync([meeting], ct))[0];
@@ -925,7 +948,7 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
             }
         }
 
-        return occurrences.OrderBy(o => o.StartAt).ThenBy(o => o.Id).Take(500).ToList();
+        return await access.WithRoomCheckInsAsync([.. occurrences.OrderBy(o => o.StartAt).ThenBy(o => o.Id).Take(500)], ct);
     }
 }
 
