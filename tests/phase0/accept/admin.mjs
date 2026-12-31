@@ -746,6 +746,40 @@ const rows = [
     await alert.getByText('Dòng 1: cần từ 14 đến 16 cột.').waitFor();
     await adminFits(e);
   } },
+  { id: 'T-1039', title: 'Cuộc họp và cuộc gọi: thấy cuộc đang diễn ra, tìm theo người khi đã xong, xem ai tham gia lúc nào, tải CSV', shot: true, async check(x) {
+    const { a, b, e, ma, mb } = x;
+    const chat = (await api(a, 'POST', '/api/v1/chats/direct', { userId: mb.userId })).body.data.id;
+    await until(async () => !((await api(a, 'GET', '/api/v1/calls?limit=20')).body.data ?? []).some((c) => c.conversationId === chat && c.state !== 2), 'no open call', 60000);
+    await a.goto(`${base}/chat?c=${chat}`);
+    await b.goto(`${base}/activity`);
+    await a.getByRole('button', { name: 'Gọi thoại', exact: true }).first().click();
+    await b.getByRole('alertdialog').getByRole('button', { name: 'Nghe', exact: true }).click();
+    const leave = (p) => p.getByRole('region', { name: 'Cuộc gọi' }).getByRole('button', { name: 'Rời cuộc gọi', exact: true }).last();
+    await leave(b).waitFor();
+    const callId = ((await api(a, 'GET', '/api/v1/calls?limit=1')).body.data ?? [])[0].callId;
+    // Going on: both are in it once the media node has told so.
+    const listed = async (query) => ((await api(e, 'GET', `/api/v1/admin/reports/calls?${query}`)).body.data.calls ?? []).find((c) => c.callId === callId);
+    await until(async () => (await listed('inProgress=true'))?.people === 2, 'both in the call going on', 60000);
+    await e.goto(`${base}/admin?s=monitor`);
+    const monitor = section(e, 'Cuộc họp và cuộc gọi');
+    await monitor.getByRole('table', { name: 'Đang diễn ra' }).getByRole('button', { name: /^Chi tiết cuộc gọi lúc / }).first().click();
+    await monitor.getByRole('table', { name: 'Người tham gia' }).getByText('vẫn đang tham gia').first().waitFor();
+    await leave(b).click();
+    await leave(a).click({ timeout: 5000 }).catch(() => undefined);
+    await until(async () => (await listed(`userId=${mb.userId}`)) !== undefined, 'the call completed', 90000);
+
+    await monitor.getByRole('combobox', { name: 'Hiện' }).selectOption({ label: 'Đã xong' });
+    await monitor.getByLabel('Người đã tham gia').fill(mb.displayName);
+    await monitor.getByRole('button', { name: mb.displayName }).first().click();
+    await monitor.getByText(/^30 ngày qua: /).waitFor();
+    await monitor.getByRole('table', { name: 'Đã xong' }).getByRole('button', { name: /^Chi tiết cuộc gọi lúc / }).first().click();
+    const people = monitor.getByRole('table', { name: 'Người tham gia' });
+    for (const person of [ma, mb]) await people.getByText(person.displayName).waitFor();
+    await adminFits(e);
+    const file = e.waitForEvent('download');
+    await monitor.getByRole('link', { name: 'Tải CSV' }).click();
+    if ((await file).suggestedFilename() !== 'calls.csv') throw new Error('the CSV has another name');
+  } },
   { id: 'T-243', title: 'Nhật ký kiểm toán: lọc theo hành động, thấy thay đổi vừa làm, kiểm chuỗi, tải CSV', shot: true, async check(x) {
     const { e, size } = x;
     const name = `QT kiểm toán ${run} ${size.name}`;

@@ -220,11 +220,25 @@ const rows = [
     if (/kênh/.test(label ?? '')) throw new Error(`the meeting notes editor is labelled "${label}"`);
     await editor.click();
     await a.keyboard.type(words);
-    await notes.getByRole('button', { name: 'Lưu', exact: true }).click();
+    // Saved by itself while it is being written (T-1041).
+    await notes.getByText('Đã lưu', { exact: true }).waitFor({ timeout: 15000 });
+    await notes.getByRole('button', { name: 'Xong', exact: true }).click();
     await notes.getByText(words).waitFor({ timeout: 15000 });
     const bNotes = await open(b, 'Ghi chú cuộc họp');
     await bNotes.getByText(words).waitFor({ timeout: 20000 });
     await x.b.screenshot({ path: `accept/out/meeting-c-notes-${x.size.name}.png` });
+    // Both write at once: each sees the other's words in the text being written (T-1041).
+    const both = [[a, notes, ` An${run}`], [b, bNotes, ` Binh${run}`]];
+    for (const [, page] of both) await page.getByRole('button', { name: 'Sửa ghi chú' }).click();
+    for (const [p, page, more] of both) {
+      await page.locator('[role="textbox"][aria-multiline="true"]').click();
+      await p.keyboard.press('Control+End');
+      await p.keyboard.type(more, { delay: 40 });
+    }
+    for (const [, page] of both) for (const [, , more] of both) {
+      await page.locator('[role="textbox"][aria-multiline="true"]').getByText(more.trim()).waitFor({ timeout: 20000 });
+    }
+    for (const [, page] of both) await page.getByRole('button', { name: 'Xong', exact: true }).click();
     // Kept with the meeting after it.
     const saved = await api(b, 'GET', `/api/v1/meetings/${meeting.id}/notes`);
     if (!JSON.stringify(saved.body).includes(words)) throw new Error(`notes not kept: ${saved.status}`);

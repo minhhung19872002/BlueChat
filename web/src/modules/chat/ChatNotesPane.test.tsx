@@ -32,7 +32,7 @@ describe("a group chat's notes (T-1023)", () => {
     expect(screen.getByText(/Last saved by Ben/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Edit the note" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Chat notes" }), { target: { value: "<p>Plan B</p>" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(await screen.findByText("Plan B")).toBeTruthy();
     expect(api.saveChatNotes).toHaveBeenCalledWith("c1", "<p>Plan B</p>", 1);
     api.chatNotes.mockResolvedValue(note("<p>Plan C</p>", 3));
@@ -73,10 +73,11 @@ describe("a group chat's notes (T-1023)", () => {
     window.dispatchEvent(new Event("pageshow"));
     fireEvent.change(box, { target: { value: `<p>${"ghi chú ".repeat(6000)}</p>` } });
     expect(asks()).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(asks()).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(asks()).toBe(false));
+    expect(api.saveChatNotes).toHaveBeenCalledTimes(2);
     window.dispatchEvent(new Event("pagehide"));
-    expect(api.saveChatNotes).toHaveBeenCalledTimes(1);
+    expect(api.saveChatNotes).toHaveBeenCalledTimes(2);
     window.dispatchEvent(new Event("pageshow"));
   });
 

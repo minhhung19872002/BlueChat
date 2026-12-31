@@ -15,6 +15,7 @@ Phiên tổng hợp chuyển lời Hung: cập nhật trạng thái, đẩy lên
   thử thật với một người tổ chức và một khách vào bằng liên kết, cả hai thấy phụ đề. Chưa thử với hai tổ chức thật.
 - **31/12, T-1039 (Quản trị › "Cuộc họp và cuộc gọi"):** xong, ở `main`; không có migration. Phép thử máy chủ và web đạt, xem bằng mắt với dữ liệu mẫu ở hai khổ; chưa xem với cuộc gọi thật.
 - **31/12, T-1040 (lịch người khác khi xem tháng):** xong, ở `main`; chỉ đổi web.
+- **31/12, T-1041 (ghi chú tự lưu, viết cùng lúc):** xong, ở `main`; chỉ đổi web; còn chạy nghiệm thu T-084, T-173, T-1023 với BlueID dev.
 - **Cổng dev trên máy này:** sau khi khởi động lại, Windows có thể giữ riêng cổng 58432, 58900 và 58443 nên Postgres, Garage và Caddy dev không mở cổng ra máy (container vẫn báo healthy).
   Container `bluechat-dev-hostfwd` chuyển tiếp Postgres sang 54632 và Garage sang 54690; script thử trong `D:\tmp-bluechat` tự dùng khi nó đang chạy, `scripts/dev-blueid.sh` thì chưa.
 - **Chưa kiểm:** tự mở cửa sổ nằm trên cùng khi rời tab (T-1032); T-1018 với hai tổ chức thật; T-1020 với sự kiện dài, đông người.
@@ -91,7 +92,7 @@ máy này); cài và chia sẻ trên điện thoại thật; trình đọc màn 
 - Hiện lịch Outlook hoặc Google trong BlueChat: chờ Hung quyết.
 
 ## Mã còn trống
-T-1041, BUG-380, D159. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
+T-1042, BUG-380, D160. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
 
 ## Còn hiệu lực từ trước
 - `BlueID.AspNetCore` đang dùng 1.26.0, đã có bản mới hơn, chưa nâng.

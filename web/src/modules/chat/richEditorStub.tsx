@@ -3,7 +3,7 @@
 // Usage in a test file: vi.mock("./RichEditor", () => import("./richEditorStub"));
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import type { RichEditorHandle } from "./RichEditor";
-import { applyTicks } from "./checklist";
+import { applyTicks, tickChanges } from "./checklist";
 
 interface StubProps {
   label: string;
@@ -12,6 +12,12 @@ interface StubProps {
   onSubmit?: () => void;
   enterSends?: boolean;
   autoFocus?: boolean;
+}
+
+function merged(before: string, after: string, mine: string): string {
+  if (mine === before || mine === after) return after;
+  const ticks = tickChanges(before, after);
+  return ticks ? applyTicks(mine, ticks) : `${mine}${after}`;
 }
 
 export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichEditorStub({ label, initialHtml = "", onChange, onSubmit, enterSends = false, autoFocus }, ref) {
@@ -35,7 +41,9 @@ export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichE
       onChange(html, current + people.map((person) => person.label).join(", "));
       return html;
     }),
-    setTicks: (ticks) => setValue((current) => { const html = applyTicks(current, ticks); onChange(html, html); return html; }),
+    // The real merge has its own test (noteMerge.test.ts): here a text not touched becomes theirs, ticks are taken along, and other words follow mine.
+    merge: (before, after) => { const next = merged(before, after, now.current); if (next !== now.current) { now.current = next; put(next); } return true; },
+    merger: () => merged,
     focus: () => area.current?.focus(),
     codeBlock: () => setValue((current) => { const html = `<pre><code>${current}</code></pre>`; onChange(html, current); return html; }),
   }));

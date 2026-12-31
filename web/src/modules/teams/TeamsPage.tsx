@@ -707,13 +707,16 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         onJoin={(postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
           .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)} />}
     notes={<ChannelNotePanel key={selected.channelId} note={channelNote.data} loading={channelNote.isLoading} canEdit={!frozen} nameOf={nameOf} formatTime={formatTime}
-      onReload={() => void channelNote.refetch()}
-      onSave={async (html, baseVersion) => {
-        await api.saveChannelNote(selected.teamId, selected.channelId, html, baseVersion);
-        await queryClient.invalidateQueries({ queryKey: noteKey });
+      latest={async () => {
+        const kept = await api.channelNote(selected.teamId, selected.channelId);
+        queryClient.setQueryData(noteKey, kept);
+        return kept;
       }}
-      onLeave={(html, baseVersion) => void api.saveChannelNote(selected.teamId, selected.channelId, html, baseVersion)
-        .then(() => queryClient.invalidateQueries({ queryKey: noteKey })).catch(() => undefined)} />}
+      onSave={async (html, baseVersion) => {
+        const kept = await api.saveChannelNote(selected.teamId, selected.channelId, html, baseVersion);
+        queryClient.setQueryData(noteKey, kept);
+        return kept;
+      }} />}
     links={(showPosts) => <LinksPanel loading={channelLinks.isLoading}
       links={(channelLinks.data ?? []).map((link) => ({ ...link, author: nameOf(link.sentBy), when: formatTime(link.sentAt) }))}
       onShowMessage={(link) => {

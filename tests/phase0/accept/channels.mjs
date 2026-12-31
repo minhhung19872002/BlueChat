@@ -289,7 +289,7 @@ const rows = [
     const editor = region.getByRole('textbox', { name: 'Ghi chú của kênh' });
     await editor.click();
     await editor.pressSequentially(`Việc cần làm ${run}`);
-    await region.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await region.getByRole('button', { name: 'Xong', exact: true }).click();
     await region.getByText(/Lưu lần cuối bởi/).waitFor();
     region = await channel(b, x, 'Chung');
     await region.getByRole('tab', { name: 'Ghi chú' }).click();

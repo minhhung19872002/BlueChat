@@ -2080,6 +2080,10 @@
     "edit": "Edit the note",
     "editor": "Channel note",
     "empty": "Nothing written yet.",
+    "done": "Done",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "discard": "Discard what was not saved",
     "reload": "Load the latest version",
     "lastEdit": "Last saved by {name}, {time}"
   },

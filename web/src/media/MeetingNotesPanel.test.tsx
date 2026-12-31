@@ -112,7 +112,7 @@ describe("checklists in meeting notes (T-982)", () => {
     useSession.setState({ me: before });
   });
 
-  it("takes ticks made while I write into my text, heard of or not, but never someone's words", async () => {
+  it("takes ticks made while I write into my text, heard of or not, and someone's words beside mine", async () => {
     const { ApiError } = await import("../api/client");
     notes.mockResolvedValueOnce(note(page(false, false), 1));
     render(<MeetingNotesPanel meetingId="m1" onClose={() => undefined} />);
@@ -126,18 +126,21 @@ describe("checklists in meeting notes (T-982)", () => {
     // The second tick is news only when the save is refused: it is taken along.
     saveNotes.mockRejectedValueOnce(new ApiError(409, "note_changed", "Changed")).mockResolvedValueOnce(note(page(true, true, "Mine"), 4));
     notes.mockResolvedValueOnce(note(page(true, true), 3));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(saveNotes.mock.calls).toEqual([["m1", page(true, false, "Mine"), 2], ["m1", page(true, true, "Mine"), 3]]));
     expect(await screen.findByText("Mine")).toBeTruthy();
 
-    // Someone's words are a clash as before: my text stays, nothing is written over.
+    // Someone's words join mine as soon as they are heard of (T-1041); saved is what I wrote, over the version that has them.
     fireEvent.click(screen.getByRole("button", { name: "Edit the note" }));
+    const again = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Meeting notes" });
+    fireEvent.change(again, { target: { value: page(true, true, "Mine too") } });
     notes.mockResolvedValue(note(page(true, true, "Theirs"), 5));
     await heard();
-    saveNotes.mockReset().mockRejectedValue(new ApiError(409, "note_changed", "Changed"));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(saveNotes.mock.calls).toEqual([["m1", page(true, true, "Mine"), 4]]);
-    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Meeting notes" }).value).toContain("Mine");
+    await waitFor(() => expect(again.value).toContain("Theirs"));
+    expect(again.value).toContain("Mine too");
+    saveNotes.mockReset().mockResolvedValue(note(again.value, 6));
+    const both = again.value;
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(saveNotes.mock.calls).toEqual([["m1", both, 5]]));
   });
 });

@@ -7,8 +7,8 @@ import { TableKit } from "@tiptap/extension-table";
 import { TextStyleKit } from "@tiptap/extension-text-style";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Extension, markInputRule, textblockTypeInputRule, type Editor } from "@tiptap/core";
-import { PluginKey } from "@tiptap/pm/state";
+import { createDocument, Extension, getHTMLFromFragment, markInputRule, textblockTypeInputRule, type Editor } from "@tiptap/core";
+import { PluginKey, TextSelection } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import { common, createLowlight } from "lowlight";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
@@ -16,7 +16,8 @@ import { useTranslation } from "react-i18next";
 import "./RichEditor.css";
 import { CustomEmojiNode } from "./customEmojiNode";
 import { ContactNode } from "./contactNode";
-import { checklistExtensions, withoutTaskMarks, type Ticks } from "./checklist";
+import { checklistExtensions, withoutTaskMarks } from "./checklist";
+import { mergeInto, mergeNotes } from "./noteMerge";
 import { searchEmoji, type EmojiSuggestion } from "./EmojiPicker";
 import { customEmojiImage, loadCustomEmojis } from "../../api/customEmojis";
 import { colourChannels, highlights, type HighlightName } from "../../theme/tokens";
@@ -138,8 +139,11 @@ export interface RichEditorHandle {
   codeBlock: () => void;
   /** Shared contacts (T-750), each a link to the person's card that notifies no one. */
   insertContacts?: (people: MentionItem[]) => void;
-  /** Ticks someone else made meanwhile in the page being edited (T-982); not part of this person's undo. */
-  setTicks?: (ticks: Ticks) => void;
+  /** Puts in what someone else changed between two saved versions of the page being edited (T-1041); not part of this person's undo. False
+   * while a letter is being composed (an input method): ask again then. */
+  merge?: (before: string, after: string) => boolean;
+  /** The same on a text outside the editor: it still works when the editor is gone. */
+  merger?: () => (before: string, after: string, mine: string) => string;
 }
 
 interface RichEditorProps {
@@ -271,14 +275,24 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         ...(index > 0 ? [{ type: "text", text: ", " }] : []), { type: "contact", attrs: { id: person.id, label: person.label } }]).concat([{ type: "text", text: " " }])).run();
     },
     focus: () => { editor?.commands.focus(); },
-    setTicks: (ticks) => {
-      editor?.chain().command(({ tr }) => {
-        tr.doc.descendants((node, at) => {
-          const on = node.type.name === "taskItem" ? ticks.get(String(node.attrs.id)) : undefined;
-          if (on !== undefined && on !== node.attrs.checked) tr.setNodeAttribute(at, "checked", on);
-        });
-        return true;
-      }).setMeta("addToHistory", false).run();
+    merge: (before, after) => {
+      if (!editor || editor.isDestroyed) return true;
+      if (editor.view.composing) return false;
+      const tr = editor.state.tr;
+      mergeInto(tr, createDocument(before, editor.schema), createDocument(after, editor.schema));
+      if (!tr.docChanged) return true;
+      // Words put in where I am writing go behind my caret, not in front of what I type next.
+      const { selection } = editor.state;
+      if (selection instanceof TextSelection) {
+        tr.setSelection(TextSelection.between(tr.doc.resolve(tr.mapping.map(selection.anchor, -1)), tr.doc.resolve(tr.mapping.map(selection.head, -1))));
+      }
+      editor.view.dispatch(tr.setMeta("addToHistory", false));
+      return true;
+    },
+    merger: () => {
+      const schema = editor!.schema;
+      return (before, after, mine) => getHTMLFromFragment(
+        mergeNotes(createDocument(before, schema), createDocument(after, schema), createDocument(mine, schema)).content, schema);
     },
     codeBlock: () => { editor?.chain().focus().setCodeBlock(codeAttributes()).run(); },
   }), [editor]);

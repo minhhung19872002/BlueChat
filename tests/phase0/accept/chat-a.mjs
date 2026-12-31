@@ -79,7 +79,7 @@ const rows = [
     await a.keyboard.type(`@${mb.displayName.slice(0, 3)}`, { delay: 40 });
     await a.getByRole('option', { name: new RegExp(mb.displayName) }).first().click();
     await a.keyboard.type(words);
-    await pane(a).getByRole('button', { name: 'Lưu', exact: true }).click();
+    await pane(a).getByRole('button', { name: 'Xong', exact: true }).click();
     await pane(a).getByText(words).waitFor({ timeout: 15000 });
     // B is told, and the entry opens the notes themselves.
     await b.goto(`${base}/activity`);

@@ -3540,3 +3540,15 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   không giữ (BlueChat chọn chặt hơn: trang của Microsoft không nói).
 - Lát 4 (xong): `Rewind.tsx`: thanh tiến độ và trình phát từng đoạn, tải trước đoạn kế, giữ hình cuối khi chuyển đoạn. Tệp tải bằng `fetch` vì thẻ
   media không gửi được mã khách. Người trình bày được báo ở phòng chuẩn bị. Cần tiến trình ghi hình đang chạy; không có thì không có thanh tua.
+
+## D159. Ghi chú viết cùng lúc: ghép ba bên ở máy người viết (T-1041, 2026-12-31)
+
+- **Vấn đề:** ghi chú của cuộc họp, chat nhóm và kênh chỉ chống ghi đè: ai lưu sau thì bị từ chối (`note_changed`) và phải tải lại.
+- **Chọn:** giữ nguyên API và bảng. Khung soạn tự lưu khoảng 2 giây một lần, mỗi lần nêu phiên bản nó bắt đầu từ đó. Có phiên bản mới của
+  người khác thì khung soạn tính thay đổi giữa phiên bản chung và phiên bản mới, rồi làm lại đúng thay đổi đó trong bài đang viết
+  (`web/src/modules/chat/noteMerge.ts`, bộ so sánh có sẵn trong ProseMirror). Máy chủ vẫn nhận từng lần lưu một nên mọi người về cùng một trang.
+- **Khi đụng nhau:** không bao giờ bỏ chữ đang viết. Hai người cùng sửa một chỗ thì chữ của mình đứng trước, của người kia theo sau; người kia
+  xoá đoạn mình đang sửa thì đoạn đó ở lại. Định dạng, tiêu đề và dấu tích của mục việc ghép riêng, không đụng tới chữ.
+- **Không chọn CRDT (Yjs):** phải thêm thư viện, thêm kênh truyền riêng và lưu thêm trạng thái nhị phân cạnh HTML, trong khi bộ lọc HTML,
+  @nhắc và dấu tích (T-982) đều dựa vào HTML ở máy chủ. Đổi lại, chữ người khác hiện theo lần lưu, và chưa có con trỏ của họ.
+- **Giới hạn:** một lần lưu đang trên đường mà trang bị đóng đúng lúc đó thì chữ gõ sau lần lưu ấy (dưới 2 giây) có thể mất.

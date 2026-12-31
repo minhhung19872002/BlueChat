@@ -17,7 +17,7 @@ export interface NotesSource {
   changed: (event: UserEvent) => boolean;
 }
 
-/** One page several people write: read, edit, tick, and reload when someone else saves. */
+/** One page several people write: read, edit, tick, and take in what someone else saves. */
 export function SharedNotesEditor({ source, label, canEdit, nameOf }: {
   source: NotesSource; label: string; canEdit: boolean; nameOf: (userId: string) => string;
 }) {
@@ -40,9 +40,7 @@ export function SharedNotesEditor({ source, label, canEdit, nameOf }: {
   const time = dateFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   return <ChannelNotePanel note={note} loading={note === undefined} canEdit={canEdit} editorLabel={label}
     nameOf={(id) => nameOf(id) || (people.find((person) => person.id === id)?.label ?? "")} formatTime={(iso) => time.format(new Date(iso))}
-    onSave={async (html, baseVersion) => { take(await source.save(html, baseVersion)); }} onReload={load}
-    // Not over what someone else saved meanwhile: the version it started from is named, and refused then.
-    onLeave={(html, baseVersion) => void source.save(html, baseVersion).catch(() => undefined)}
-    checklist={{ mentionItems: people, onEdit: loadPeople, latest: () => source.load().then(take),
+    onSave={(html, baseVersion) => source.save(html, baseVersion).then(take)} latest={() => source.load().then(take)}
+    checklist={{ mentionItems: people, onEdit: loadPeople,
       onTick: async (itemId, checked) => { take(await source.tick(itemId, checked)); } }} />;
 }

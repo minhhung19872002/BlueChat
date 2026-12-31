@@ -2080,6 +2080,10 @@
     "edit": "Sửa ghi chú",
     "editor": "Ghi chú của kênh",
     "empty": "Chưa có ghi chú.",
+    "done": "Xong",
+    "saving": "Đang lưu…",
+    "saved": "Đã lưu",
+    "discard": "Bỏ phần chưa lưu",
     "reload": "Tải bản mới nhất",
     "lastEdit": "Lưu lần cuối bởi {name}, {time}"
   },
