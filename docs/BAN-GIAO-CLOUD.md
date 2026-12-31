@@ -15,6 +15,7 @@ Phiên tổng hợp chuyển lời Hung: cập nhật trạng thái, đẩy lên
   thử thật với một người tổ chức và một khách vào bằng liên kết, cả hai thấy phụ đề. Chưa thử với hai tổ chức thật.
 - **31/12, T-1039 (Quản trị › "Cuộc họp và cuộc gọi"):** xong, ở `main`; không có migration. Phép thử máy chủ và web đạt, thử với cuộc gọi thật giữa hai người ở hai khổ (31/12).
 - **31/12, T-1040 (lịch người khác khi xem tháng):** xong, ở `main`; chỉ đổi web.
+- **31/12, T-1048 (Markdown ở kênh, @nhắc tên, BUG-380):** xong; chỉ cần triển khai web.
 - **31/12, T-1047 (đặt chỗ ngồi từ Lịch):** xong; hai bảng mới `meeting.desks`, `meeting.desk_reservations`; cần triển khai Api và web. "Scheduling poll" (bình chọn giờ họp) không làm: tài liệu Microsoft chỉ nêu Outlook, không nêu Teams (đọc 31/12).
 - **31/12, T-1046 (chọn mở kênh ở chỗ đọc dở hay ở bài mới nhất):** xong; chỉ sửa web, không đổi cơ sở dữ liệu.
 - **31/12, T-1045 (lời xin đồng ý trước khi họp theo ngôn ngữ, có nhật ký):** xong; không đổi cơ sở dữ liệu; cần triển khai Api và web.
@@ -98,7 +99,7 @@ máy này); cài và chia sẻ trên điện thoại thật; trình đọc màn 
 - Hiện lịch Outlook hoặc Google trong BlueChat: chờ Hung quyết.
 
 ## Mã còn trống
-T-1048, BUG-380, D160. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
+T-1049, BUG-381, D160. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
 
 ## Còn hiệu lực từ trước
 - `BlueID.AspNetCore` đang dùng 1.26.0, đã có bản mới hơn, chưa nâng.

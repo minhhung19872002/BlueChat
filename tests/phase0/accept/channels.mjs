@@ -222,6 +222,32 @@ const rows = [
     const kinds = JSON.stringify(found.mentions ?? found.root?.mentions ?? found);
     if (!/channel/i.test(kinds) || !/team/i.test(kinds)) throw new Error(`mentions ${kinds.slice(0, 300)}`);
   } },
+  { id: 'T-1048', title: 'Soạn bài bằng Markdown: đổi kiểu giữ chữ, @nhắc tên, bản nháp giữ ngắt dòng', async check(x) {
+    const { a, b, mb } = x;
+    const words = `Kế hoạch md ${run} ${x.size?.name ?? ''}`.trim();
+    const region = await channel(a, x, 'Chung');
+    try {
+      await post(region, words, { fill: async (r, box) => {
+        await box.press('Control+A');
+        await box.press('Control+B');
+        await r.getByRole('button', { name: 'Soạn bằng Markdown' }).first().click();
+        const source = r.locator('.bc-markdown-box textarea').first();
+        if ((await source.inputValue()) !== `**${words}**`) throw new Error(`Markdown is ${await source.inputValue()}`);
+        await source.press('End');
+        await source.pressSequentially(`\n- giao @${mb.displayName.slice(0, 4)}`);
+        await r.getByRole('option', { name: mb.displayName }).first().click();
+        await r.getByRole('checkbox', { name: 'Xem trước tin nhắn' }).check();
+        await r.getByRole('region', { name: 'Xem trước tin nhắn' }).getByText(`@${mb.displayName}`).waitFor();
+      } });
+      const id = (await channelNamed(b, x.teamId, 'Chung')).id;
+      const found = JSON.stringify(await until(async () => postList(await postsOf(b, x.teamId, id)).find((p) => JSON.stringify(p).includes(words)), 'B gets it'));
+      if (!found.includes(`<strong>${words}</strong>`) || !found.includes('<li>') || !found.includes(mb.userId)) throw new Error(found.slice(0, 400));
+      await b.goto(`${base}/activity`);
+      await b.getByText(new RegExp(words)).first().waitFor();
+    } finally {
+      await a.evaluate(() => localStorage.removeItem('bc.composeMode'));
+    }
+  } },
   { id: 'T-036', title: '@nhãn trong bài', async check(x) {
     const { a, b, mb } = x;
     await api(a, 'POST', `/api/v1/teams/${x.teamId}/tags`, { name: `Trực ${run}`, userIds: [mb.userId] });

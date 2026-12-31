@@ -1,0 +1,9 @@
+/* Writing in Markdown, in chats and channels (T-852, T-1048). */
+.bc-markdown-editor { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 0.25rem; }
+.bc-markdown-toolbar { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.bc-markdown-toolbar button { font-size: 0.8rem; padding: 0.1rem 0.45rem; border: 1px solid var(--bc-border, #d0d0d0); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+.bc-markdown-preview-toggle { margin-inline-start: auto; font-size: 0.85rem; display: inline-flex; gap: 0.3rem; align-items: center; }
+.bc-markdown-editor textarea { width: 100%; min-height: 4.5rem; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 0.9rem; padding: 0.5rem; border: 1px solid var(--bc-border, #d0d0d0); border-radius: 6px; background: transparent; color: inherit; }
+.bc-markdown-box { position: relative; }
+.bc-markdown-box .bc-mention-list { inset-block-end: calc(100% + 0.25rem); inset-inline-start: 0; max-inline-size: 100%; max-block-size: 16rem; overflow-y: auto; }
+.bc-markdown-preview { min-height: 4.5rem; padding: 0.5rem; border: 1px dashed var(--bc-border, #d0d0d0); border-radius: 6px; }

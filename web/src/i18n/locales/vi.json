@@ -1803,6 +1803,7 @@
     "placeholder": "Viết tin nhắn…",
     "chooseEmoji": "Chọn emoji",
     "markdown": {
+      "people": "Người có thể nhắc",
       "toolbar": "Markdown",
       "toMarkdown": "Soạn bằng Markdown",
       "toRich": "Soạn bằng văn bản định dạng",

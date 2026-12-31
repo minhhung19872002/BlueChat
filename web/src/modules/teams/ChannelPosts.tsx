@@ -22,7 +22,7 @@ import { useAppAllowed } from "../apps/appAccess";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { PersonName } from "../../presence/PersonCard";
 import { PersonFace } from "../../presence/PersonPhoto";
-import { CloseOutlined, CloudOutlined, FontSizeOutlined, MessageOutlined, PictureOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { CloseOutlined, CloudOutlined, CodeOutlined, FontSizeOutlined, MessageOutlined, PictureOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { createContext, Fragment, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
@@ -34,6 +34,8 @@ import { SafeHtml } from "../chat/SafeHtml";
 import { ChannelMention } from "./ChannelMention";
 import { AttachmentList } from "../chat/Attachments";
 import { ImageLightbox, LightboxContext, type LightboxImage } from "../chat/Lightbox";
+import { useComposeMode } from "../chat/MarkdownEditor";
+import { MessageEditor } from "../chat/MessageEditor";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "../chat/RichEditor";
 import { useShareContact } from "../chat/useShareContact";
 import { EmojiGlyph } from "../chat/EmojiGlyph";
@@ -630,7 +632,8 @@ function useEmojiButton(editor: React.RefObject<RichEditorHandle | null>) {
 function useFormatBar() {
   const { t } = useTranslation();
   const [on, setOn] = useState(false);
-  const button = <button type="button" className="bc-chat-action bc-post-format" aria-label={t("composer.format.toggle")} aria-pressed={on}
+  const [mode] = useComposeMode();
+  const button = mode === "markdown" ? null : <button type="button" className="bc-chat-action bc-post-format" aria-label={t("composer.format.toggle")} aria-pressed={on}
     title="Ctrl+Shift+X" onClick={() => setOn((value) => !value)}><FontSizeOutlined aria-hidden="true" /></button>;
   const onKeyDown = (event: React.KeyboardEvent<HTMLFormElement>) => {
     const mod = event.ctrlKey || event.metaKey;
@@ -676,6 +679,15 @@ function CloudAttach({ cloud, attachments }: { cloud: NonNullable<ChannelPostsPr
 
 /** As many files as a chat message carries (T-335). */
 const MAX_POST_FILES = 10;
+
+/** Writing in Markdown or formatted (T-1048): the same choice as in chats, for every box. */
+function useMarkdownButton() {
+  const { t } = useTranslation();
+  const [mode, setMode] = useComposeMode();
+  const label = t(mode === "markdown" ? "composer.markdown.toRich" : "composer.markdown.toMarkdown");
+  return <button type="button" className="bc-chat-action bc-post-format" aria-label={label} title={label} aria-pressed={mode === "markdown"}
+    onClick={() => setMode(mode === "markdown" ? "rich" : "markdown")}><CodeOutlined aria-hidden="true" /></button>;
+}
 
 /** The attached files, with a remove button each, and the ones still uploading. */
 function AttachmentChips({ attachments }: { attachments: ReturnType<typeof useAttachments> }) {
@@ -734,6 +746,7 @@ function ReplyBox({ postId, drafts, onReply, startOpen = false, mentionItems, of
   const form = useRef<HTMLFormElement>(null);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
+  const markdown = useMarkdownButton();
   const emoji = useEmojiButton(editor);
   const { error, busy, send, withFiles, sending } = useSendQueue(editor, attachments, async (value, html, fileIds, sendAt) => {
     if (sendAt) return later.keep(onSchedule!({ postId, subject: null, text: value, html, sendAt, attachmentIds: fileIds, alsoToChannel }));
@@ -756,13 +769,13 @@ function ReplyBox({ postId, drafts, onReply, startOpen = false, mentionItems, of
       </select></label>}
     {sending}
     {commands.list}
-    <RichEditor key={start.key} autoFocus={asked} initialHtml={start.html} ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
+    <MessageEditor key={start.key} html={body.html} autoFocus={asked} initialHtml={start.html} ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
       onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
       onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} {...shareContact.editorProps} />
     {shareContact.dialog}
     <AttachmentChips attachments={attachments} />
     <div className="bc-post-new-actions">
-      {format.button}{emoji.button}{sticker.button}{clip.button}{later.button}
+      {format.button}{markdown}{emoji.button}{sticker.button}{clip.button}{later.button}
       {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
         <input type="file" multiple className="bc-teams-sr" onChange={(event) => {
           const chosen = Array.from(event.target.files ?? []);
@@ -853,6 +866,7 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
   useEffect(() => { if (linked?.reply) setOpen(linked.postId); }, [linked]);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
+  const markdown = useMarkdownButton();
   const emoji = useEmojiButton(editor);
   // The choices of the message that leaves the box, as they are then; the next one starts without them.
   const { error, busy, send, sending } = useSendQueue(editor, attachments, async (value, html, fileIds, sendAt) => sendAt
@@ -900,13 +914,13 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
       }}>
         {sending}
         {commands.list}
-        <RichEditor key={start.key} initialHtml={start.html} ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems} enterSends
+        <MessageEditor key={start.key} html={body.html} initialHtml={start.html} ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems} enterSends
           onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
           onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} {...shareContact.editorProps} />
         {shareContact.dialog}
         <AttachmentChips attachments={attachments} />
         <div className="bc-post-new-actions">
-          {format.button}{emoji.button}{sticker.button}{clip.button}{later.button}{choices.buttons}
+          {format.button}{markdown}{emoji.button}{sticker.button}{clip.button}{later.button}{choices.buttons}
           {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
             <input type="file" multiple className="bc-teams-sr" onChange={(event) => {
               const chosen = Array.from(event.target.files ?? []);
@@ -972,6 +986,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
   const form = useRef<HTMLFormElement>(null);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
+  const markdown = useMarkdownButton();
   const emoji = useEmojiButton(editor);
   const [uploading, setUploading] = useState(false);
   const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
@@ -1032,7 +1047,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
       <input aria-label={t(announcement ? "posts.headline" : "posts.subject")} placeholder={t(announcement ? "posts.headline" : "posts.subject")} value={subject} maxLength={200} disabled={busy}
         className={announcement ? `bc-post-headline-input bc-banner-${announcement}` : undefined} onChange={(event) => setSubject(event.target.value)} />
       {commands.list}
-      <RichEditor key={start.key} initialHtml={start.html} disabled={busy} ref={editor} label={t("posts.message")} placeholder={t("posts.message")} mentionItems={mentionItems}
+      <MessageEditor key={start.key} html={body.html} initialHtml={start.html} disabled={busy} ref={editor} label={t("posts.message")} placeholder={t("posts.message")} mentionItems={mentionItems}
         onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
         onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} {...shareContact.editorProps} />
       {shareContact.dialog}
@@ -1044,7 +1059,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
       {filesStay && <p className="bc-composer-error" role="alert">{t("posts.crossPostNoFiles")}</p>}
       {choices.note}{later.field}
       <div className="bc-post-new-actions">
-        {format.button}{emoji.button}{sticker.button}{clip.button}{later.button}{choices.buttons}
+        {format.button}{markdown}{emoji.button}{sticker.button}{clip.button}{later.button}{choices.buttons}
         {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
           <input type="file" multiple className="bc-teams-sr" onChange={(event) => { attachments.attach(event.target.files ? Array.from(event.target.files) : null); event.target.value = ""; }} /></label>}
         {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}

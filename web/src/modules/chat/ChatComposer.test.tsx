@@ -370,6 +370,50 @@ describe("chat composer", () => {
     expect(localStorage.getItem("bc.composeMode")).toBeNull();
   });
 
+  it("mentions people chosen after @ while writing in Markdown, by keyboard or mouse (T-1048)", async () => {
+    localStorage.setItem("bc.composeMode", "markdown");
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    render(<ChatComposer onSend={onSend} mentionItems={[{ id: "1", label: "An" }, { id: "2", label: "An Bình" }, { id: "everyone", label: "Everyone" }]} />);
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "composer.label" });
+    const type = (value: string) => { fireEvent.change(box, { target: { value } }); };
+    type("Hi @an");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["An", "An Bình"]);
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(box.getAttribute("aria-activedescendant")).toBe(screen.getByRole("option", { name: "An Bình" }).id);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box.value).toBe("Hi @An Bình ");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    type("Hi @An Bình **@every");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    type("Hi @An Bình and @");
+    fireEvent.mouseDown(screen.getByRole("option", { name: "Everyone" }));
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    await vi.waitFor(() => expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ text: "Hi @An Bình and @Everyone",
+      html: '<p>Hi <span data-type="mention" data-id="2">@An Bình</span> and <span data-type="mention" data-id="everyone">@Everyone</span></p>' })));
+    // The next message begins without them: a name that is only typed mentions nobody.
+    type("@An Bình went home");
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    await vi.waitFor(() => expect(onSend).toHaveBeenLastCalledWith(expect.objectContaining({ html: "<p>@An Bình went home</p>" })));
+    localStorage.removeItem("bc.composeMode");
+  });
+
+  it("keeps what is written when the mode is switched, and the lines of a draft (T-1048)", () => {
+    localStorage.setItem("bc.composeMode", "markdown");
+    render(<ChatComposer onSend={vi.fn()} initialHtml="<p>one<br><strong>two</strong></p>" />);
+    const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "composer.label" });
+    expect(box().value).toBe("one\n**two**");
+    fireEvent.change(box(), { target: { value: "one\n_two_" } });
+    fireEvent.click(screen.getByRole("button", { name: "composer.markdown.toRich" }));
+    expect(box().value).toBe("<p>one<br><em>two</em></p>");
+    fireEvent.click(screen.getByRole("button", { name: "composer.markdown.toMarkdown" }));
+    expect(box().value).toBe("one\n_two_");
+    // A file pasted while writing in Markdown is attached.
+    fireEvent.paste(box(), { clipboardData: { files: [new File(["x"], "plan.txt", { type: "text/plain" })], getData: () => "" } });
+    expect(screen.getByText("plan.txt", { exact: false })).toBeTruthy();
+    localStorage.removeItem("bc.composeMode");
+  });
+
   it("suggests scheduling while the other person is outside their work hours, for when they are back (T-486)", async () => {
     const back = new Date(Date.now() + 10 * 3_600_000);
     back.setSeconds(0, 0);

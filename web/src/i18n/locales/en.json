@@ -1803,6 +1803,7 @@
     "placeholder": "Write a message…",
     "chooseEmoji": "Choose emoji",
     "markdown": {
+      "people": "People to mention",
       "toolbar": "Markdown",
       "toMarkdown": "Format in Markdown",
       "toRich": "Format in rich text",

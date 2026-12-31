@@ -93,3 +93,23 @@ describe("an important post (T-997)", () => {
     expect(screen.queryByText("chat.importantLabel")).toBeNull();
   });
 });
+
+describe("writing a post in Markdown (T-1048)", () => {
+  it("keeps the text, mentions the people chosen and is the same choice in every box", async () => {
+    localStorage.removeItem("bc.composeMode");
+    const onPost = vi.fn(async () => undefined);
+    render(<ChannelPosts {...base} layout="threads" mentionItems={[{ id: "team", label: "Project" }]} onPost={onPost} onReply={vi.fn()} />);
+    const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "posts.message" });
+    fireEvent.change(box(), { target: { value: "<p><strong>Plan</strong></p>" } });
+    fireEvent.click(screen.getByRole("button", { name: "composer.markdown.toMarkdown" }));
+    expect(box().value).toBe("**Plan**");
+    expect(screen.queryByRole("button", { name: "composer.format.toggle" })).toBeNull();
+    fireEvent.change(box(), { target: { value: "**Plan** @pro" } });
+    fireEvent.keyDown(box(), { key: "Tab" });
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(onPost).toHaveBeenCalled());
+    expect(JSON.stringify(onPost.mock.calls[0])).toContain(JSON.stringify('<p><strong>Plan</strong> <span data-type="mention" data-id="team">@Project</span></p>'));
+    expect(localStorage.getItem("bc.composeMode")).toBe("markdown");
+    localStorage.removeItem("bc.composeMode");
+  });
+});

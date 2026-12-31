@@ -4,7 +4,8 @@ import { usePresence } from "../../presence/presenceStore";
 import { ClockCircleOutlined, CloudOutlined, CodeOutlined, FontSizeOutlined, PlusOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, TrophyOutlined, PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useShareContact } from "./useShareContact";
-import { MarkdownEditor, readComposeMode, writeComposeMode } from "./MarkdownEditor";
+import { useComposeMode } from "./MarkdownEditor";
+import { MessageEditor } from "./MessageEditor";
 import { useTranslation } from "react-i18next";
 import { nextDraftRevision } from "../../api/draftRevision";
 import { onLeaving } from "../../api/leaving";
@@ -17,7 +18,7 @@ import { useAskBeforeLeaving } from "./useAskBeforeLeaving";
 import { ClipRecorder } from "./ClipRecorder";
 import { useClipKinds } from "./clipKinds";
 import { CommandList, exactCommand, matchingCommands, statusCommands, windowCommands, type ComposerCommand } from "./composerCommands";
-import { RichEditor, type MentionItem, type RichEditorHandle } from "./RichEditor";
+import { type MentionItem, type RichEditorHandle } from "./RichEditor";
 import { MentionedStatusNotes } from "../../presence/PeerStatusNote";
 import { altTextOf, setAltText } from "../../api/altText";
 import { AltTextForm } from "./AltTextForm";
@@ -119,8 +120,7 @@ export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnable
     && resumesAt.getTime() - Date.now() > 30 * 60_000 ? resumesAt : null;
   const [expanded, setExpanded] = useState(false);
   // "Format in Markdown" / "Format in rich text" (T-852), kept across chats and channels.
-  const [mode, setModeState] = useState(readComposeMode);
-  const setMode = (next: "rich" | "markdown") => { setModeState(next); writeComposeMode(next); editor.current?.clear(); setBody({ html: "", text: "" }); };
+  const [mode, setMode] = useComposeMode();
   const draftTimer = useRef<number>();
   const [files, setFiles] = useState<File[]>(() => heldFiles(chatId).files);
   useEffect(() => holdFiles(chatId, files, cloud), [chatId, files, cloud]);
@@ -363,13 +363,11 @@ export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnable
       }}>
       <CommandList commands={matching} onRun={runCommand} />
       <MentionedStatusNotes html={body.html} nameOf={(userId) => mentionItems?.find((item) => item.id === userId)?.label ?? ""} />
-      {mode === "markdown"
-        ? <MarkdownEditor ref={editor} label={t("composer.label")} placeholder={t("composer.markdown.placeholder")} initialText={textOf(initialHtml)} autoFocus={autoFocus}
-          disabled={sending} onChange={changeBody} />
-        : <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending} autoFocus={autoFocus}
+      <MessageEditor ref={editor} html={body.html} label={t("composer.label")} placeholder={t(mode === "markdown" ? "composer.markdown.placeholder" : "composer.placeholder")}
+        initialHtml={initialHtml} disabled={sending} autoFocus={autoFocus}
         mentionItems={mentionItems} showToolbar={expanded} enterSends={!expanded} onChange={changeBody} onSubmit={() => void send()}
         onFiles={attachmentsEnabled ? addFiles : undefined}
-        {...shareContact.editorProps} />}
+        {...shareContact.editorProps} />
       {shareContact.dialog}
       {attachmentsEnabled && files.length > 0 && <ul className="bc-composer-attachments">{files.map((file, index) => <li key={`${file.name}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file.name}
         {/* Alt text before sending (T-707): "Select More actions on the attachment. Select Add alt text." */}
