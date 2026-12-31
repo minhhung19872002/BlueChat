@@ -4684,6 +4684,9 @@
     }
   },
   "events": {
+    "live": "Đang diễn ra",
+    "watch": "Xem",
+    "details": "Chi tiết",
     "moreEvents": "Sự kiện khác của tổ chức",
     "register": "Đăng ký",
     "saveAsTemplate": "Lưu thành mẫu",
@@ -4928,6 +4931,7 @@
     "failed": "Không chia sẻ được video. Hãy thử lại."
   },
   "townHall": {
+    "discoverable": "Hiện cho cả tổ chức ở Sự kiện › Khám phá",
     "duplicate": "Nhân bản họp toàn thể",
     "duplicateHint": "Mọi thứ trừ ngày được chép từ buổi họp toàn thể gốc, gồm cả tuỳ chọn, đồng tổ chức và giao diện.",
     "duplicateAlongside": "{count, plural, other {Mời lại thêm # người khác (người được mời và người trình bày bên ngoài).}}",

@@ -831,32 +831,45 @@ public sealed class ExportWebinarRegistrationsHandler(BlueChatDbContext db, IMed
     }
 }
 
-/// <summary>A published webinar of my organisation to discover (T-863).</summary>
+/// <summary>An event of my organisation to discover (T-863, T-1042). <paramref name="Live"/>: a town hall that has started.</summary>
 public sealed record DiscoverableEventDto(Guid MeetingId, string Title, DateTimeOffset StartAt, DateTimeOffset EndAt, string JoinCode, string OrganizerName,
-    bool RegistrationOpen);
+    bool RegistrationOpen, MeetingType Type, string? DescriptionHtml, bool Live);
 
 /// <summary>
 /// The Events app's Discover tab (T-863; Microsoft Support "Get started with the Microsoft Teams Events app", read 2026-12-21: "In the Discover
 /// tab, attendees can find events they're registered for, explore new events"): the organisation's published, not cancelled webinars that have
 /// not ended, soonest first, whether or not I am invited; anyone in the organisation may register for them (public and private alike).
-/// Drafts (T-860) are left out. At most 100.
+/// Drafts (T-860) and those whose organisers do not show them there (T-1042) are left out. Town halls too (T-1042; "Discover events in the Microsoft Teams Events app", read 2026-12-31: "Find and register
+/// for events you're eligible to attend."): those whose organisers show them there and that let the whole organisation in; not for guests. At
+/// most 100.
 /// </summary>
 public sealed record GetDiscoverableEvents : IRequest<IReadOnlyList<DiscoverableEventDto>>;
 
-public sealed class GetDiscoverableEventsHandler(BlueChatDbContext db, TimeProvider clock) : IRequestHandler<GetDiscoverableEvents, IReadOnlyList<DiscoverableEventDto>>
+public sealed class GetDiscoverableEventsHandler(BlueChatDbContext db, TimeProvider clock, ICurrentUser user) : IRequestHandler<GetDiscoverableEvents, IReadOnlyList<DiscoverableEventDto>>
 {
+    private const string Shown = """{"discoverable":true}""";
+    private const string NotShown = """{"discoverable":false}""";
+
     public async Task<IReadOnlyList<DiscoverableEventDto>> Handle(GetDiscoverableEvents request, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var found = await (from m in db.Meetings.AsNoTracking()
-                           join w in db.Webinars.AsNoTracking() on m.Id equals w.MeetingId
-                           where m.Type == MeetingType.Webinar && m.CancelledAt == null && m.EndAt > now && w.PublishedAt != null
-                           orderby m.StartAt
-                           select new { Meeting = m, Webinar = w }).Take(100).ToListAsync(ct);
+        var guest = await BlueChat.Application.Features.People.GuestRules.IsGuestAsync(db, user, ct);
+        var coming = db.Meetings.AsNoTracking().Where(m => m.CancelledAt == null && m.EndAt > now);
+        var webinars = await (from m in coming
+                              join w in db.Webinars.AsNoTracking() on m.Id equals w.MeetingId
+                              where m.Type == MeetingType.Webinar && w.PublishedAt != null && !EF.Functions.JsonContains(m.Options, NotShown)
+                              orderby m.StartAt
+                              select new { Meeting = m, Webinar = w }).Take(100).ToListAsync(ct);
+        var townHalls = guest ? [] : (await coming.Where(m => m.Type == MeetingType.TownHall && EF.Functions.JsonContains(m.Options, Shown))
+                .OrderBy(m => m.StartAt).Take(100).ToListAsync(ct))
+            .Where(m => MeetingOptionsDto.Read(m.Options).LobbyBypass is LobbyBypass.Organization or LobbyBypass.Everyone).ToList();
+        var found = webinars.Select(w => (w.Meeting, Open: WebinarRules.Open(w.Webinar, w.Meeting, now))).Concat(townHalls.Select(m => (Meeting: m, Open: false)))
+            .OrderBy(f => f.Meeting.StartAt).Take(100).ToList();
         var organizerIds = found.Select(f => f.Meeting.OrganizerId).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => organizerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         return found.Select(f => new DiscoverableEventDto(f.Meeting.Id, f.Meeting.Title, f.Meeting.StartAt, f.Meeting.EndAt, f.Meeting.JoinCode,
-            names.GetValueOrDefault(f.Meeting.OrganizerId, ""), WebinarRules.Open(f.Webinar, f.Meeting, now))).ToList();
+            names.GetValueOrDefault(f.Meeting.OrganizerId, ""), f.Open, f.Meeting.Type, f.Meeting.DescriptionHtml,
+            f.Meeting.Type == MeetingType.TownHall && f.Meeting.EventStartedAt is not null)).ToList();
     }
 }
 

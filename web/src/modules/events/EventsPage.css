@@ -13,6 +13,8 @@
 .bc-event-title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .bc-event-when { font-size: 13px; opacity: 0.8; white-space: nowrap; }
 .bc-event-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bc-event-details { grid-column: 1 / -1; min-inline-size: 0; font-size: 13px; }
+.bc-event-details summary { cursor: pointer; }
 .bc-event-none { color: var(--bc-textMuted); font-size: 13px; }
 @media (max-width: 640px) { .bc-event-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } .bc-event-title { white-space: normal; } }
 

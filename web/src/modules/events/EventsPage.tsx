@@ -7,6 +7,7 @@ import { dateTimeFormat } from "../../dateFormats";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { webinarLink, webinarsApi } from "../../api/webinars";
 import { useSession } from "../../store/session";
+import { SafeHtml } from "../chat/SafeHtml";
 import { NewTownHallDialog } from "../webinars/NewTownHallDialog";
 import { TownHallPresentersDialog } from "../webinars/TownHallPresentersDialog";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
@@ -56,7 +57,7 @@ export default function EventsPage() {
   })) });
   const loadingMore = parts.slice(1).some((part) => part.isLoading);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["events"] });
-  // "explore new events" (T-863): the organisation's published webinars I am not in yet.
+  // "explore new events" (T-863): the organisation's published webinars, and town halls shown there (T-1042), I am not in yet.
   const discoverable = useQuery({ queryKey: ["events", "discover"], queryFn: webinarsApi.discover, enabled: tab === "discover", staleTime: 60_000 });
 
   // One running across the edge of two spans is in both.
@@ -167,12 +168,19 @@ export default function EventsPage() {
           return <section aria-label={t("events.moreEvents")}>
             <h2>{t("events.moreEvents")}</h2>
             {discoverable.isError ? <p role="alert">{t("events.failed")}</p> : more.length === 0 ? <p className="bc-event-none">{t("events.none")}</p>
-              : <ul>{more.map((item) => <li key={item.meetingId} className="bc-event-row">
-                <span className="bc-event-kind">{t("events.webinar")}</span>
+              : <ul>{more.map((item) => {
+                const townHall = item.type === EVENT_TYPES.townHall;
+                return <li key={item.meetingId} className="bc-event-row">
+                <span className="bc-event-kind">{t(townHall ? "events.townHall" : "events.webinar")}</span>
                 <span className="bc-event-title">{item.title}<em> · {item.organizerName}</em></span>
-                <span className="bc-event-when">{format.format(new Date(item.startAt))}</span>
-                <span className="bc-event-actions"><Link to={`/webinar/${item.joinCode}`}>{t(item.registrationOpen ? "events.register" : "events.open")}</Link></span>
-              </li>)}</ul>}
+                <span className="bc-event-when">{item.live ? t("events.live") : format.format(new Date(item.startAt))}</span>
+                <span className="bc-event-actions"><Link to={townHall ? `/meet/${item.joinCode}` : `/webinar/${item.joinCode}`}>
+                  {t(townHall ? item.live ? "events.watch" : "events.open" : item.registrationOpen ? "events.register" : "events.open")}</Link></span>
+                {/* "Select an event to view its details": here without leaving the list. */}
+                {item.descriptionHtml && <details className="bc-event-details"><summary>{t("events.details")}</summary>
+                  <SafeHtml className="bc-message-body" html={item.descriptionHtml} /></details>}
+              </li>;
+              })}</ul>}
           </section>;
         })()}
         <p className="bc-event-none">{loadingMore ? t("events.loading") : t("events.window", {

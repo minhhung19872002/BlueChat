@@ -1475,6 +1475,11 @@ public sealed record MeetingOptionsDto
     /// <summary>With <see cref="Presenters.Specific"/>: the people of the organisation who may present.</summary>
     public IReadOnlyList<Guid> PresenterIds { get; init; } = [];
 
+    /// <summary>"Allow attendees to discover the event" (T-1042; Microsoft Support "Publicize an event in the Microsoft Teams Events app", read
+    /// 2026-12-31): the organisation finds this webinar or town hall in the Events app's Discover tab. Null, for events scheduled before there
+    /// was the choice: a published webinar is shown, a town hall is not, whose organisers shared the link with whom they wanted.</summary>
+    public bool? Discoverable { get; init; }
+
     public bool AttendeeMic { get; init; } = true;
 
     public bool AttendeeCamera { get; init; } = true;

@@ -71,7 +71,7 @@ describe("a town hall from one's own template (T-920)", () => {
     fireEvent.change(pick, { target: { value: "t1" } });
     fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
     await waitFor(() => expect(townHalls.create).toHaveBeenCalledWith({ title: "Quarter review", descriptionHtml: "<p>Numbers &amp; plans</p>",
-      startAt: "2027-03-01T10:00:00.000Z", endAt: "2027-03-01T12:00:00.000Z", timeZone: "UTC", presenterIds: ["lan"], public: true, templateId: "t1" }));
+      startAt: "2027-03-01T10:00:00.000Z", endAt: "2027-03-01T12:00:00.000Z", timeZone: "UTC", presenterIds: ["lan"], public: true, discoverable: true, templateId: "t1" }));
   });
 });
 
@@ -93,7 +93,7 @@ describe("a copy of a town hall (T-1016)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
     // The details nobody touched keep their formatting.
     await waitFor(() => expect(townHalls.create).toHaveBeenCalledWith({ title: "Results", descriptionHtml: "<p><b>Q3</b> numbers</p>",
-      startAt: "2027-03-01T13:15:00.000Z", endAt: "2027-03-01T14:00:00.000Z", timeZone: "UTC", presenterIds: ["lan"], public: true, duplicateOf: "old" }));
+      startAt: "2027-03-01T13:15:00.000Z", endAt: "2027-03-01T14:00:00.000Z", timeZone: "UTC", presenterIds: ["lan"], public: true, discoverable: false, duplicateOf: "old" }));
   });
 
   it("is on the next day its time has not gone by when copied from a day gone by, and is not scheduled before its presenters are known", async () => {

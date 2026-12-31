@@ -129,6 +129,8 @@ export interface MeetingOptions {
   recordingViewerIds?: string[];
   presenters: "Organizers" | "Specific" | "Organization" | "Everyone";
   presenterIds: string[];
+  /** The organisation finds this webinar or town hall in Events › Discover (T-1042); not chosen yet: a webinar yes, a town hall no. */
+  discoverable?: boolean | null;
   attendeeMic: boolean;
   attendeeCamera: boolean;
   chat: "On" | "Off" | "InMeetingOnly";

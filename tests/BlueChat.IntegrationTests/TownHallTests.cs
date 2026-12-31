@@ -30,6 +30,43 @@ public sealed class TownHallTests(StackFixture stack)
         (r.StatusCode, (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
 
     [Fact]
+    public async Task The_organisation_discovers_the_town_halls_shown_to_it()
+    {
+        // T-1042: only what its organisers show, only while the organisation may come in, never another organisation.
+        var tenant = "td-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var ann = await PersonAsync(tenant, "Ann");
+        var outsider = await PersonAsync("td-" + Guid.NewGuid().ToString("N")[..10], "Outsider");
+        async Task<Guid> TownHallAsync(string title, object? discoverable) => (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title, descriptionHtml = "<p>All about 2027</p>", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1),
+            timeZone = "UTC", presenterIds = Array.Empty<Guid>(), @public = false, discoverable = discoverable ?? false,
+        }))).GetProperty("id").GetGuid();
+        async Task<List<JsonElement>> SeenAsync(Person by) => (await DataAsync(await by.Client.GetAsync("/api/v1/events/discover"))).EnumerateArray().ToList();
+
+        var (shown, quiet) = (await TownHallAsync("Year ahead", true), await TownHallAsync("Board only", null));
+        var seen = (await SeenAsync(ann)).Should().ContainSingle().Subject;
+        seen.GetProperty("meetingId").GetGuid().Should().Be(shown).And.NotBe(quiet);
+        (seen.GetProperty("type").GetInt32(), seen.GetProperty("live").GetBoolean(), seen.GetProperty("organizerName").GetString(), seen.GetProperty("descriptionHtml").GetString())
+            .Should().Be(((int)MeetingType.TownHall, false, "Organiser", "<p>All about 2027</p>"));
+        (await SeenAsync(outsider)).Should().BeEmpty();
+
+        // Its organiser decides later too; one that no longer lets the organisation in is not shown either.
+        async Task SetAsync(Guid id, string option, object value)
+        {
+            var options = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!;
+            options[option] = JsonSerializer.SerializeToElement(value);
+            await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        }
+
+        await SetAsync(quiet, "discoverable", true);
+        (await SeenAsync(ann)).Should().HaveCount(2);
+        await SetAsync(quiet, "lobbyBypass", "Invited");
+        await SetAsync(shown, "discoverable", false);
+        (await SeenAsync(ann)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Organisers_and_presenters_have_an_event_group_chat_that_follows_who_presents()
     {
         // T-497: organisers, co-organisers and presenters chat before, during and after the event; attendees are not in it.

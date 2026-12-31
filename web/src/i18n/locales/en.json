@@ -4684,6 +4684,9 @@
     }
   },
   "events": {
+    "live": "Live now",
+    "watch": "Watch",
+    "details": "Details",
     "moreEvents": "More events from your organisation",
     "register": "Register",
     "saveAsTemplate": "Save as template",
@@ -4928,6 +4931,7 @@
     "failed": "The video couldn't be shared. Try again."
   },
   "townHall": {
+    "discoverable": "Show it to the organisation in Events › Discover",
     "duplicate": "Duplicate town hall",
     "duplicateHint": "Everything but the day comes from the town hall you copy: options, co-organisers and theme too.",
     "duplicateAlongside": "{count, plural, one {One more invited person or external presenter is} other {# more invited people and external presenters are}} invited again.",

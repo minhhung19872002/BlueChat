@@ -167,6 +167,10 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
             {ATTENDEE_VIEW.map((v) => <option key={v} value={v}>{t(`meetingOptions.attendeeView_${v}`)}</option>)}
           </select>
         </label>}
+        {/* A town hall is shown to the organisation only where the organisation may come in (T-1042). */}
+        {(meeting.type === 4 || meeting.type === 5) && <label className="bc-meeting-switch"><input type="checkbox" checked={options.discoverable ?? meeting.type === 4}
+          disabled={meeting.type === 5 && !options.discoverable && options.lobbyBypass !== "Organization" && options.lobbyBypass !== "Everyone"}
+          onChange={(e) => set({ discoverable: e.target.checked })} />{t("townHall.discoverable")}</label>}
         {meeting.type === 5 && options.productionControl === "Specific" && <ul aria-label={t("meetingOptions.production")}>
           {[...new Set([...options.presenterIds, ...members.map((i) => i.userId!)])].map((id) => {
             const producers = options.producerIds ?? [];

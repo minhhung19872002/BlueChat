@@ -93,7 +93,7 @@ internal static class EventTemplateDtos
         var labelled = saved.LabelId is { } labelId && await db.MeetingLabels.AnyAsync(l => l.Id == labelId, ct);
         await mediator.Send(new UpdateMeetingOptions(meeting.Id, TownHalls.ViewOnly(saved with
         {
-            Locked = false, LobbyBypass = fresh.LobbyBypass, Presenters = fresh.Presenters, PresenterIds = fresh.PresenterIds,
+            Locked = false, LobbyBypass = fresh.LobbyBypass, Discoverable = fresh.Discoverable, Presenters = fresh.Presenters, PresenterIds = fresh.PresenterIds,
             CoOrganizerIds = [.. saved.CoOrganizerIds.Where(invited.Contains)],
             ProducerIds = [.. saved.ProducerIds.Where(invited.Contains)], RecordingViewerIds = viewers,
             LabelId = labelled ? saved.LabelId : fresh.LabelId,

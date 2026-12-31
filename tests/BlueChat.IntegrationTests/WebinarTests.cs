@@ -149,6 +149,12 @@ public sealed class WebinarTests(StackFixture stack)
         var discovered = (await DataAsync(await colleague.Client.GetAsync("/api/v1/events/discover"))).EnumerateArray()
             .Select(item => item.GetProperty("meetingId").GetGuid()).ToList();
         discovered.Should().Contain(meetingId).And.NotContain(copyId);
+        // Its organiser takes it out of there (T-1042); the link still works.
+        var shownOptions = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/options"))).GetRawText())!;
+        shownOptions["discoverable"] = JsonSerializer.SerializeToElement(false);
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/options", shownOptions));
+        (await DataAsync(await colleague.Client.GetAsync("/api/v1/events/discover"))).EnumerateArray()
+            .Select(item => item.GetProperty("meetingId").GetGuid()).Should().NotContain(meetingId);
         var outsider = await PersonAsync("web-" + Guid.NewGuid().ToString("N")[..10], "Outsider");
         (await DataAsync(await outsider.Client.GetAsync("/api/v1/events/discover"))).EnumerateArray()
             .Select(item => item.GetProperty("meetingId").GetGuid()).Should().NotContain(meetingId);

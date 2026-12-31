@@ -21,9 +21,11 @@ namespace BlueChat.Application.Features.Meetings;
 /// account may watch too (if the organiser's meeting policy lets anonymous people join). <paramref name="DuplicateOf"/> (T-1016; Microsoft
 /// Support "Schedule a town hall in Microsoft Teams", read 2026-12-27: "Duplicate an existing town hall to apply all its details and settings to
 /// a new town hall."): a town hall one organises, whose options, theme, external presenters and other invited people the new one has too.
+/// <paramref name="Discoverable"/>: the organisation finds it in the Events app's Discover tab (T-1042).
 /// </summary>
 public sealed record CreateTownHall(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
-    IReadOnlyList<Guid> PresenterIds, bool Public, Guid? TemplateId = null, Guid? DuplicateOf = null) : IRequest<MeetingDto>;
+    IReadOnlyList<Guid> PresenterIds, bool Public, Guid? TemplateId = null, Guid? DuplicateOf = null,
+    bool Discoverable = false) : IRequest<MeetingDto>;
 
 /// <summary>Starts a town hall: attendees waiting come in, others go straight in from now on.</summary>
 public sealed record StartTownHall(Guid MeetingId) : IRequest<MeetingDto>;
@@ -124,7 +126,7 @@ public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediat
         meeting.Options = JsonSerializer.Serialize(TownHalls.ViewOnly(new MeetingOptionsDto
         {
             LobbyBypass = request.Public ? LobbyBypass.Everyone : LobbyBypass.Organization, Presenters = Presenters.Specific, PresenterIds = presenters,
-            QaModerated = true,
+            QaModerated = true, Discoverable = request.Discoverable,
             // Attendance and engagement reports as the events policy sets them (T-646).
             AttendanceReport = (await MeetingOptionsDto.ReportRuleAsync(policies, meeting, ct)).Default,
         }), MeetingOptionsDto.Json);

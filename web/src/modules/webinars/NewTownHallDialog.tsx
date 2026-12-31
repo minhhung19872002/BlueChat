@@ -41,6 +41,7 @@ export function NewTownHallDialog({ day, timeZone, from, onClose, onCreated }: {
   // Kept to the organisation by the events policy: no public choice (BUG-145).
   const publicAllowed = useSession((s) => s.me?.publicTownHalls !== false);
   const [isPublic, setPublic] = useState(false);
+  const [discoverable, setDiscoverable] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // A room for the event, free or busy at its time before it is scheduled (T-523).
   const span = formSpan(when.date, when.time, when.minutes, timeZone);
@@ -58,6 +59,7 @@ export function NewTownHallDialog({ day, timeZone, from, onClose, onCreated }: {
       if (!live) return;
       setPresenters(from.invitees.flatMap((i) => i.userId && options.presenterIds.includes(i.userId) ? [{ userId: i.userId, displayName: i.displayName ?? "" }] : []));
       setPublic(publicAllowed && options.lobbyBypass === "Everyone");
+      setDiscoverable(options.discoverable ?? false);
       setAlongside(external.length + from.invitees.filter((i) => !i.userId || !options.presenterIds.includes(i.userId)).length);
       setCopying(false);
     }).catch((failure: unknown) => { if (live) setError(failure instanceof Error && failure.message ? failure.message : t("meeting.failed")); });
@@ -78,7 +80,7 @@ export function NewTownHallDialog({ day, timeZone, from, onClose, onCreated }: {
       const scheduled = await townHallsApi.create({
         title: title.trim(), descriptionHtml: from && details === templateDetails(from) ? from.descriptionHtml : details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
         startAt: span.from, endAt: span.to, timeZone,
-        presenterIds: presenters.map((p) => p.userId), public: isPublic, ...(templateId ? { templateId } : {}), ...(from ? { duplicateOf: from.id } : {}),
+        presenterIds: presenters.map((p) => p.userId), public: isPublic, discoverable, ...(templateId ? { templateId } : {}), ...(from ? { duplicateOf: from.id } : {}),
       });
       const meeting = await bookChosenRoom(scheduled, roomChoice.room, setError, t("meeting.failed"));
       setCreated(meeting);
@@ -136,6 +138,7 @@ export function NewTownHallDialog({ day, timeZone, from, onClose, onCreated }: {
         <legend>{t("townHall.audience")}</legend>
         <label><input type="radio" name="bc-townhall-audience" checked={!isPublic} onChange={() => setPublic(false)} />{t("webinar.private")}</label>
         {publicAllowed && <label><input type="radio" name="bc-townhall-audience" checked={isPublic} onChange={() => setPublic(true)} />{t("townHall.public")}</label>}
+        <label><input type="checkbox" checked={discoverable} onChange={(e) => setDiscoverable(e.target.checked)} />{t("townHall.discoverable")}</label>
       </fieldset>
       <p className="bc-meeting-hint">{t("townHall.viewOnly")}</p>
       <label>{t("meeting.details")}<textarea value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} /></label>

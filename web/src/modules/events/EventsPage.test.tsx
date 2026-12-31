@@ -179,5 +179,22 @@ describe("discovering the organisation's events (T-863)", () => {
     expect(more.textContent).toContain("Minh");
     expect(within(more).getByRole("link", { name: "Register" }).getAttribute("href")).toBe("/webinar/111122223333");
   });
+
+  it("shows the organisation's town halls too, with what they are about, and which are live (T-1042)", async () => {
+    list.mockResolvedValue([]);
+    const townHall = { type: 5, registrationOpen: false, organizerName: "Lan" };
+    discover.mockResolvedValue([
+      { ...townHall, meetingId: "a", title: "All hands", startAt: at(-0.01), endAt: at(0.05), joinCode: "111", descriptionHtml: null, live: true },
+      { ...townHall, meetingId: "b", title: "Year ahead", startAt: at(3), endAt: at(3.05), joinCode: "222", descriptionHtml: "<p>Plans for 2027</p>", live: false },
+    ]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("tab", { name: "Discover" }));
+    const rows = await waitFor(() => { const found = within(screen.getByRole("region", { name: "More events from your organisation" })).getAllByRole("listitem"); expect(found).toHaveLength(2); return found; });
+    expect(rows[0]!.textContent).toContain("Live now");
+    expect(within(rows[0]!).getByRole("link", { name: "Watch" }).getAttribute("href")).toBe("/meet/111");
+    expect(within(rows[0]!).queryByText("Details")).toBeNull();
+    expect(within(rows[1]!).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/meet/222");
+    expect(within(rows[1]!).getByText("Plans for 2027")).toBeTruthy();
+  });
 });
 

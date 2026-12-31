@@ -11,6 +11,8 @@ export interface TownHallInput {
   presenterIds: string[];
   /** People without an account may watch too (docs/00 D61). */
   public: boolean;
+  /** The organisation finds it in Events › Discover (T-1042). */
+  discoverable: boolean;
   /** One of my saved templates (T-920): its options and theme go on the event too. */
   templateId?: string;
   /** Copy one of my town halls (T-1016): its options, theme, external presenters and the other people invited go on the event too. */

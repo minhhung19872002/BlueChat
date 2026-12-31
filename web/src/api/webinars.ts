@@ -51,6 +51,8 @@ export interface WebinarInsights {
 
 /** A published webinar of my organisation to discover (T-863). */
 export interface DiscoverableEvent { meetingId: string; title: string; startAt: string; endAt: string; joinCode: string; organizerName: string;
+  /** 4 a webinar, 5 a town hall (T-1042); `live`: a town hall that has started. */
+  type: number; descriptionHtml: string | null; live: boolean;
   registrationOpen: boolean }
 
 /** One of my saved event templates (T-862): an event's details and settings without its date and time. `settings` is a webinar's,
