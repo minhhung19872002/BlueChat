@@ -13,7 +13,7 @@ Phiên tổng hợp chuyển lời Hung: cập nhật trạng thái, đẩy lên
 - **31/12, T-1037 (kiểu phụ đề):** xong, ở `main`; chỉ đổi web. Phép thử liên quan đạt, xem bằng mắt ở cả hai khổ với cuộc họp mẫu.
 - **31/12, T-1038 (phụ đề CART cho khách và người của tổ chức khác):** xong, ở `main`; không có migration, cần triển khai cả nút media. Máy chủ 67, nút media 36, web đạt;
   thử thật với một người tổ chức và một khách vào bằng liên kết, cả hai thấy phụ đề. Chưa thử với hai tổ chức thật.
-- **31/12, T-1039 (Quản trị › "Cuộc họp và cuộc gọi"):** xong, ở `main`; không có migration. Phép thử máy chủ và web đạt, xem bằng mắt với dữ liệu mẫu ở hai khổ; chưa xem với cuộc gọi thật.
+- **31/12, T-1039 (Quản trị › "Cuộc họp và cuộc gọi"):** xong, ở `main`; không có migration. Phép thử máy chủ và web đạt, thử với cuộc gọi thật giữa hai người ở hai khổ (31/12).
 - **31/12, T-1040 (lịch người khác khi xem tháng):** xong, ở `main`; chỉ đổi web.
 - **31/12, T-1047 (đặt chỗ ngồi từ Lịch):** xong; hai bảng mới `meeting.desks`, `meeting.desk_reservations`; cần triển khai Api và web. "Scheduling poll" (bình chọn giờ họp) không làm: tài liệu Microsoft chỉ nêu Outlook, không nêu Teams (đọc 31/12).
 - **31/12, T-1046 (chọn mở kênh ở chỗ đọc dở hay ở bài mới nhất):** xong; chỉ sửa web, không đổi cơ sở dữ liệu.

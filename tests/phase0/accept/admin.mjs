@@ -780,6 +780,61 @@ const rows = [
     await monitor.getByRole('link', { name: 'Tải CSV' }).click();
     if ((await file).suggestedFilename() !== 'calls.csv') throw new Error('the CSV has another name');
   } },
+  { id: 'T-1047', title: 'Chỗ ngồi: quản trị thêm, A đặt từ Lịch, B thấy đã có người, A đổi giờ rồi huỷ; xoá chỗ', shot: true, async check(x) {
+    const { a, b, e, size } = x;
+    const name = `Bàn ${run} ${size.name}`;
+    await e.goto(`${base}/admin?s=desks`);
+    const desks = section(e, 'Chỗ ngồi');
+    await desks.getByLabel('Tên', { exact: true }).fill(name);
+    await desks.getByLabel('Toà nhà', { exact: true }).fill('Toà thử');
+    await desks.getByLabel('Tầng', { exact: true }).fill('Tầng 3');
+    await desks.getByRole('button', { name: 'Thêm chỗ ngồi' }).click();
+    await desks.getByRole('listitem').filter({ hasText: name }).waitFor();
+    await adminFits(e);
+    const day = new Date(Date.now() + 2 * 86400000);
+    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    const open = async (page) => {
+      await page.goto(`${base}/calendar`);
+      const button = page.getByRole('button', { name: 'Đặt chỗ ngồi', exact: true });
+      await page.getByRole('button', { name: 'Hôm nay', exact: true }).waitFor();
+      if (!await button.isVisible()) await page.locator('.bc-narrow-more').first().click();
+      await button.click();
+      const form = page.getByRole('dialog', { name: 'Đặt chỗ ngồi' });
+      await form.getByLabel('Ngày', { exact: true }).fill(date);
+      await form.getByLabel('Từ', { exact: true }).fill('09:00');
+      await form.getByLabel('Đến', { exact: true }).fill('11:00');
+      await form.getByLabel('Tên chỗ hoặc tiện nghi').fill(name);
+      return form;
+    };
+    try {
+      let mine = await open(a);
+      await mine.getByRole('button', { name: `Đặt chỗ ${name}` }).click();
+      await mine.getByText(`Đã đặt ${name} cho bạn.`).waitFor();
+      const other = await open(b);
+      await other.getByRole('list', { name: 'Chỗ ngồi' }).getByText('Đã có người đặt').waitFor();
+      await mine.getByRole('button', { name: `Đổi lượt đặt ${name}` }).click();
+      await mine.getByLabel('Từ', { exact: true }).fill('13:00');
+      await mine.getByLabel('Đến', { exact: true }).fill('14:00');
+      await mine.getByRole('button', { name: `Chuyển sang ${name}` }).click();
+      await mine.getByText(`Đã đặt ${name} cho bạn.`).waitFor();
+      const free = await open(b);
+      await free.getByRole('button', { name: `Đặt chỗ ${name}` }).waitFor();
+      // It is on A's calendar with its day.
+      await mine.getByRole('button', { name: 'Đóng', exact: true }).click();
+      await a.getByRole('button', { name: 'Tháng', exact: true }).click();
+      if (day.getMonth() !== new Date().getMonth()) await a.getByRole('button', { name: 'Tháng sau' }).click();
+      if (size.name !== 'phone') await a.getByText(`Chỗ ngồi ${name}, 13:00–14:00`).first().waitFor();
+      mine = await open(a);
+      a.once('dialog', (d) => d.accept());
+      await mine.getByRole('button', { name: `Huỷ lượt đặt ${name}` }).click();
+      await mine.getByText(`Đã huỷ lượt đặt ${name}.`).waitFor();
+    } finally {
+      await e.goto(`${base}/admin?s=desks`);
+      e.once('dialog', (d) => d.accept());
+      await desks.getByRole('button', { name: `Xoá ${name}` }).click();
+      await desks.getByRole('listitem').filter({ hasText: name }).waitFor({ state: 'detached' });
+    }
+  } },
   { id: 'T-243', title: 'Nhật ký kiểm toán: lọc theo hành động, thấy thay đổi vừa làm, kiểm chuỗi, tải CSV', shot: true, async check(x) {
     const { e, size } = x;
     const name = `QT kiểm toán ${run} ${size.name}`;
