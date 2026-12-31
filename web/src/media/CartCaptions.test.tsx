@@ -27,6 +27,18 @@ describe("CART captions (T-793)", () => {
     expect(log.querySelectorAll("p")).toHaveLength(0);
   });
 
+  it("shows what comes over the call itself, for people without events here, and once when it comes both ways (T-1038)", () => {
+    let say = (_sequence: number, _text: string) => undefined as void;
+    const stop = vi.fn();
+    const { container, unmount } = render(<CartCaptions callId="c1" listen={(add) => { say = add; return stop; }} />);
+    act(() => say(1, "Welcome"));
+    caption("c1", 1, "Welcome");
+    act(() => say(2, "everyone"));
+    expect([...container.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["Welcome", "everyone"]);
+    unmount();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
   it("looks as I choose at once, shows more lines for longer, and is remembered (T-1037)", () => {
     vi.useFakeTimers();
     const { container, unmount } = render(<CartCaptions callId="c1" />);

@@ -309,7 +309,7 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, meeting.TenantId, pass.GuestId, name, permissions, node.Id,
             now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
         return new GuestJoinDto(sealedPass, GuestState.Admitted, meeting.Title,
-            new CallTicketDto(call.Id, ticket, node.SignalUrl, pass.GuestId.ToString("N"), expires, participant.Role, permissions, meeting.Id, preventCapture),
+            new CallTicketDto(call.Id, ticket, node.SignalUrl, pass.GuestId.ToString("N"), expires, participant.Role, permissions, meeting.Id, preventCapture, CartCaptions: options.CartCaptions),
             Survey: !await db.Tenants.AsNoTracking().Where(t => t.Id == meeting.TenantId).Select(t => t.GuestSurveysOff).FirstOrDefaultAsync(ct),
             Chat: GuestChats.Open(meeting, options, meetingPolicy));
     }

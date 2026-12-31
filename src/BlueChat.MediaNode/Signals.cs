@@ -405,6 +405,9 @@ public static class Signals
 
     public static string Reaction(string participant, string reaction) => Write(new { v = Version, type = "reaction", participant, reaction });
 
+    /// <summary>A CART caption (T-1038), numbered in the captioner's order.</summary>
+    public static string Caption(long sequence, string text) => JsonSerializer.Serialize(new { v = Version, type = "caption", sequence, text });
+
     /// <summary>Whose shared screen takes marks now (T-366), or nobody's.</summary>
     public static string Annotation(string? participant) => JsonSerializer.Serialize(new { v = Version, type = "annotation", participant });
 

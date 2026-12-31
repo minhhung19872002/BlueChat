@@ -246,7 +246,7 @@ public sealed class PreviewTownHallHandler(BlueChatDbContext db, ICurrentUser cu
         var expires = now.Add(CallTicket.Lifetime);
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, viewer, name, permissions, node.Id,
             now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
-        return new CallTicketDto(call.Id, ticket, node.SignalUrl, viewer.ToString("N"), expires, CallRole.Attendee, permissions, meeting.Id);
+        return new CallTicketDto(call.Id, ticket, node.SignalUrl, viewer.ToString("N"), expires, CallRole.Attendee, permissions, meeting.Id, CartCaptions: options.CartCaptions);
     }
 
     /// <summary>The preview's own participant id: stable for a person and call, never anyone's user id.</summary>

@@ -1715,7 +1715,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         <button type="button" onClick={() => setHandKept(true)}>{t("call.keepHandRaised")}</button>
       </div>}
       {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
-      {cartCaptions && captionsOn && <CartCaptions callId={callId} />}
+      {cartCaptions && captionsOn && <CartCaptions callId={callId} listen={connection.onCaption} />}
       {/* "a shield with a lock in the top left corner"; "Point to the shield … security code" (T-790). */}
       {call?.endToEnd && <div className="bc-call-e2ee">
         <button type="button" aria-expanded={showCode} aria-label={t("call.e2eeShield")} title={meetingId ? t("call.e2eeMeeting") : snapshot.e2eeCode ? t("call.e2eeCode", { code: snapshot.e2eeCode }) : t("call.e2eeWaiting")}

@@ -480,10 +480,17 @@ public sealed class MeetingRoomTests(StackFixture stack)
             var userEvent = System.Text.Json.JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
             if (userEvent.UserId == an.Id && userEvent.Type == "call.cart") heard.TrySetResult(userEvent);
         });
+        // The media node gets it too, for guests and people of other organisations (T-1038).
+        var node = new TaskCompletionSource<NodeCommand>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Literal(NodeCommand.ChannelFor("node-cart")), (_, value) =>
+        {
+            if (NodeCommand.Parse(value.ToString()) is { Action: NodeAction.Caption } command && command.CallId == callId) node.TrySetResult(command);
+        });
         (await CaptionAsync("Welcome, everyone.", 2)).StatusCode.Should().Be(HttpStatusCode.OK);
         var caption = (await heard.Task.WaitAsync(TimeSpan.FromSeconds(10))).Payload;
         (caption.GetProperty("callId").GetGuid(), caption.GetProperty("text").GetString(), caption.GetProperty("sequence").GetInt64(), caption.GetProperty("language").GetString())
             .Should().Be((callId, "Welcome, everyone.", 2L, "en-us"));
+        (await node.Task.WaitAsync(TimeSpan.FromSeconds(10))).Should().Be(new NodeCommand(callId, NodeAction.Caption, Text: "Welcome, everyone.", Sequence: 2));
         (await CaptionAsync("", 3)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await CaptionAsync("Guess", 4, "/api/v1/cart/" + new string('a', 64))).StatusCode.Should().Be(HttpStatusCode.NotFound);
 

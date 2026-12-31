@@ -32,7 +32,9 @@ interface Line { sequence: number; text: string; at: number }
  * what the meeting's captioner types, as it comes (`call.cart`), the last few lines over the meeting; each fades after a while. Shown once
  * I "Turn on live captions" ("CART captions display by default").
  */
-export function CartCaptions({ callId }: { callId: string }) {
+export function CartCaptions({ callId, listen }: { callId: string;
+  /** The call's own connection (T-1038), the only way for guests and people of other organisations; a caption that comes both ways shows once. */
+  listen?: (add: (sequence: number, text: string) => void) => () => void }) {
   const { t } = useTranslation();
   const [lines, setLines] = useState<Line[]>([]);
   const [style, setStyleState] = useState(readStyle);
@@ -42,13 +44,19 @@ export function CartCaptions({ callId }: { callId: string }) {
     try { localStorage.setItem(CAPTION_STYLE_KEY, JSON.stringify(next)); } catch { /* Kept for this meeting only. */ }
   };
   const stay = LINE_MS * Math.max(1, style.lines / 3);
-  useEffect(() => onEvent((event) => {
-    const payload = event.payload as { callId?: string; sequence?: number; text?: string } | null;
-    if (event.type !== "call.cart" || payload?.callId !== callId || !payload.text) return;
-    const line = { sequence: payload.sequence ?? 0, text: payload.text, at: Date.now() };
-    // In the captioner's order; one sent again (same number) is shown once.
-    setLines((shown) => [...shown.filter((l) => l.sequence !== line.sequence), line].sort((a, b) => a.sequence - b.sequence).slice(-MOST_LINES));
-  }), [callId]);
+  useEffect(() => {
+    const add = (sequence: number, text: string) => {
+      const line = { sequence, text, at: Date.now() };
+      // In the captioner's order; one sent again (same number) is shown once.
+      setLines((shown) => [...shown.filter((l) => l.sequence !== line.sequence), line].sort((a, b) => a.sequence - b.sequence).slice(-MOST_LINES));
+    };
+    const stopEvents = onEvent((event) => {
+      const payload = event.payload as { callId?: string; sequence?: number; text?: string } | null;
+      if (event.type === "call.cart" && payload?.callId === callId && payload.text) add(payload.sequence ?? 0, payload.text);
+    });
+    const stopCall = listen?.(add);
+    return () => { stopEvents(); stopCall?.(); };
+  }, [callId, listen]);
   useEffect(() => {
     if (lines.length === 0) return undefined;
     const oldest = Math.min(...lines.map((l) => l.at));

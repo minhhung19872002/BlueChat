@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
-vi.mock("../../media/CallView", () => ({ CallView: () => <p>call view</p> }));
+vi.mock("../../media/CallView", () => ({ CallView: ({ cartCaptions }: { cartCaptions?: boolean }) => <p>{cartCaptions ? "with captions" : "call view"}</p> }));
 afterEach(cleanup);
 const { ExternalMeeting } = await import("./ExternalMeeting");
 
@@ -18,5 +18,8 @@ describe("a suspected organiser in the meeting (T-520)", () => {
     rerender(<ExternalMeeting connection={connection as never} ticket={{ callId: "c1" } as never} onLeave={left} />);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText("call view")).toBeTruthy();
+    // Another organisation's meeting with a captioner (T-1038).
+    rerender(<ExternalMeeting connection={connection as never} ticket={{ callId: "c1", cartCaptions: true } as never} onLeave={left} />);
+    expect(screen.getByText("with captions")).toBeTruthy();
   });
 });

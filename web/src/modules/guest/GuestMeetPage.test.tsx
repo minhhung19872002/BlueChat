@@ -25,6 +25,8 @@ vi.mock("../../media/callConnection", async (original) => ({
     setMic(on: boolean) { setMic(on); }
   },
 }));
+// The call screen has tests of its own; here only what the page gives it.
+vi.mock("../../media/CallView", () => ({ CallView: ({ cartCaptions }: { cartCaptions?: boolean }) => <p>{cartCaptions ? "with captions" : "no captions"}</p> }));
 /** The guest's devices: both open unless a test says how they fail. */
 let failing: string | null = null;
 const opened: MediaStreamTrack[] = [];
@@ -247,6 +249,19 @@ describe("joining a meeting without an account", () => {
     const media = joined.mock.calls[0]![2] as MediaStream;
     expect(media.getTracks()).toEqual(opened);
     await vi.waitFor(() => expect(setMic).toHaveBeenCalledWith(false));
+  });
+
+  it("offers the meeting's captions to a guest too, when it has them (T-1038)", async () => {
+    for (const cartCaptions of [true, false]) {
+      listeners.length = 0;
+      guestJoin.mockResolvedValueOnce({ pass: "p", state: 2, title: "Open day", ticket: { ...ticket, cartCaptions } });
+      const view = show();
+      await fill();
+      await vi.waitFor(() => expect(listeners.length).toBe(1));
+      act(() => listeners[0]!({ state: "connected" }));
+      expect(await screen.findByText(cartCaptions ? "with captions" : "no captions")).toBeTruthy();
+      view.unmount();
+    }
   });
 
   it("lets me in to listen when nothing opens, and not to send what the meeting does not allow (BUG-335)", async () => {

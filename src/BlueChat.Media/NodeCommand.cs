@@ -28,6 +28,9 @@ public enum NodeAction
 
     /// <summary>The participant edited their display name for this meeting (T-664): everyone's roster shows <c>name</c> from now on.</summary>
     Rename,
+
+    /// <summary>A CART caption (T-1038) for everyone in the call here, guests too: <c>text</c>, and <c>sequence</c> in the captioner's order.</summary>
+    Caption,
 }
 
 /// <summary>
@@ -37,12 +40,15 @@ public enum NodeAction
 /// authenticated: the same trust the API already gives the nodes' registrations there.
 /// </summary>
 public sealed record NodeCommand(Guid CallId, NodeAction Action, string? Participant = null, CallPermissions? Permissions = null,
-    string? Upstream = null, string? Ticket = null, string? Name = null)
+    string? Upstream = null, string? Ticket = null, string? Name = null, string? Text = null, long? Sequence = null)
 {
     public const int Version = 1;
 
     /// <summary>The longest display name a Rename carries.</summary>
     public const int MaxName = 100;
+
+    /// <summary>The longest text a Caption carries (as the API takes them).</summary>
+    public const int MaxCaption = 1000;
     public const int MaxBytes = 8192;
 
     /// <summary>Every permission a command may carry: a person's <see cref="CallPermissions"/> (BUG-152: a fixed 0–63 dropped Produce, Masked,
@@ -55,7 +61,7 @@ public sealed record NodeCommand(Guid CallId, NodeAction Action, string? Partici
     public string Write() => JsonSerializer.Serialize(new
     {
         v = Version, call = CallId.ToString("N"), action = Action.ToString(), participant = Participant, permissions = (int?)Permissions,
-        upstream = Upstream, ticket = Ticket, name = Name,
+        upstream = Upstream, ticket = Ticket, name = Name, text = Text, sequence = Sequence,
     });
 
     /// <summary>The command, or null when it is not a valid version 1 command (wrong shape, unknown action, missing fields).</summary>
@@ -127,13 +133,26 @@ public sealed record NodeCommand(Guid CallId, NodeAction Action, string? Partici
                 name = text;
             }
 
-            // Everything but End and Upstream names someone; Permissions also says what they may do now.
-            if ((action is not NodeAction.End and not NodeAction.Upstream && participant is null) || (action == NodeAction.Permissions && permissions is null))
+            string? caption = null;
+            long? sequence = null;
+            if (action == NodeAction.Caption)
+            {
+                if (!root.TryGetProperty("text", out var c) || c.ValueKind != JsonValueKind.String || c.GetString() is not { Length: > 0 and <= MaxCaption } said
+                    || !root.TryGetProperty("sequence", out var s) || !s.TryGetInt64(out var number))
+                {
+                    return null;
+                }
+
+                (caption, sequence) = (said, number);
+            }
+
+            // Everything but End, Upstream and Caption names someone; Permissions also says what they may do now.
+            if ((action is not NodeAction.End and not NodeAction.Upstream and not NodeAction.Caption && participant is null) || (action == NodeAction.Permissions && permissions is null))
             {
                 return null;
             }
 
-            return new NodeCommand(callId, action, participant, permissions, upstream, ticket, name);
+            return new NodeCommand(callId, action, participant, permissions, upstream, ticket, name, caption, sequence);
         }
         catch (JsonException)
         {

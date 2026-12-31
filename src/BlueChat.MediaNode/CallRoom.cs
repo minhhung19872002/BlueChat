@@ -1241,6 +1241,12 @@ public sealed class CallRoom : IDisposable
             return;
         }
 
+        if (command is { Action: NodeAction.Caption, Text: { } caption, Sequence: { } sequence })
+        {
+            Broadcast(Signals.Caption(sequence, caption));
+            return;
+        }
+
         if (command.Participant is not { } person)
         {
             return;

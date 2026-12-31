@@ -14,7 +14,7 @@ namespace BlueChat.Application.Features.Meetings;
 /// <summary>
 /// CART captions (T-793; Microsoft Support "Use CART captions in a Microsoft Teams meeting (human generated captions)", read 2026-12-20):
 /// the organiser turns on "Provide CART captions", copies the link and sends it to the captioner, whose software posts each caption to it;
-/// everyone in the meeting with an account gets the caption at once (<c>call.cart</c>) and shows it when they turn captions on. Teams
+/// everyone in the meeting gets the caption at once (<c>call.cart</c>, and from the media node for guests, T-1038) and shows it when they turn captions on. Teams
 /// "Obscenities are obscured by asterisks"; here the captioner's text goes out as typed, since a human writes it.
 /// </summary>
 public static class CartRules
@@ -45,7 +45,7 @@ public sealed class GetCartLinkHandler(MeetingAccess access, ICurrentUser curren
 public sealed record PostCartCaption(string Token, string Text, long Sequence, string? Language) : IRequest;
 
 public sealed class PostCartCaptionHandler(BlueChatDbContext db, ITenantContext tenant, IUserEventPublisher events, TimeProvider clock,
-    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Calls.MediaNodes nodes)
     : IRequestHandler<PostCartCaption>
 {
     public async Task Handle(PostCartCaption request, CancellationToken ct)
@@ -80,5 +80,7 @@ public sealed class PostCartCaptionHandler(BlueChatDbContext db, ITenantContext 
         var payload = JsonSerializer.SerializeToElement(new { callId = call.Id, sequence = request.Sequence, language = request.Language, text, at },
             ValkeyUserEventPublisher.Json);
         await events.PublishManyAsync(people.Select(userId => new UserEvent(Guid.CreateVersion7(), call.TenantId, userId, "call.cart", payload, at)).ToList(), ct);
+        // Guests and people of other organisations have no events here: they get it from the media node they are connected to (T-1038).
+        await nodes.SendToCallAsync(call.NodeId, new BlueChat.Media.NodeCommand(call.Id, BlueChat.Media.NodeAction.Caption, Text: text, Sequence: request.Sequence));
     }
 }

@@ -40,6 +40,6 @@ export function ExternalMeeting({ connection, ticket, onLeave, suspectedOrganize
       {t("calendar.externalScamInMeeting", { name: suspectedOrganizer })}{" "}
       <button type="button" onClick={leave}>{t("calendar.externalLeave")}</button></p>}
     <CallView snapshot={snapshot} connection={connection} callId={ticket.callId} role={ticket.role ?? null} permissions={ticket.permissions ?? 0} chatHost={chatHost}
-      onHangUp={leave} />
+      cartCaptions={ticket.cartCaptions === true} onHangUp={leave} />
   </>;
 }

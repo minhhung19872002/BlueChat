@@ -290,6 +290,11 @@ public sealed class ModerationTests : IAsyncLifetime
             roster = await NextAsync(lan.Socket, "roster");
         }
 
+        // A caption (T-1038) reaches everyone in this call, and nobody in another.
+        Host.Apply(new NodeCommand(call, NodeAction.Caption, Text: "Xin chào", Sequence: 7));
+        var caption = await NextAsync(lan.Socket, "caption");
+        (caption.GetProperty("sequence").GetInt64(), caption.GetProperty("text").GetString()).Should().Be((7L, "Xin chào"));
+
         // A restarting event (T-658) sends its audience back to the join screen with its own reason.
         var hoa = await JoinAsync(call, "Hoa");
         Host.Apply(new NodeCommand(call, NodeAction.Restart, hoa.Id));

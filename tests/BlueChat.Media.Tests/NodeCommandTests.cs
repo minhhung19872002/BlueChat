@@ -19,6 +19,8 @@ public sealed class NodeCommandTests
             new(call, NodeAction.Remove, who),
             new(call, NodeAction.End),
             new(call, NodeAction.Rename, who, Name: "An (Sales)"),
+            // T-1038: the longest caption, in letters JSON escapes, still fits.
+            new(call, NodeAction.Caption, Text: new string('ệ', NodeCommand.MaxCaption), Sequence: long.MaxValue),
         ];
         foreach (var command in commands)
         {
@@ -45,6 +47,11 @@ public sealed class NodeCommandTests
     [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Rename","participant":"00000000000000000000000000000002","name":"  "}""")]
     [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Rename","participant":"00000000000000000000000000000002","name":"a\nb"}""")]
     [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Rename","name":"An"}""")]
+    // A caption (T-1038) carries words and its number.
+    [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Caption","sequence":1}""")]
+    [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Caption","text":"","sequence":1}""")]
+    [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Caption","text":"Hello"}""")]
+    [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Caption","text":"Hello","sequence":"1"}""")]
     public void Anything_else_is_not_a_command(string json) => NodeCommand.Parse(json).Should().BeNull();
 
     [Fact]

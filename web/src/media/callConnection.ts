@@ -243,6 +243,7 @@ export class CallConnection {
   private ws: WebSocket | null = null;
   private media: MediaStream | null = null;
   private listeners = new Set<(s: CallSnapshot) => void>();
+  private captionListeners = new Set<(sequence: number, text: string) => void>();
   private slotTracks = new Map<number, MediaStreamTrack>(); // slot ssrc → remote track
   private videoSlots: SlotInfo[] = [];
   private audioSlots: SlotInfo[] = [];
@@ -425,6 +426,12 @@ export class CallConnection {
     listener(this.snapshot);
     return () => this.listeners.delete(listener);
   }
+
+  /** Each caption of the meeting's captioner as it comes (T-1038), for people without an account here too. */
+  onCaption = (listener: (sequence: number, text: string) => void): (() => void) => {
+    this.captionListeners.add(listener);
+    return () => { this.captionListeners.delete(listener); };
+  };
 
   /**
    * Opens the camera/microphone and joins through the node's signalling WebSocket. Neither has to open (BUG-335): I listen and watch,
@@ -1175,6 +1182,11 @@ export class CallConnection {
         break;
       case "recording":
         this.update({ recording: message.on === true });
+        break;
+      case "caption":
+        if (typeof message.text === "string" && typeof message.sequence === "number") {
+          for (const listener of this.captionListeners) listener(message.sequence, message.text);
+        }
         break;
       case "rtt":
         this.update({ rtt: message.on === true });

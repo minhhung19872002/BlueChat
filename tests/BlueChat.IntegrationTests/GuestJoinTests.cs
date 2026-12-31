@@ -154,6 +154,7 @@ public sealed class GuestJoinTests(StackFixture stack)
         {
             lobbyBypass = "Everyone", presenters = "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
             chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+            cartCaptions = true,
         }));
         async Task<JsonElement> SayAsync(string text) =>
             await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text }));
@@ -165,6 +166,7 @@ public sealed class GuestJoinTests(StackFixture stack)
         var guest = new Guest(web, code, passcode, "Nam");
         var joined = await guest.JoinAsync();
         joined.GetProperty("chat").GetBoolean().Should().BeTrue();
+        joined.GetProperty("ticket").GetProperty("cartCaptions").GetBoolean().Should().BeTrue("a guest may turn captions on too (T-1038)");
         async Task<HttpResponseMessage> AskAsync(HttpMethod method, object? body = null, long after = 0, string? pass = null)
         {
             using var request = new HttpRequestMessage(method, $"/api/v1/guest/calls/{callId}/chat" + (method == HttpMethod.Get ? $"?after={after}" : ""));
