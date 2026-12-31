@@ -51,6 +51,7 @@ const SHOW_AS = ["busy", "free", "tentative", "outOfOffice"];
 import "./CalendarWorkspace.css";
 import { eventKey, OtherCalendars, ShareCalendarDialog, type ShownCalendar } from "./SharedCalendars";
 import { MiniMonth } from "./MiniMonth";
+import { MonthView } from "./MonthView";
 import { useNarrow } from "../../layout/useNarrow";
 import { daysOf, spanText, type Spanned } from "./wholeDays";
 import { DEFAULT_REMINDER, REMINDERS } from "../../notify/reminderTimes";
@@ -215,7 +216,6 @@ export function CalendarWorkspace() {
   const week = startOfWeek(selection, firstDay);
   const format = (date: Date, options: Intl.DateTimeFormatOptions) => dateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(date);
   const fullDate = (date: Date) => format(date, { dateStyle: "full" });
-  const clock = dateTimeFormat(i18n.language, { timeStyle: "short", timeZone });
   // How a series repeats, in words (T-979): by the days of its own zone, which is named where they are not the days seen here.
   const repeatOf = (m: Meeting, rule: string) => {
     const at = new Date(m.occurrenceStart ?? m.startAt);
@@ -424,6 +424,9 @@ export function CalendarWorkspace() {
     });
   // The grid of the days shown; searching and the month have their own lists.
   const onGrid = timeline && !searching && view !== "month";
+  // "In split view, each calendar appears side-by-side", in the month too (T-1040).
+  const besideNames = beside.split && beside.calendars.length > 0 ? [t("calendar.mine"), ...beside.calendars.map((c) => c.displayName)] : [];
+  const month = { days: grid, month: selection, today, selection, timeZone, onPick: setSelection };
 
   return (
     <div className="bc-calendar">
@@ -511,23 +514,11 @@ export function CalendarWorkspace() {
             </select></label>}
           </div>}
         </div>
-        {view === "month" ? <div className="bc-calendar-month" role="grid" aria-label={format(selection, { month: "long", year: "numeric" })}>
-          {grid.slice(0, 7).map((day) => <div key={`head-${day.toISOString()}`} role="columnheader" className="bc-calendar-month-head">{format(day, { weekday: "short" })}</div>)}
-          {grid.map((day) => {
-            const items = onDay(day).filter((m) => !m.cancelled);
-            const outside = day.getUTCMonth() !== selection.getUTCMonth();
-            const off = holidaysOf(day);
-            return <button key={day.toISOString()} type="button" role="gridcell" aria-selected={sameDay(day, selection)}
-              className={["bc-calendar-month-day", sameDay(day, selection) ? "is-selected" : "", outside ? "is-outside" : "", sameDay(day, today) ? "is-today" : ""].filter(Boolean).join(" ")}
-              aria-label={[items.length > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count: items.length }) : fullDate(day), ...off].join(", ")}
-              onClick={() => setSelection(day)}>
-              <strong>{format(day, { day: "numeric" })}</strong>
-              {off.map((name) => <span key={name} className="bc-calendar-holiday">{name}</span>)}
-              {items.slice(0, 2).map((m) => <span key={`${m.id}-${m.startAt}`} className="bc-calendar-month-item">{m.allDay ? "" : `${clock.format(new Date(m.startAt))} `}{m.title}</span>)}
-              {items.length > 2 && <span className="bc-calendar-month-more">{t("calendar.more", { count: items.length - 2 })}</span>}
-            </button>;
-          })}
-        </div> : view === "day" || onGrid ? null : <div className="bc-calendar-days" role="group" aria-label={t("calendar.chooseDay")}>
+        {view === "month" ? <SideBySide names={besideNames}>
+          <MonthView {...month} holidaysOf={holidaysOf} entriesOn={(day) => [...onDay(day).filter((m) => !m.cancelled).map((m) => (
+            { key: `${m.id}-${m.startAt}`, startAt: m.startAt, allDay: m.allDay, title: m.title })), ...(beside.split ? [] : blocksOf(beside.calendars)(day))]} />
+          {beside.split && beside.calendars.map((c) => <MonthView key={c.userId} {...month} name={c.displayName} holidaysOf={() => []} entriesOn={blocksOf([c])} />)}
+        </SideBySide> : view === "day" || onGrid ? null : <div className="bc-calendar-days" role="group" aria-label={t("calendar.chooseDay")}>
           {dayHeads}
         </div>}
         {onGrid && dragged && <div className="bc-calendar-move" role="alertdialog" aria-label={t("meeting.sendUpdate")}>
@@ -536,7 +527,7 @@ export function CalendarWorkspace() {
           <button type="button" onClick={() => setDragged(null)}>{t("meeting.cancelEdit")}</button>
           <button type="button" className="bc-primary" disabled={dragged.busy === null} onClick={sendMove}>{t("meeting.sendUpdate")}</button>
         </div>}
-        {onGrid && <SideBySide names={beside.split && beside.calendars.length > 0 ? [t("calendar.mine"), ...beside.calendars.map((c) => c.displayName)] : []}>
+        {onGrid && <SideBySide names={besideNames}>
           <DayTimeline meetingsOn={(day) => onDay(day).filter((m) => !m.cancelled)} days={view === "day" ? [selection] : shown} today={today} timeZone={timeZone} scale={scale}
             othersOn={beside.split ? undefined : blocksOf(beside.calendars)} onOther={(block) => setOtherOpen(block.key)}
             head={view === "day" ? undefined : dayHeads} canMove={movable} onMove={dropped} onOpen={openOnGrid}

@@ -147,6 +147,8 @@
 .bc-calendar-month-day.is-today strong { color: var(--bc-primary); }
 .bc-calendar-month-item { font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bc-calendar-month-more { font-size: 0.7rem; opacity: 0.75; }
+/* Another person's event in the month (T-1040): the colour of their calendar. */
+.bc-calendar-month-item.is-other { padding-inline: 0.25rem; border-inline-start: 3px solid var(--bc-cat); border-radius: 2px; background: color-mix(in srgb, var(--bc-cat) 18%, var(--bc-surface)); color: var(--bc-text); }
 
 /* Recap after a meeting (T-177). */
 .bc-recap { inline-size: min(40rem, 95vw); max-block-size: 85vh; overflow: auto; }

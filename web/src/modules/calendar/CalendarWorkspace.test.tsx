@@ -49,6 +49,9 @@ vi.mock("./MeetingNotesDialog", () => ({ MeetingNotesDialog: ({ meeting, onClose
 vi.mock("./EventQaSheet", () => ({ EventQaSheet: ({ meetingId, organizer }: { meetingId: string; organizer: boolean }) =>
   <aside aria-label="Event Q&A">{meetingId}:{String(organizer)}</aside> }));
 const eventChat = vi.fn((_id: string) => Promise.resolve({ conversationId: "staff-chat" }));
+const sharedWithMe = vi.fn<() => Promise<unknown[]>>(() => Promise.resolve([]));
+const sharedEvents = vi.fn<(owner: string) => Promise<unknown[]>>(() => Promise.resolve([]));
+vi.mock("../../api/calendars", () => ({ calendarsApi: { sharedWithMe: () => sharedWithMe(), events: (owner: string) => sharedEvents(owner) } }));
 vi.mock("../../api/townhalls", () => ({ townHallsApi: { start: vi.fn(), eventChat: (id: string) => eventChat(id) } }));
 const people = vi.fn((_q: string) => Promise.resolve([] as unknown[]));
 const chatWith = vi.fn((_user: string) => Promise.resolve({ id: "direct-1" }));
@@ -564,6 +567,34 @@ describe("calendar", () => {
     expect(await screen.findByRole("region", { name: /December 30, 2026/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Next month" }));
     expect(screen.getByRole("heading", { name: "January 2027" })).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it("shows other people's calendars in the month, each beside mine or all in one (T-1040)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([meeting({ startAt: "2026-12-10T02:00:00Z", endAt: "2026-12-10T02:30:00Z" })]);
+    sharedWithMe.mockResolvedValue([{ userId: "u3", displayName: "Chi", access: "titles" }]);
+    sharedEvents.mockResolvedValue([{ startAt: "2026-12-10T01:00:00Z", endAt: "2026-12-10T01:30:00Z", title: "Dentist" },
+      { startAt: "2026-12-10T05:00:00Z", endAt: "2026-12-10T05:30:00Z", title: null }]);
+    localStorage.setItem("bc.calendar.view", "month");
+    localStorage.setItem("bc.calendar.others", JSON.stringify(["u3"]));
+    localStorage.removeItem("bc.calendar.split");
+    renderCalendar();
+    // Split, as calendars start: a month of Chi's own beside mine.
+    const hers = await screen.findByRole("grid", { name: "December 2026, Chi" });
+    expect(within(hers).getByRole("gridcell", { name: /December 10, 2026, 2 meetings/ }).textContent).toContain("Dentist");
+    expect(within(hers).queryByText(/Sprint review/)).toBeNull();
+    expect(within(screen.getByRole("grid", { name: "December 2026" })).queryByText(/Dentist/)).toBeNull();
+    fireEvent.click(within(hers).getByRole("gridcell", { name: /December 10, 2026/ }));
+    expect(await screen.findByRole("region", { name: /December 10, 2026/ })).toBeTruthy();
+    // Combined: one month, in time order, hers in her calendar's colour with her name.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Split view" }));
+    const both = await screen.findByRole("gridcell", { name: /December 10, 2026, 3 meetings/ });
+    expect(screen.getAllByRole("grid")).toHaveLength(1);
+    expect([...both.querySelectorAll(".bc-calendar-month-item")].map((x) => x.textContent!.replace(/^.*M /, ""))).toEqual(["Dentist", "Sprint review"]);
+    expect(within(both).getByTitle("Chi: Dentist").className).toContain("bc-cat-orange");
+    for (const key of ["view", "others", "split"]) localStorage.removeItem(`bc.calendar.${key}`);
+    sharedWithMe.mockResolvedValue([]);
     vi.useRealTimers();
   });
 
