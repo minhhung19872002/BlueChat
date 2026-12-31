@@ -46,7 +46,9 @@ public sealed record GuestJoinDto(string Pass, GuestState State, string Title, C
     /// <summary>In the lobby, "Show meeting info on join screen" (T-604): how many are in the meeting; null unless it is on and shown to everyone.</summary>
     int? PeopleIn = null,
     /// <summary>With the same option: whether the organiser is in the meeting yet.</summary>
-    bool? OrganizerIn = null);
+    bool? OrganizerIn = null,
+    /// <summary>With <c>ConsentMessage</c>: its title (T-1045); null: BlueChat's own.</summary>
+    string? ConsentTitle = null);
 
 /// <summary>
 /// Someone without an account joins a meeting by its link with a name (T-178, docs/00 D47). The browser calls this again
@@ -74,7 +76,7 @@ public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeti
     }
 }
 
-public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext tenant, GuestPasses passes, IPolicyResolver policies, CallPlacement placement,
+public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, BlueChat.Infrastructure.Audit.AuditWriter audit, ITenantContext tenant, GuestPasses passes, IPolicyResolver policies, CallPlacement placement,
     CallTicketKeys keys, CallAccess access, GuestJoinLimit limit, TimeProvider clock, MediaNodes nodes) : IRequestHandler<GuestJoinMeeting, GuestJoinDto>
 {
     public async Task<GuestJoinDto> Handle(GuestJoinMeeting request, CancellationToken ct)
@@ -189,7 +191,8 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         var consentNeeded = meetingPolicy.RequirePreMeetingConsent && participant?.ConsentedAt is null;
         if (consentNeeded && !request.Consent)
         {
-            return new GuestJoinDto(sealedPass, GuestState.ConsentRequired, meeting.Title, null, meetingPolicy.PreMeetingConsentMessage);
+            var (consentTitle, consentMessage) = meetingPolicy.ConsentFor(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+            return new GuestJoinDto(sealedPass, GuestState.ConsentRequired, meeting.Title, null, consentMessage, ConsentTitle: consentTitle);
         }
 
         if (consentNeeded && participant is not null)
@@ -257,6 +260,11 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
                 db.Entry(participant).State = EntityState.Detached;
                 participant = await db.CallParticipants.FirstAsync(p => p.CallId == call.Id && p.UserId == pass.GuestId, ct);
             }
+        }
+
+        if (consentNeeded)
+        {
+            await audit.WriteAsync(ConsentAudit.Entry(meeting, call.Id, null, name), ct);
         }
 
         switch (participant.Response)

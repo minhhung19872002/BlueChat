@@ -59,3 +59,33 @@ describe("the \"New messages\" line in a channel (T-471)", () => {
     expect(screen.getByRole("article", { name: "Fourth" }).querySelector(".bc-post-new-replies")).toBeNull(); // new itself
   });
 });
+
+describe("where a channel opens (T-1046)", () => {
+  const into = vi.fn();
+  const placed = (chosen: string | null, newestFirst: boolean, late = false) => {
+    into.mockClear();
+    localStorage.clear();
+    if (chosen) localStorage.setItem("bc.channelOpening", chosen);
+    Element.prototype.scrollIntoView = into;
+    const view = render(<ChannelPosts {...base} newestFirst={newestFirst} newSince={late ? null : "2026-12-14T07:00:00Z"} />);
+    if (late) view.rerender(<ChannelPosts {...base} newestFirst={newestFirst} newSince="2026-12-14T07:00:00Z" />);
+    const calls = into.mock.calls.map((call) => call[0].block);
+    cleanup();
+    return calls;
+  };
+  afterEach(() => { localStorage.clear(); Reflect.deleteProperty(Element.prototype, "scrollIntoView"); });
+
+  it("goes to the last read post when chosen, whichever way the posts run", () => {
+    expect(placed("lastRead", true)).toEqual(["center"]);
+    expect(placed("lastRead", false)).toEqual(["start"]);
+    // The visit before this one may be known only once the posts are shown.
+    expect(placed("lastRead", true, true)).toEqual(["center"]);
+  });
+
+  it("goes to the newest post when chosen, and by itself only with the newest on top", () => {
+    expect(placed("newest", true)).toEqual([]);
+    expect(placed("newest", false)).toEqual([]);
+    expect(placed(null, true)).toEqual([]);
+    expect(placed(null, false)).toEqual(["start"]);
+  });
+});

@@ -4928,6 +4928,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("passcode_hash");
 
+                    b.Property<Guid?>("PublishedRecordingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("published_recording_id");
+
                     b.Property<string>("Recurrence")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)")

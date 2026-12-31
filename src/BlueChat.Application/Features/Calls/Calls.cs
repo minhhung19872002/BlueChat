@@ -118,8 +118,9 @@ public sealed record GetCall(Guid CallId) : IRequest<CallDto>;
 /// <param name="Companion">Join as another device of mine, keeping the first one in the call (T-718, "Add this device").</param>
 public sealed record GetCallTicket(Guid CallId, bool Consent = false, bool CaptureProtected = false, bool Companion = false) : IRequest<CallTicketDto>;
 
-/// <summary>The consent message of a meeting's call before joining (T-494): required or not, and its text (null: BlueChat's default).</summary>
-public sealed record MeetingConsentDto(bool Required, string? Message);
+/// <summary>The consent message of a meeting's call before joining (T-494): required or not, its text and title in my language (T-1045; null:
+/// BlueChat's default).</summary>
+public sealed record MeetingConsentDto(bool Required, string? Message, string? Title = null);
 
 public sealed record GetMeetingConsent(Guid CallId) : IRequest<MeetingConsentDto>;
 
@@ -137,8 +138,19 @@ public sealed class GetMeetingConsentHandler(CallAccess access, MeetingRooms roo
 
         // The organiser's meeting policy decides, as for the meetings they hold.
         var policy = await policies.MeetingAsync(meeting.OrganizerId, ct);
-        return new MeetingConsentDto(policy.RequirePreMeetingConsent, policy.RequirePreMeetingConsent ? policy.PreMeetingConsentMessage : null);
+        var (title, message) = policy.RequirePreMeetingConsent ? policy.ConsentFor(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName) : (null, null);
+        return new MeetingConsentDto(policy.RequirePreMeetingConsent, message, title);
     }
+}
+
+/// <summary>"Participant consent acknowledgments are recorded in audit logs to support compliance, reporting, and governance processes." (T-1045)</summary>
+public static class ConsentAudit
+{
+    public const string Action = "meeting.consent";
+
+    public static BlueChat.Infrastructure.Audit.AuditEntry Entry(Meeting meeting, Guid callId, Guid? userId, string? guest) =>
+        new(Action, AuditResult.Success, meeting.TenantId, userId, guest, Entity: "meeting", EntityId: meeting.Id.ToString("D"),
+            NewValueJson: System.Text.Json.JsonSerializer.Serialize(new { callId, guest = guest is not null }));
 }
 
 public sealed record DeclineCall(Guid CallId) : IRequest<CallDto>;
@@ -976,7 +988,7 @@ public sealed class GetCallHandler(CallAccess access, ICurrentUser currentUser) 
 public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, CallPlacement placement, CallTicketKeys keys,
     MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, TimeProvider clock, IMediator mediator,
     Microsoft.Extensions.Logging.ILogger<GetCallTicketHandler> logger, BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
-    BlueChat.Application.Features.Meetings.ExternalMeetingJoins externalJoins, BlueChat.Infrastructure.Calls.MediaNodes nodes)
+    BlueChat.Application.Features.Meetings.ExternalMeetingJoins externalJoins, BlueChat.Infrastructure.Calls.MediaNodes nodes, BlueChat.Infrastructure.Audit.AuditWriter audit)
     : IRequestHandler<GetCallTicket, CallTicketDto>
 {
     public async Task<CallTicketDto> Handle(GetCallTicket request, CancellationToken ct)
@@ -1017,6 +1029,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
                 }
 
                 participant.ConsentedAt = now;
+                await audit.WriteAsync(ConsentAudit.Entry(meeting, call.Id, currentUser.UserId, null), ct);
             }
 
             await PastTheDoorAsync(call, meeting, options, participant, ct);

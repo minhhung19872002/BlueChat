@@ -10,10 +10,11 @@ vi.mock("../../api/meetings", () => ({ meetingsApi: { list: (from: Date, to: Dat
 const duplicate = vi.hoisted(() => vi.fn());
 const saveTemplate = vi.hoisted(() => vi.fn());
 const templates = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
+const discoverPast = vi.hoisted(() => vi.fn(() => Promise.resolve([] as unknown[])));
 const discover = vi.hoisted(() => vi.fn(() => Promise.resolve([] as unknown[])));
 vi.mock("../../api/webinars", async (original) => ({
   ...(await original<typeof import("../../api/webinars")>()),
-  webinarsApi: { duplicate: (id: string) => duplicate(id), saveTemplate: (...args: unknown[]) => saveTemplate(...args), templates: () => templates(), discover: () => discover() },
+  webinarsApi: { duplicate: (id: string) => duplicate(id), saveTemplate: (...args: unknown[]) => saveTemplate(...args), templates: () => templates(), discover: () => discover(), discoverPast: () => discoverPast() },
 }));
 vi.mock("../../store/session", () => ({
   useSession: (select: (s: unknown) => unknown) => select({ me: { userId: "me" }, settings: { timeZone: "UTC" } }),
@@ -178,6 +179,44 @@ describe("discovering the organisation's events (T-863)", () => {
     expect(more.textContent).toContain("Hiring 101");
     expect(more.textContent).toContain("Minh");
     expect(within(more).getByRole("link", { name: "Register" }).getAttribute("href")).toBe("/webinar/111122223333");
+  });
+
+  it("offers the recordings of past town halls (T-1044)", async () => {
+    list.mockResolvedValue([meeting("Product tour", 4, -7, { registered: true, publishedRecordingId: "r7", id: "mine" })]);
+    discoverPast.mockResolvedValue([{ meetingId: "mine", title: "Product tour", type: 5, organizerName: "Lan", joinCode: "1", startAt: at(-7), endAt: at(-6.9),
+      registrationOpen: false, descriptionHtml: null, live: false, recordingId: "r7" }, { meetingId: "p", title: "Year in review", type: 5, organizerName: "Lan", joinCode: "333", startAt: at(-9), endAt: at(-8.9),
+      registrationOpen: false, descriptionHtml: null, live: false, recordingId: "r9" }]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
+    expect(screen.queryByRole("region", { name: "Catch up on past events" })).toBeNull();
+    fireEvent.click(await screen.findByRole("tab", { name: "Discover" }));
+    const past = await screen.findByRole("region", { name: "Catch up on past events" });
+    expect(past.textContent).toContain("Year in review · Lan");
+    expect(past.textContent).not.toContain("Product tour");
+    expect(within(screen.getByRole("region", { name: "Past" })).getByRole("link", { name: "Watch recording" }).getAttribute("href")).toBe("/recordings/r7");
+    expect(within(past).getByRole("link", { name: "Watch recording" }).getAttribute("href")).toBe("/recordings/r9");
+  });
+
+  it("filters what I registered for or was invited to, and says where my registration stands (T-1043)", async () => {
+    list.mockResolvedValue([meeting("Product tour", 4, 7, { registered: true }), meeting("Partner day", 5, 8)]);
+    const webinar = { type: 4, registrationOpen: true, organizerName: "Lan", startAt: at(9), endAt: at(9.05), descriptionHtml: null, live: false };
+    discover.mockResolvedValue([{ ...webinar, meetingId: "a", title: "Hiring 101", joinCode: "111", myRegistration: 1 },
+      { ...webinar, meetingId: "b", title: "Hiring 102", joinCode: "222", myRegistration: null }]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("tab", { name: "Discover" }));
+    const more = await screen.findByRole("region", { name: "More events from your organisation" });
+    await waitFor(() => expect(within(more).getAllByRole("listitem")).toHaveLength(2));
+    const [pending, open] = within(more).getAllByRole("listitem");
+    expect(pending!.textContent).toContain("Hiring 101 · Lan · Awaiting approval");
+    expect(within(pending!).queryByRole("link", { name: "Register" })).toBeNull();
+    expect(within(open!).getByRole("link", { name: "Register" })).toBeTruthy();
+    const upcoming = () => screen.getByRole("region", { name: "Upcoming" }).textContent;
+    expect(upcoming()).toMatch(/Product tour.*Partner day/);
+    fireEvent.change(screen.getByRole("combobox", { name: "Show" }), { target: { value: "registered" } });
+    expect(upcoming()).toMatch(/Product tour/);
+    expect(upcoming()).not.toMatch(/Partner day/);
+    fireEvent.change(screen.getByRole("combobox", { name: "Show" }), { target: { value: "invited" } });
+    expect(upcoming()).not.toMatch(/Product tour/);
+    expect(upcoming()).toMatch(/Partner day/);
   });
 
   it("shows the organisation's town halls too, with what they are about, and which are live (T-1042)", async () => {

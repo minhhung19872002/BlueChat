@@ -150,11 +150,12 @@ describe("joining a meeting without an account", () => {
   });
 
   it("shows the meeting's consent message and asks again agreeing to it (T-495)", async () => {
-    guestJoin.mockResolvedValueOnce({ pass: "p", state: 4, title: "Open day", ticket: null, consentMessage: "Recorded for training." })
+    guestJoin.mockResolvedValueOnce({ pass: "p", state: 4, title: "Open day", ticket: null, consentMessage: "Recorded for training.", consentTitle: "Open day terms" })
       .mockResolvedValueOnce({ pass: "p", state: 1, title: "Open day", ticket: null });
     show();
     await fill();
     expect(await screen.findByText("Recorded for training.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Open day terms" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Agree and join" }));
     expect(await screen.findByText("Someone in the meeting will let you in soon.")).toBeTruthy();
     expect(guestJoin).toHaveBeenLastCalledWith("123456789012", "Vy", "abc123", undefined, true, { email: "", emailCode: "", captcha: "" });

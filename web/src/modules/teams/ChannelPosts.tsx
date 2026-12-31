@@ -874,7 +874,7 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
         {onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}
       </li>)}</ul>}
       {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyThreads")}</p></div>
-        : <PostList newestFirst={false} className="bc-post-list">{older?.more && older.gap === null && <OlderPosts key="older" older={older} loaded={posts.length} />}{ordered.map((item) => <Fragment key={item.postId}><li>{item.postId === newLine.before && newLine.element}{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
+        : <PostList newestFirst={false} since={newSince ?? null} className="bc-post-list">{older?.more && older.gap === null && <OlderPosts key="older" older={older} loaded={posts.length} />}{ordered.map((item) => <Fragment key={item.postId}><li>{item.postId === newLine.before && newLine.element}{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
           <article className={`bc-post bc-thread-root${open === item.postId ? " is-open" : ""}`} aria-label={t("posts.untitled", { name: nameOf(item.post.senderId) })}>
             {item.repliedInPostId && posts.some((other) => other.postId === item.repliedInPostId) && <button type="button" className="bc-post-replied-in"
               onClick={() => { setOpen(item.repliedInPostId!); onShowAllReplies(item.repliedInPostId!); }}>{t("posts.repliedInThread")}</button>}
@@ -1071,7 +1071,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
     {newestFirst && background.list}
     {scheduled && <ScheduledPosts {...scheduled} formatTime={formatTime} mentionItems={mentionItems} />}
     {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyBody")}</p></div>
-      : <PostList newestFirst={newestFirst} className="bc-post-list">{!newestFirst && older?.more && older.gap === null && <OlderPosts key="older" older={older} loaded={posts.length} />}{ordered.map((item) => <Fragment key={item.postId}>
+      : <PostList newestFirst={newestFirst} since={newSince ?? null} className="bc-post-list">{!newestFirst && older?.more && older.gap === null && <OlderPosts key="older" older={older} loaded={posts.length} />}{ordered.map((item) => <Fragment key={item.postId}>
         {newestFirst && older?.more && older.gap === item.postId && <OlderPosts older={older} loaded={posts.length} />}<li>{item.postId === newLine.before && newLine.element}{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
         <article className="bc-post" aria-label={item.subject ?? t("posts.untitled", { name: nameOf(item.post.senderId) })}>
           <PostHeading item={item} />

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { dateTimeFormat } from "../../dateFormats";
 import { meetingsApi, type Meeting } from "../../api/meetings";
-import { webinarLink, webinarsApi } from "../../api/webinars";
+import { RegistrationStatus, webinarLink, webinarsApi } from "../../api/webinars";
 import { useSession } from "../../store/session";
 import { SafeHtml } from "../chat/SafeHtml";
 import { NewTownHallDialog } from "../webinars/NewTownHallDialog";
@@ -27,6 +27,11 @@ export function eventSpans(earlier: number, later: number): [number, number][] {
     ...Array.from({ length: later }, (_, i): [number, number] => [WINDOW_DAYS + step * i, WINDOW_DAYS + step * (i + 1)])];
 }
 
+const STANDING: Record<number, string> = {
+  [RegistrationStatus.Registered]: "webinar.insight.registered", [RegistrationStatus.Pending]: "webinar.insight.pending",
+  [RegistrationStatus.Waitlisted]: "webinar.insight.waitlisted", [RegistrationStatus.Rejected]: "webinar.insight.rejected",
+};
+
 export const isEvent = (m: Meeting) => m.type === EVENT_TYPES.webinar || m.type === EVENT_TYPES.townHall;
 /** Mine to manage: I organise it or I am on its staff (co-organiser or presenter, T-497). */
 export const manages = (m: Meeting, me: string | undefined) => m.organizerId === me || m.eventStaff === true;
@@ -43,6 +48,8 @@ export default function EventsPage() {
   const me = useSession((s) => s.me);
   const timeZone = useSession((s) => s.settings.timeZone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [tab, setTab] = useState<"manage" | "discover">("manage");
+  // "Invited" and "Registered" (T-1043).
+  const [only, setOnly] = useState<"all" | "registered" | "invited">("all");
   const [presentersOf, setPresentersOf] = useState<Meeting | null>(null);
   const [creating, setCreating] = useState<"webinar" | "townHall" | null>(null);
   const queryClient = useQueryClient();
@@ -60,13 +67,16 @@ export default function EventsPage() {
   // "explore new events" (T-863): the organisation's published webinars, and town halls shown there (T-1042), I am not in yet.
   const discoverable = useQuery({ queryKey: ["events", "discover"], queryFn: webinarsApi.discover, enabled: tab === "discover", staleTime: 60_000 });
 
+  // "Catch up on past events" (T-1044): the organisation's past town halls with a published recording.
+  const catchUp = useQuery({ queryKey: ["events", "discover-past"], queryFn: webinarsApi.discoverPast, enabled: tab === "discover", staleTime: 60_000 });
+
   // One running across the edge of two spans is in both.
   const all = [...new Map(parts.flatMap((part) => part.data ?? []).filter(isEvent).map((m) => [`${m.id}-${m.occurrenceStart ?? ""}`, m])).values()];
   const mine = all.filter((m) => manages(m, me?.userId));
   const invited = all.filter((m) => !manages(m, me?.userId) && !m.cancelled);
   // "Until an event is published, it will remain a draft" (T-860): drafts first, under their own heading.
   const drafts = tab === "manage" ? mine.filter((m) => m.eventDraft && !m.cancelled).sort((a, b) => a.startAt.localeCompare(b.startAt)) : [];
-  const shown = (tab === "manage" ? mine : invited).filter((m) => !drafts.includes(m));
+  const shown = (tab === "manage" ? mine : invited.filter((m) => only === "all" || (only === "registered") === (m.registered === true))).filter((m) => !drafts.includes(m));
   const upcoming = shown.filter((m) => new Date(m.endAt) >= now).sort((a, b) => a.startAt.localeCompare(b.startAt));
   const past = shown.filter((m) => new Date(m.endAt) < now).sort((a, b) => b.startAt.localeCompare(a.startAt));
   const when = (m: Meeting) => dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(m.startAt));
@@ -104,6 +114,7 @@ export default function EventsPage() {
       <span className="bc-event-when">{when(m)}</span>
       <span className="bc-event-actions">
         {!m.cancelled && <Link to={link}>{isPast ? t("events.revisit") : t("events.open")}</Link>}
+        {!m.cancelled && isPast && m.publishedRecordingId && <Link to={`/recordings/${m.publishedRecordingId}`}>{t("events.watchRecording")}</Link>}
         {!m.cancelled && <button type="button" onClick={() => void navigator.clipboard?.writeText(webinar ? webinarLink(m.joinCode) : `${window.location.origin}/meet/${m.joinCode}`)}>
           {t("events.copyLink")}</button>}
         {/* "More options > Duplicate" (T-861): the organiser's events, past ones too. */}
@@ -120,6 +131,8 @@ export default function EventsPage() {
       </span>
     </li>;
   };
+  // Those already listed among mine have their recording there.
+  const caughtUp = (catchUp.data ?? []).filter((item) => !all.some((m) => m.id === item.meetingId));
   const list = (label: string, items: Meeting[], isPast: boolean) => <section aria-label={label}>
     <h2>{label}</h2>
     {items.length === 0 ? <p className="bc-event-none">{t("events.none")}</p> : <ul>{items.map((m) => row(m, isPast))}</ul>}
@@ -157,6 +170,10 @@ export default function EventsPage() {
           <button type="submit" className="bc-primary" disabled={!templateName.trim()}>{t("events.saveTemplate")}</button>
         </form>}
         {drafts.length > 0 && list(t("events.drafts"), drafts, false)}
+        {tab === "discover" && <label className="bc-events-filter">{t("events.filter")}
+          <select value={only} onChange={(e) => setOnly(e.target.value as typeof only)}>
+            {(["all", "registered", "invited"] as const).map((v) => <option key={v} value={v}>{t(`events.filterBy.${v}`)}</option>)}
+          </select></label>}
         {list(t("events.upcoming"), upcoming, false)}
         <button type="button" className="bc-events-more" disabled={loadingMore} onClick={() => setLater((n) => n + 1)}>{t("events.showLater")}</button>
         {list(t("events.past"), past, true)}
@@ -170,12 +187,14 @@ export default function EventsPage() {
             {discoverable.isError ? <p role="alert">{t("events.failed")}</p> : more.length === 0 ? <p className="bc-event-none">{t("events.none")}</p>
               : <ul>{more.map((item) => {
                 const townHall = item.type === EVENT_TYPES.townHall;
+                // Waiting for the organiser or for a seat, or turned down: not to register again.
+                const standing = item.myRegistration === null || item.myRegistration === undefined ? undefined : STANDING[item.myRegistration];
                 return <li key={item.meetingId} className="bc-event-row">
                 <span className="bc-event-kind">{t(townHall ? "events.townHall" : "events.webinar")}</span>
-                <span className="bc-event-title">{item.title}<em> · {item.organizerName}</em></span>
+                <span className="bc-event-title">{item.title}<em> · {item.organizerName}{standing && ` · ${t(standing)}`}</em></span>
                 <span className="bc-event-when">{item.live ? t("events.live") : format.format(new Date(item.startAt))}</span>
                 <span className="bc-event-actions"><Link to={townHall ? `/meet/${item.joinCode}` : `/webinar/${item.joinCode}`}>
-                  {t(townHall ? item.live ? "events.watch" : "events.open" : item.registrationOpen ? "events.register" : "events.open")}</Link></span>
+                  {t(townHall ? item.live ? "events.watch" : "events.open" : item.registrationOpen && !standing ? "events.register" : "events.open")}</Link></span>
                 {/* "Select an event to view its details": here without leaving the list. */}
                 {item.descriptionHtml && <details className="bc-event-details"><summary>{t("events.details")}</summary>
                   <SafeHtml className="bc-message-body" html={item.descriptionHtml} /></details>}
@@ -183,6 +202,15 @@ export default function EventsPage() {
               })}</ul>}
           </section>;
         })()}
+        {tab === "discover" && (catchUp.isError || caughtUp.length > 0) && <section aria-label={t("events.catchUp")}>
+          <h2>{t("events.catchUp")}</h2>
+          {catchUp.isError ? <p role="alert">{t("events.failed")}</p> : <ul>{caughtUp.map((item) => <li key={item.meetingId} className="bc-event-row">
+            <span className="bc-event-kind">{t("events.townHall")}</span>
+            <span className="bc-event-title">{item.title}<em> · {item.organizerName}</em></span>
+            <span className="bc-event-when">{dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(item.startAt))}</span>
+            <span className="bc-event-actions"><Link to={`/recordings/${item.recordingId}`}>{t("events.watchRecording")}</Link></span>
+          </li>)}</ul>}
+        </section>}
         <p className="bc-event-none">{loadingMore ? t("events.loading") : t("events.window", {
           from: day.format(at(-WINDOW_DAYS * (1 + 2 * earlier))), to: day.format(at(WINDOW_DAYS * (1 + 2 * later))) })}</p>
       </>}

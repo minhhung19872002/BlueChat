@@ -61,6 +61,10 @@ public sealed record MeetingDto(
     bool ManagesAttendeeView = false,
     // My own colour categories for this meeting (T-727).
     IReadOnlyList<string>? MyCategories = null,
+    // Its published recording (T-1044), for those a webinar's or town hall's is published to.
+    Guid? PublishedRecordingId = null,
+    // I registered for this webinar and have a seat (T-1043).
+    bool Registered = false,
     // A webinar not published yet (T-860): its organiser's draft.
     bool EventDraft = false,
     // Who organises it (T-961).
@@ -360,6 +364,20 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
         var webinarIds = meetings.Where(m => m.Type == MeetingType.Webinar).Select(m => m.Id).ToList();
         var drafts = webinarIds.Count == 0 ? new HashSet<Guid>()
             : (await db.Webinars.AsNoTracking().Where(w => webinarIds.Contains(w.MeetingId) && w.PublishedAt == null).Select(w => w.MeetingId).ToListAsync(ct)).ToHashSet();
+        var registered = webinarIds.Count == 0 ? new HashSet<Guid>()
+            : (await db.WebinarRegistrations.AsNoTracking().Where(r => webinarIds.Contains(r.MeetingId) && r.UserId == me && !r.Presenter
+                && r.Status == RegistrationStatus.Registered).Select(r => r.MeetingId).ToListAsync(ct)).ToHashSet();
+        // Published recordings (T-1044) that can still be watched.
+        var published = webinarIds.Count == 0 ? new Dictionary<Guid, Guid>()
+            : await db.Webinars.AsNoTracking().Where(w => webinarIds.Contains(w.MeetingId) && w.RecordingId != null).ToDictionaryAsync(w => w.MeetingId, w => w.RecordingId!.Value, ct);
+        foreach (var townHall in meetings.Where(m => m is { Type: MeetingType.TownHall, PublishedRecordingId: not null }))
+        {
+            published[townHall.Id] = townHall.PublishedRecordingId!.Value;
+        }
+
+        var recordingIds = published.Values.ToList();
+        var ready = recordingIds.Count == 0 ? new HashSet<Guid>()
+            : (await db.Recordings.AsNoTracking().Where(r => recordingIds.Contains(r.Id) && r.Status == RecordingStatus.Ready).Select(r => r.Id).ToListAsync(ct)).ToHashSet();
         return meetings.Select(m =>
         {
             var mine = invitees.Where(i => i.MeetingId == m.Id).ToList();
@@ -378,7 +396,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 RoomId: m.RoomId is { } room && rooms.ContainsKey(room) ? room : null, RoomName: m.RoomId is { } named ? rooms.GetValueOrDefault(named) : null,
                 GreenRoom: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).GreenRoom,
                 ManagesAttendeeView: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).ManageAttendeeView,
-                MyCategories: categories.GetValueOrDefault(m.Id, []), EventDraft: drafts.Contains(m.Id), OrganizerName: names.GetValueOrDefault(m.OrganizerId),
+                MyCategories: categories.GetValueOrDefault(m.Id, []), EventDraft: drafts.Contains(m.Id), Registered: registered.Contains(m.Id),
+                PublishedRecordingId: published.TryGetValue(m.Id, out var recording) && ready.Contains(recording) ? recording : null, OrganizerName: names.GetValueOrDefault(m.OrganizerId),
                 Location: m.Location, TimeProposals: MeetingRules.TakesProposals(m), AllDay: m.AllDay);
         }).ToList();
     }

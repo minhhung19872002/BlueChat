@@ -9,12 +9,16 @@ Phiên tổng hợp chuyển lời Hung: cập nhật trạng thái, đẩy lên
   App 25/25. E2E với BlueID dev, cả hai khổ: T-1030, T-1031, T-1033, T-1035 đạt; 20 bước còn lại của nhóm channels đạt.
 - **Bước E2E của T-1035:** đã sửa và đạt ở cả hai khổ (chạy cùng T-084). Lỗi nằm ở bước thử: kênh mở lại tab dùng lần cuối (T-910) nên đang ở tab Ghi chú. Nhánh `wip/e2e-t1035` không còn cần.
 - **T-1036 và BUG-379 (thẻ cuộc gọi đến của app Windows: "Nhắn lại"; chữ của app theo ngôn ngữ vừa chọn):** xong, ở `main`. Thẻ được thử riêng ngoài màn hình, trang được thử với máy chủ thật
-  bằng tín hiệu giả từ app; còn một lượt trọn trong app thật, chỉ làm khi máy rảnh trên 600 giây. Nhánh `wip/t1036-ring-card` không còn cần.
+  bằng tín hiệu giả từ app; 31/12 đã thử trọn trong app thật (từ chối bằng lời có sẵn và lời tự viết). Nhánh `wip/t1036-ring-card` không còn cần.
 - **31/12, T-1037 (kiểu phụ đề):** xong, ở `main`; chỉ đổi web. Phép thử liên quan đạt, xem bằng mắt ở cả hai khổ với cuộc họp mẫu.
 - **31/12, T-1038 (phụ đề CART cho khách và người của tổ chức khác):** xong, ở `main`; không có migration, cần triển khai cả nút media. Máy chủ 67, nút media 36, web đạt;
   thử thật với một người tổ chức và một khách vào bằng liên kết, cả hai thấy phụ đề. Chưa thử với hai tổ chức thật.
 - **31/12, T-1039 (Quản trị › "Cuộc họp và cuộc gọi"):** xong, ở `main`; không có migration. Phép thử máy chủ và web đạt, xem bằng mắt với dữ liệu mẫu ở hai khổ; chưa xem với cuộc gọi thật.
 - **31/12, T-1040 (lịch người khác khi xem tháng):** xong, ở `main`; chỉ đổi web.
+- **31/12, T-1046 (chọn mở kênh ở chỗ đọc dở hay ở bài mới nhất):** xong; chỉ sửa web, không đổi cơ sở dữ liệu.
+- **31/12, T-1045 (lời xin đồng ý trước khi họp theo ngôn ngữ, có nhật ký):** xong; không đổi cơ sở dữ liệu; cần triển khai Api và web.
+- **31/12, T-1044 (công bố bản ghi họp toàn thể):** xong; có một migration chỉ thêm cột; cần triển khai Api và web.
+- **31/12, T-1043 (lọc ở Khám phá, đăng ký của mình):** xong; cần triển khai Api và web; không đổi cơ sở dữ liệu.
 - **31/12, T-1042 (họp toàn thể ở Khám phá):** xong, ở `main`; cần triển khai Api và web; không đổi cơ sở dữ liệu.
 - **31/12, T-1041 (ghi chú tự lưu, viết cùng lúc):** xong, ở `main`; chỉ đổi web; còn chạy nghiệm thu T-084, T-173, T-1023 với BlueID dev.
 - **Cổng dev trên máy này:** sau khi khởi động lại, Windows có thể giữ riêng cổng 58432, 58900 và 58443 nên Postgres, Garage và Caddy dev không mở cổng ra máy (container vẫn báo healthy).
@@ -93,7 +97,7 @@ máy này); cài và chia sẻ trên điện thoại thật; trình đọc màn 
 - Hiện lịch Outlook hoặc Google trong BlueChat: chờ Hung quyết.
 
 ## Mã còn trống
-T-1043, BUG-380, D160. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
+T-1047, BUG-380, D160. Các số nhỏ hơn không thấy trong sổ là bỏ trống.
 
 ## Còn hiệu lực từ trước
 - `BlueID.AspNetCore` đang dùng 1.26.0, đã có bản mới hơn, chưa nâng.

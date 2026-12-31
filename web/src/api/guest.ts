@@ -9,6 +9,7 @@ export const GuestState = { NotStarted: 0, Lobby: 1, Admitted: 2, Denied: 3, Con
 export interface GuestJoin { pass: string; state: number; title: string; ticket: CallTicket | null;
   /** The meeting's consent message when it asks for consent first (T-495); null: BlueChat's default text. */
   consentMessage?: string | null;
+  consentTitle?: string | null;
   /** In the lobby (T-732): the lobby chat sent since I arrived, with each answer (a guest has no live events). */
   lobbyMessages?: LobbyMessage[] | null;
   /** The CAPTCHA to solve when the organiser's policy asks for one (T-758), as a PNG data URL. */

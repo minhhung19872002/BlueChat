@@ -29,6 +29,13 @@ public sealed class TownHallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingDto>> Start(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new StartTownHall(meetingId), ct));
 
+    public sealed record RecordingBody(Guid? RecordingId);
+
+    /// <summary>Publishes one of the town hall's recordings to the people it was open to, or takes it back (T-1044).</summary>
+    [HttpPut("meetings/{meetingId:guid}/townhall/recording")]
+    public async Task<ApiResponse<MeetingRecapDto>> PublishRecording(Guid meetingId, RecordingBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new PublishTownHallRecording(meetingId, body.RecordingId), ct));
+
     /// <summary>A ticket to watch the live town hall as an attendee (T-660), for its organisers and presenters.</summary>
     [HttpPost("meetings/{meetingId:guid}/townhall/preview")]
     public async Task<ApiResponse<CallTicketDto>> Preview(Guid meetingId, CancellationToken ct) =>

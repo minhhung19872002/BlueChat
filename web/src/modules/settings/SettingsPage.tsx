@@ -32,6 +32,7 @@ import { usePeopleSearch } from "../calls/peopleSearch";
 import { filterSettings } from "./settingsSearch";
 import { GetDesktopAppCard } from "./GetDesktopAppCard";
 import { askStartWithWindowsHost, inDesktopApp, LOCK_OFF_KEY, offWhenLocked, onHost, startWithWindowsHost } from "../../desktop/bridge";
+import { channelOpening, setChannelOpening, type ChannelOpening } from "../teams/channelOpening";
 import { JOIN_BAR_KEY, joinBarShown } from "../../notify/MeetingJoinBar";
 import { outsideOn, outsideSupported, setOutside } from "../../presence/outsideActivity";
 import { useWindowsQuiet } from "../../desktop/windowsQuiet";
@@ -192,6 +193,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
           </Typography.Text>
         </Card>
         <EfficiencyCard />
+        <ChannelOpeningCard />
         <NamePronunciationCard />
         </Section>
         <Section name="appearance" open={open}>
@@ -669,6 +671,18 @@ export function DesktopAppCard() {
         setLockOff(on);
         if (on) localStorage.setItem(LOCK_OFF_KEY, "on"); else localStorage.removeItem(LOCK_OFF_KEY);
       }} />
+    </Form.Item>
+  </Card>;
+}
+
+/** Where a channel opens, on this device (T-1046). */
+function ChannelOpeningCard() {
+  const { t } = useTranslation();
+  const [value, setValue] = useState(channelOpening);
+  return <Card title={<h2 className="bc-card-title">{t("settings.channelOpening")}</h2>}>
+    <Form.Item extra={t("settings.channelOpeningHelp")}>
+      <div role="radiogroup" aria-label={t("settings.channelOpening")}><Radio.Group value={value} onChange={(e) => { const chosen = e.target.value as ChannelOpening; setChannelOpening(chosen); setValue(chosen); }}
+        options={(["auto", "lastRead", "newest"] as const).map((option) => ({ value: option, label: t(`settings.channelOpening_${option}`) }))} /></div>
     </Form.Item>
   </Card>;
 }

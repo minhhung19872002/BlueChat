@@ -92,7 +92,7 @@ public static class PolicySettingsSchemas
                 && m.WatermarkForCameraVideoOpacity is >= MeetingPolicySettings.MinWatermarkOpacity and <= MeetingPolicySettings.MaxWatermarkOpacity
                 && m.WatermarkForScreenSharingOpacity is >= MeetingPolicySettings.MinWatermarkOpacity and <= MeetingPolicySettings.MaxWatermarkOpacity
                 && Enum.IsDefined(m.WatermarkForCameraVideoPattern) && Enum.IsDefined(m.WatermarkForScreenSharingPattern)
-                && (m.PreMeetingConsentMessage?.Length ?? 0) <= MeetingPolicySettings.MaxConsentMessage
+                && m.ConsentTextsFit()
                 && m.HiddenMeetingTemplates.Count <= MeetingPolicySettings.MaxHiddenMeetingTemplates
                 && m.HiddenMeetingTemplates.Distinct().Count() == m.HiddenMeetingTemplates.Count
                 && m.MeetingInviteLanguages.Count <= 2 && m.MeetingInviteLanguages.All(MeetingPolicySettings.InviteLanguages.Contains)

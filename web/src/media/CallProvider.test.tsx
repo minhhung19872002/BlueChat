@@ -326,6 +326,17 @@ describe("call provider", () => {
     expect(view.queryByRole("dialog", { name: "Before you join" })).toBeNull();
   });
 
+  it("shows the organisation's own title and opens the links in its message (T-1045)", async () => {
+    ticket.mockRejectedValueOnce(new ApiError(403, "meeting_consent_required", "Forbidden"));
+    consentOf.mockResolvedValue({ required: true, title: "Acme meeting terms", message: "Read the [privacy statement](https://acme.test/privacy), not [this](javascript:alert)." });
+    const view = render(<CallProvider me="me"><Starter /></CallProvider>);
+    const dialog = await view.findByRole("dialog", { name: "Acme meeting terms" });
+    const link = view.getByRole("link", { name: "privacy statement" });
+    expect([link.getAttribute("href"), link.getAttribute("rel"), link.getAttribute("target")]).toEqual(["https://acme.test/privacy", "noopener noreferrer", "_blank"]);
+    expect(view.getAllByRole("link")).toHaveLength(1);
+    expect(dialog.textContent).toContain("Read the privacy statement, not [this](javascript:alert).");
+  });
+
   it("asks whether to move the meeting here or add this device when I am in it elsewhere, and adds it muted (T-718)", async () => {
     ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 7, meetingId: "m1", elsewhere: true });
     joined = () => Promise.resolve();

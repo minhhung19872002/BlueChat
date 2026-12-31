@@ -21,6 +21,8 @@ vi.mock("../../api/meetings", async (original) => ({
 const chatFiles = vi.fn((_id: string, _images: boolean) => Promise.resolve([] as unknown[]));
 const people = vi.fn((_q: string) => Promise.resolve([{ userId: "u-cat", displayName: "Cat Tran", email: "cat@x.test" }]));
 vi.mock("../../api/client", () => ({ api: { chatFiles: (id: string, images: boolean) => chatFiles(id, images), people: (q: string) => people(q) } }));
+const publishRecording = vi.fn((_id: string, _recording: string | null) => Promise.resolve({}));
+vi.mock("../../api/townhalls", () => ({ townHallsApi: { publishRecording: (id: string, recording: string | null) => publishRecording(id, recording) } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { RecapDialog } = await import("./RecapDialog");
@@ -187,5 +189,34 @@ describe("meeting recap", () => {
     expect(await screen.findByText("The meeting has not met yet.")).toBeTruthy();
     expect(screen.getByText("No notes.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Attendance" })).toBeNull();
+  });
+});
+
+describe("publishing a town hall's recording (T-1044)", () => {
+  const withRecording = (extra: object) => ({ meetingId: "m1", title: "Weekly", conversationId: "chat-m1", rooms: [], chatMessages: 0, notes: null, questions: 0,
+    answeredQuestions: 0, polls: [], canSeeAttendance: false,
+    recordings: [{ id: "r1", callId: "c1", status: 2, startedAt: "2026-12-20T09:00:00Z", durationMs: 60000, expiresAt: null }], ...extra });
+
+  it("publishes after asking, says so, and takes it back", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    recap.mockResolvedValue(withRecording({ publishesRecording: true }) as never);
+    show();
+    const publish = await screen.findByRole("button", { name: "Publish" });
+    fireEvent.click(publish);
+    expect(publishRecording).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    recap.mockResolvedValue(withRecording({ publishesRecording: true, publishedRecordingId: "r1" }) as never);
+    fireEvent.click(publish);
+    await waitFor(() => expect(publishRecording).toHaveBeenCalledWith("m1", "r1"));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop publishing" }));
+    await waitFor(() => expect(publishRecording).toHaveBeenLastCalledWith("m1", null));
+    confirm.mockRestore();
+  });
+
+  it("offers it to no one else", async () => {
+    recap.mockResolvedValue(withRecording({}) as never);
+    show();
+    await screen.findByRole("region", { name: "Recordings" });
+    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
   });
 });

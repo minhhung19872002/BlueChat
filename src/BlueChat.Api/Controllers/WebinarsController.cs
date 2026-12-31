@@ -42,11 +42,12 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<WebinarSettingsDto>> Publish(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new PublishWebinar(meetingId), ct));
 
-    /// <summary>The Events app's Discover tab (T-863): my organisation's published webinars, and its town halls shown there (T-1042), still to come.</summary>
+    /// <summary>The Events app's Discover tab (T-863): my organisation's published webinars, and its town halls shown there (T-1042), still to come;
+    /// <paramref name="past"/>: the past town halls whose recording is published (T-1044).</summary>
     [HttpGet("events/discover")]
     [SelfGuarded("The organisation's own published webinars; the tenant filter scopes the list.")]
-    public async Task<ApiResponse<IReadOnlyList<DiscoverableEventDto>>> Discover(CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetDiscoverableEvents(), ct));
+    public async Task<ApiResponse<IReadOnlyList<DiscoverableEventDto>>> Discover(CancellationToken ct, [FromQuery] bool past = false) =>
+        ApiResponse.Ok(await mediator.Send(new GetDiscoverableEvents(past), ct));
 
     /// <summary>"Duplicate" (T-861): a new draft webinar like this one.</summary>
     [HttpPost("meetings/{meetingId:guid}/webinar/duplicate")]

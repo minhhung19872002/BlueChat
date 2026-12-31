@@ -4,7 +4,9 @@ import { useTranslation } from "react-i18next";
 import { dateFormat } from "../../format";
 import { PersonFace } from "../../presence/PersonPhoto";
 import { useNavigate } from "react-router-dom";
+import { ApiError } from "../../api/errors";
 import { meetingsApi, type Meeting } from "../../api/meetings";
+import { townHallsApi } from "../../api/townhalls";
 import { SafeHtml } from "../chat/SafeHtml";
 import { AttachmentList } from "../chat/Attachments";
 import { api } from "../../api/client";
@@ -39,6 +41,18 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
   const files = useQuery({ queryKey: ["meeting-recap-files", meeting.conversationId], queryFn: () => api.chatFiles(meeting.conversationId, false),
     retry: false });
   const queryClient = useQueryClient();
+  // A town hall's organiser publishes a recording to the people it was open to, or takes it back (T-1044).
+  const [publishFailed, setPublishFailed] = useState<string | null>(null);
+  const publish = async (recordingId: string | null) => {
+    if (recordingId && !window.confirm(t("recap.publishConfirm"))) return;
+    setPublishFailed(null);
+    try {
+      await townHallsApi.publishRecording(meeting.id, recordingId);
+      await queryClient.invalidateQueries({ queryKey: ["meeting-recap", meeting.id] });
+    } catch (e) {
+      setPublishFailed(e instanceof ApiError && e.title ? e.title : t("error.generic"));
+    }
+  };
   const [more, setMore] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   // T-878 (Microsoft Support "Recap in Microsoft Teams", read 2026-12-21): "Share the link to a recap with anyone in your org for easier
@@ -138,7 +152,11 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
           {recordings.length === 0 && <p>{t("recap.noRecordingsThen")}</p>}
           <ul>{recordings.map((rec) => <li key={rec.id}>{when.format(new Date(rec.startedAt))} · {callDuration(Math.round(rec.durationMs / 1000))}
             {" "}{rec.status === 2 ? <button type="button" onClick={() => navigate(`/recordings/${rec.id}`)}>{t("recording.watch")}</button>
-              : <span>{t(rec.status === 6 ? "recap.recordingInBin" : rec.status === 5 ? "recap.recordingDeleted" : rec.status === 4 ? "recap.recordingExpired" : rec.status === 3 ? "recap.recordingFailed" : "recap.recordingPreparing")}</span>}</li>)}</ul>
+              : <span>{t(rec.status === 6 ? "recap.recordingInBin" : rec.status === 5 ? "recap.recordingDeleted" : rec.status === 4 ? "recap.recordingExpired" : rec.status === 3 ? "recap.recordingFailed" : "recap.recordingPreparing")}</span>}
+            {r.publishedRecordingId === rec.id && <span> · {t("recap.published")}</span>}
+            {r.publishesRecording && rec.status === 2 && <button type="button" onClick={() => void publish(r.publishedRecordingId === rec.id ? null : rec.id)}>
+              {t(r.publishedRecordingId === rec.id ? "recap.unpublish" : "recap.publish")}</button>}</li>)}</ul>
+          {publishFailed && <p role="alert">{publishFailed}</p>}
         </section>}
         <section aria-label={t("recap.chat")}>
           <h3>{t("recap.chat")}</h3>

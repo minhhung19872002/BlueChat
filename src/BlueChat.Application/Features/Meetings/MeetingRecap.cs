@@ -24,7 +24,9 @@ public sealed record RecapRecordingDto(Guid Id, Guid CallId, RecordingStatus Sta
 /// </summary>
 public sealed record MeetingRecapDto(Guid MeetingId, string Title, Guid ConversationId, IReadOnlyList<RecapRoomDto> Rooms, int ChatMessages,
     MeetingNoteDto? Notes, int Questions, int AnsweredQuestions, IReadOnlyList<RecapPollDto> Polls, bool CanSeeAttendance,
-    IReadOnlyList<RecapRecordingDto>? Recordings = null, bool MoreRooms = false);
+    IReadOnlyList<RecapRecordingDto>? Recordings = null, bool MoreRooms = false,
+    // A town hall's published recording, and whether I may publish one (T-1044).
+    Guid? PublishedRecordingId = null, bool PublishesRecording = false);
 
 /// <summary><paramref name="Rooms"/>: how many of the latest times it met to list (T-880, "Load more meetings"), 1–500.</summary>
 public sealed record GetMeetingRecap(Guid MeetingId, int Rooms = GetMeetingRecap.DefaultRooms) : IRequest<MeetingRecapDto>
@@ -64,7 +66,8 @@ public sealed class GetMeetingRecapHandler(BlueChatDbContext db, ICurrentUser cu
                 .Select(r => new RecapRecordingDto(r.Id, r.CallId, r.Status, r.CreatedAt, r.DurationMs, r.ExpiresAt)).ToListAsync(ct);
         return new MeetingRecapDto(meeting.Id, meeting.Title, meeting.ConversationId, rooms, messages,
             note is null ? null : new MeetingNoteDto(note.Html, note.Text, note.Version, note.UpdatedBy, note.UpdatedAt),
-            questions?.Total ?? 0, questions?.Answered ?? 0, polls, runs && await MeetingOptionsDto.AttendanceReportAsync(policies, meeting, ct), recordings, moreRooms);
+            questions?.Total ?? 0, questions?.Answered ?? 0, polls, runs && await MeetingOptionsDto.AttendanceReportAsync(policies, meeting, ct), recordings, moreRooms,
+            meeting.PublishedRecordingId, meeting.Type == MeetingType.TownHall && meeting.OrganizerId == currentUser.UserId);
     }
 }
 

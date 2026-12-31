@@ -218,8 +218,8 @@ export const callsApi = {
   ticket: (callId: string, consent = false, companion = false) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`,
     consent || companion || inDesktopApp() ? { ...(consent ? { consent: true } : {}), ...(companion ? { companion: true } : {}),
       ...(inDesktopApp() ? { captureProtected: true } : {}) } : undefined),
-  /** Whether joining this meeting asks for consent first, and the organisation's message (T-494). */
-  consent: (callId: string) => request<{ required: boolean; message: string | null }>("GET", `/api/v1/calls/${callId}/consent`),
+  /** Whether joining this meeting asks for consent first, and the organisation's message (T-494) and title (T-1045). */
+  consent: (callId: string) => request<{ required: boolean; message: string | null; title?: string | null }>("GET", `/api/v1/calls/${callId}/consent`),
   /** Mute people (none named: everyone but me) or remove them from a meeting's room (T-164, T-165). */
   moderate: (callId: string, action: "Mute" | "Remove" | "DisableMic" | "AllowMic" | "DisableCamera" | "AllowCamera" | "BringOnScreen" | "TakeOffScreen", userIds: string[] = []) =>
     request<CallInfo>("POST", `/api/v1/calls/${callId}/moderate`, { action, userIds }),

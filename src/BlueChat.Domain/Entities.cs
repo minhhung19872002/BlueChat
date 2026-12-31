@@ -2197,6 +2197,9 @@ public sealed class Meeting : Entity
     /// starts again, as a separate recording, when the event does.</summary>
     public DateTimeOffset? EventRestartedAt { get; set; }
 
+    /// <summary>The recording of a town hall published to the people it was open to (T-1044); null: none.</summary>
+    public Guid? PublishedRecordingId { get; set; }
+
     /// <summary>An event's theming (T-337, webinars and town halls): banner and logo images (files uploaded to the event's chat) and the
     /// colour of its buttons and links, on its page and in its mails. Null: BlueChat's own.</summary>
     public Guid? BannerFileId { get; set; }

@@ -337,13 +337,15 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access,
         // channel (T-890; Microsoft Support "Start, stop, and find meeting recordings in Microsoft Teams", read 2026-12-21: who can view a
         // channel meeting's recording, "Team"; "Play, share, and download …": "Everyone who is a part of the channel will have permission
         // to edit and view the recording.").
+        var meeting = await rooms.ForChatAsync(recording.ConversationId, ct);
+        // A town hall's published recording (T-1044) is open to the organisation as the event was.
+        shared = shared || await TownHallRecordings.WatchesAsync(db, meeting, recording, currentUser.UserId, ct);
         if (!shared && !await ChannelReadsAsync(recording.ConversationId, ct))
         {
             await access.RequireAsync(recording.CallId, ct);
         }
 
         // A meeting's options may keep its recordings to the organisers or to specific people (T-372).
-        var meeting = await rooms.ForChatAsync(recording.ConversationId, ct);
         if (!shared && meeting is not null && !Organizers.WatchesRecordings(meeting, currentUser.UserId))
         {
             throw AppException.Forbidden("recording_access_forbidden");

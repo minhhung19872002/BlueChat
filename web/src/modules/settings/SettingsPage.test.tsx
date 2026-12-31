@@ -224,4 +224,14 @@ describe("settings persistence", () => {
     useSession.getState().setSettings({ ...defaultSettings, mutedApps: ["b2"] });
     expect(await screen.findAllByText("settings.calendarShow_both")).toBeTruthy();
   });
+
+  it("chooses where channels open, on this device (T-1046)", () => {
+    render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
+    const group = screen.getByRole("radiogroup", { name: "settings.channelOpening" });
+    const choose = (option: string) => fireEvent.click(group.querySelector(`input[value="${option}"]`)!);
+    choose("lastRead");
+    expect(localStorage.getItem("bc.channelOpening")).toBe("lastRead");
+    choose("auto");
+    expect(localStorage.getItem("bc.channelOpening")).toBeNull();
+  });
 });

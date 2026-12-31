@@ -11,6 +11,7 @@ import { PreJoin, type PreJoinChoice } from "../../media/PreJoin";
 import { CallPermission } from "../../api/calls";
 import { useMeetingSecret } from "../calendar/meetingSecret";
 import "../../media/calls.css";
+import { ConsentMessage } from "../../media/ConsentMessage";
 import "./GuestMeetPage.css";
 
 /** How often a waiting guest asks again (the guest has no live events). */
@@ -188,8 +189,8 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
         </section>}
       </section>}
       {step.kind === "consent" && <section aria-labelledby="bc-guest-consent">
-        <h2 id="bc-guest-consent">{t("call.consentTitle")}</h2>
-        <p className="bc-call-consent-text">{step.join.consentMessage || t("call.consentDefault")}</p>
+        <h2 id="bc-guest-consent">{step.join.consentTitle || t("call.consentTitle")}</h2>
+        <ConsentMessage text={step.join.consentMessage || t("call.consentDefault")} />
         <div className="bc-guest-actions">
           <button type="button" className="bc-primary" onClick={() => { details.current = { ...details.current, consent: true }; void ask(); }}>{t("call.consentAgree")}</button>
           <button type="button" onClick={() => { closeDevices(); setStep({ kind: "left" }); }}>{t("call.consentCancel")}</button>

@@ -69,6 +69,10 @@ export interface Meeting {
   occurrenceCancelled?: boolean;
   /** A webinar or town hall I run or present in: its event group chat is open to me (T-497). */
   eventStaff?: boolean;
+  /** This webinar's or town hall's published recording (T-1044). */
+  publishedRecordingId?: string | null;
+  /** I registered for this webinar and have a seat (T-1043). */
+  registered?: boolean;
   /** A webinar not published yet (T-860): its organiser's draft. */
   eventDraft?: boolean;
   /** The organisation's room it booked (T-511). */
@@ -318,6 +322,9 @@ export interface MeetingRecap {
   recordings?: { id: string; callId: string; status: number; startedAt: string; durationMs: number; expiresAt: string | null }[];
   /** More times it met than listed (T-880). */
   moreRooms?: boolean;
+  /** A town hall's recording published to the people it was open to, and whether I may publish one (T-1044). */
+  publishedRecordingId?: string | null;
+  publishesRecording?: boolean;
 }
 
 export interface AttendanceReport { callId: string; meetingId: string; title: string; startedAt: string; endedAt: string | null; people: Attendee[];

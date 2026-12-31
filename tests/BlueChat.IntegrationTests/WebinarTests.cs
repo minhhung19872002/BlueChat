@@ -228,11 +228,17 @@ public sealed class WebinarTests(StackFixture stack)
             .GetInt32()).Should().Be(RegistrationStatus.Pending);
         var registration = (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/registrations"))).EnumerateArray().Single();
         registration.GetProperty("name").GetString().Should().Be("Dan");
+        // Discover says where a registration stands (T-1043): Dan waits, his colleague has none.
+        async Task<JsonElement> StandingAsync(Person by) => (await DataAsync(await by.Client.GetAsync("/api/v1/events/discover"))).EnumerateArray().Single().GetProperty("myRegistration");
+        (await StandingAsync(dan)).GetInt32().Should().Be((int)RegistrationStatus.Pending);
+        (await StandingAsync(await PersonAsync(tenant, "Eva"))).ValueKind.Should().Be(JsonValueKind.Null);
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/registrations/{registration.GetProperty("id").GetGuid()}",
             new { status = (int)RegistrationStatus.Registered }));
 
         // Approved, Dan is an invitee: the webinar is in his calendar and he can open its chat.
-        (await DataAsync(await dan.Client.GetAsync($"/api/v1/meetings/{meetingId}"))).GetProperty("title").GetString().Should().Be("Town talk");
+        var his = await DataAsync(await dan.Client.GetAsync($"/api/v1/meetings/{meetingId}"));
+        (his.GetProperty("title").GetString(), his.GetProperty("registered").GetBoolean()).Should().Be(("Town talk", true));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}"))).GetProperty("registered").GetBoolean().Should().BeFalse();
 
         // Q&A leading up to the event (T-872): Dan asks before it starts, the organiser answers, both see it.
         var question = await DataAsync(await dan.Client.PostAsJsonAsync($"/api/v1/meetings/{meetingId}/questions", new { text = "Will slides be shared?" }));

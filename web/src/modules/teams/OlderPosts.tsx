@@ -1,5 +1,6 @@
 import { Component, createRef, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { opensAtLastRead } from "./channelOpening";
 
 /** Loading what is older than the posts shown (BUG-334). */
 export interface OlderPostsSource {
@@ -46,26 +47,28 @@ export function OlderPosts({ older, loaded }: { older: OlderPostsSource; loaded:
   </li>;
 }
 
-interface PlaceProps { newestFirst: boolean; className: string; children: ReactNode }
+/** `since`: the visit before this one, which may be known only after the posts are on the screen. */
+interface PlaceProps { newestFirst: boolean; since: string | null; className: string; children: ReactNode }
 interface Place { rows: [Element, number][]; atEnd: boolean; focused: boolean }
 
 /**
- * The list of posts, keeping what the person reads where it is when posts come above it. With the newest last it opens at the "New messages" line or
- * at the end, and stays at the end while the person is there.
+ * The list of posts, keeping what the person reads where it is when posts come above it. It opens at the "New messages" line or at the newest post,
+ * as the person chose (T-1046); with the newest last it stays at the end while the person is there.
  */
 export class PostList extends Component<PlaceProps> {
   private readonly list = createRef<HTMLOListElement>();
   private scroller = () => this.list.current?.closest<HTMLElement>(SCROLLER) ?? null;
 
-  private toNewest() {
+  private toOpening() {
     const scroller = this.scroller();
     if (!scroller) return;
-    if (this.props.newestFirst) { scroller.scrollTop = 0; return; }
-    const line = this.list.current?.querySelector(".bc-chat-new-line");
-    if (line) line.scrollIntoView?.({ block: "start" }); else scroller.scrollTop = scroller.scrollHeight;
+    const { newestFirst } = this.props;
+    const line = opensAtLastRead(newestFirst) ? this.list.current?.querySelector(".bc-chat-new-line") : null;
+    // With the newest on top what is unread is above the line, so it stays in view too.
+    if (line) line.scrollIntoView?.({ block: newestFirst ? "center" : "start" }); else scroller.scrollTop = newestFirst ? 0 : scroller.scrollHeight;
   }
 
-  override componentDidMount() { if (!this.props.newestFirst) this.toNewest(); }
+  override componentDidMount() { if (!this.props.newestFirst || this.props.since) this.toOpening(); }
 
   override getSnapshotBeforeUpdate(): Place | null {
     const scroller = this.scroller();
@@ -83,7 +86,7 @@ export class PostList extends Component<PlaceProps> {
   override componentDidUpdate(before: PlaceProps, _state: unknown, place: Place | null) {
     const scroller = this.scroller();
     if (!scroller || !place) return;
-    if (before.newestFirst !== this.props.newestFirst) { this.toNewest(); return; }
+    if (before.newestFirst !== this.props.newestFirst || (this.props.since && before.since !== this.props.since)) { this.toOpening(); return; }
     // The last page takes the button away: the keyboard stays with the posts.
     if (place.focused && document.activeElement === document.body) (this.list.current?.querySelector<HTMLElement>(this.props.newestFirst ? ":scope > li:last-child [id^='bc-post-msg-']" : "[id^='bc-post-msg-']"))?.focus({ preventScroll: true });
     if (place.atEnd) { scroller.scrollTop = scroller.scrollHeight; return; }

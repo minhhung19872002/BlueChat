@@ -1,6 +1,6 @@
 import { request } from "./client";
 import type { CallTicket } from "./calls";
-import type { Meeting } from "./meetings";
+import type { Meeting, MeetingRecap } from "./meetings";
 
 export interface TownHallInput {
   title: string;
@@ -27,6 +27,8 @@ export const townHallsApi = {
   preview: (meetingId: string) => request<CallTicket>("POST", `/api/v1/meetings/${meetingId}/townhall/preview`),
   /** Restarts a live town hall (T-658): attendees go back to wait for the start, organisers and presenters to the green room. */
   restart: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/townhall/restart`),
+  /** Publishes one of its recordings to the people it was open to, or takes it back (T-1044); those who watched the event get a mail. */
+  publishRecording: (meetingId: string, recordingId: string | null) => request<MeetingRecap>("PUT", `/api/v1/meetings/${meetingId}/townhall/recording`, { recordingId }),
   /** The event's group chat for organisers and presenters (T-497, webinars too); made on first use. */
   /** The town hall's polls for one of its attendees (T-811): they read none of its chat. */
   polls: (meetingId: string) => request<import("./polls").PollInfo[]>("GET", `/api/v1/meetings/${meetingId}/townhall/polls`),

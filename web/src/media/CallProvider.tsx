@@ -8,6 +8,7 @@ import { E2eeSession, GroupKeys } from "./e2ee";
 import { ApiError } from "../api/errors";
 import { meetingsApi } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
+import { ConsentMessage } from "./ConsentMessage";
 import { onConnected, onEvent } from "../realtime/gateway";
 import { CallConnection, VIDEO_TILES, type CallSnapshot } from "./callConnection";
 // The call screen (and the meeting chat, notes and editor it brings) loads when a call starts, not with every page (Phase 14).
@@ -91,7 +92,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   /** Waiting in a meeting's lobby (T-151) until someone lets me in. */
   const [lobby, setLobby] = useState<{ call: CallInfo; video: boolean; prepared?: PreJoinChoice } | null>(null);
   // A meeting that asks for consent before joining (T-494): its message, and how to go on once I agree.
-  const [consent, setConsent] = useState<{ message: string; agree: () => void; cancel: () => void } | null>(null);
+  const [consent, setConsent] = useState<{ title: string; message: string; agree: () => void; cancel: () => void } | null>(null);
   // In this call on another device already (T-718): move it here, or keep both.
   const [otherDevice, setOtherDevice] = useState<{ choose: (device: "transfer" | "add") => void; cancel: () => void } | null>(null);
   const [preJoin, setPreJoin] = useState<{ conversationId: string; title: string } | null>(null);
@@ -245,6 +246,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         // The organisation's message first; the devices stay open while I read it.
         const asked = await callsApi.consent(call.id).catch(() => null);
         setConsent({
+          title: asked?.title || t("call.consentTitle"),
           message: asked?.message || t("call.consentDefault"),
           agree: () => { setConsent(null); void joinNow(call, video, prepared, screen, true); },
           cancel: () => { setConsent(null); dropScreen(); prepared?.media.getTracks().forEach((track) => track.stop()); },
@@ -621,8 +623,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         </div>
       </div>}
       {consent && !active && <div className="bc-call-consent" role="dialog" aria-modal="true" aria-labelledby="bc-call-consent-title">
-        <h2 id="bc-call-consent-title">{t("call.consentTitle")}</h2>
-        <p className="bc-call-consent-text">{consent.message}</p>
+        <h2 id="bc-call-consent-title">{consent.title}</h2>
+        <ConsentMessage text={consent.message} />
         <div className="bc-call-controls">
           <button type="button" className="bc-call-accept" autoFocus onClick={consent.agree}>{t("call.consentAgree")}</button>
           <button type="button" onClick={consent.cancel}>{t("call.consentCancel")}</button>

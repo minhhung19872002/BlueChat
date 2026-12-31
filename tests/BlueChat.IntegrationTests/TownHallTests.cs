@@ -20,9 +20,9 @@ public sealed class TownHallTests(StackFixture stack)
 {
     private sealed record Person(HttpClient Client, Guid Id);
 
-    private async Task<Person> PersonAsync(string tenant, string name)
+    private async Task<Person> PersonAsync(string tenant, string name, string? email = null)
     {
-        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)), "en");
+        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name, email)), "en");
         return new Person(client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
     }
 
@@ -64,6 +64,94 @@ public sealed class TownHallTests(StackFixture stack)
         await SetAsync(quiet, "lobbyBypass", "Invited");
         await SetAsync(shown, "discoverable", false);
         (await SeenAsync(ann)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_organiser_publishes_a_town_halls_recording_to_the_organisation()
+    {
+        // T-1044: the organisation watches it and finds the past event in Discover; who attended gets a mail; the events policy may forbid it.
+        var tenant = "tr-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var ann = await PersonAsync(tenant, "Ann", $"ann@{tenant}.test");
+        var bea = await PersonAsync(tenant, "Bea");
+        var outsider = await PersonAsync("tr-" + Guid.NewGuid().ToString("N")[..10], "Outsider");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "Year in review", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), timeZone = "UTC",
+            presenterIds = Array.Empty<Guid>(), @public = false, discoverable = true,
+        }));
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var call = new Call { ConversationId = chat, StartedBy = org.Id, NodeId = "node-tr", EndedAt = DateTimeOffset.UtcNow };
+        var ready = new Recording { CallId = call.Id, ConversationId = chat, StartedBy = org.Id, RecorderId = "rec-0", Status = RecordingStatus.Ready, DurationMs = 1000,
+            Manifest = """{"version":1,"durationMs":1000,"streams":[]}""" };
+        var (scope, db) = stack.Db(tenantId);
+        using (scope)
+        {
+            db.Calls.Add(call);
+            db.Recordings.Add(ready);
+            db.CallAttendance.Add(new CallAttendance { CallId = call.Id, UserId = ann.Id, JoinedAt = DateTimeOffset.UtcNow.AddHours(-1), LeftAt = DateTimeOffset.UtcNow });
+            var held = await db.Meetings.SingleAsync(m => m.Id == id);
+            (held.StartAt, held.EndAt) = (DateTimeOffset.UtcNow.AddHours(-2), DateTimeOffset.UtcNow.AddHours(-1));
+            await db.SaveChangesAsync();
+        }
+
+        Task<HttpResponseMessage> PublishAsync(Person by, Guid? recording) =>
+            by.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/townhall/recording", new { recordingId = recording });
+        async Task<HttpStatusCode> WatchAsync(Person by) => (await by.Client.GetAsync($"/api/v1/recordings/{ready.Id}")).StatusCode;
+        async Task<List<JsonElement>> PastAsync(Person by) => (await DataAsync(await by.Client.GetAsync("/api/v1/events/discover?past=true"))).EnumerateArray().ToList();
+
+        // Not published: only the event's own people watch it.
+        (await WatchAsync(bea)).Should().NotBe(HttpStatusCode.OK);
+        (await PastAsync(bea)).Should().BeEmpty();
+        (await PublishAsync(bea, ready.Id)).IsSuccessStatusCode.Should().BeFalse("only its organiser publishes");
+        (await PublishAsync(org, Guid.NewGuid())).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var recap = await DataAsync(await PublishAsync(org, ready.Id));
+        (recap.GetProperty("publishedRecordingId").GetGuid(), recap.GetProperty("publishesRecording").GetBoolean()).Should().Be((ready.Id, true));
+        (await WatchAsync(bea)).Should().Be(HttpStatusCode.OK);
+        (await WatchAsync(outsider)).Should().Be(HttpStatusCode.NotFound);
+        (await PastAsync(bea)).Should().ContainSingle().Which.GetProperty("recordingId").GetGuid().Should().Be(ready.Id);
+        (await PastAsync(outsider)).Should().BeEmpty();
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}"))).GetProperty("publishedRecordingId").GetGuid().Should().Be(ready.Id);
+        // Published again, nobody is mailed twice.
+        await DataAsync(await PublishAsync(org, ready.Id));
+        var (mails, mailDb) = stack.Db(tenantId);
+        using (mails)
+        {
+            var mail = await mailDb.MeetingMails.SingleAsync(m => m.MeetingId == id && m.Method == MeetingMailMethods.Recording);
+            mail.Email.Should().Be(await mailDb.Users.Where(u => u.Id == ann.Id).Select(u => u.Email).SingleAsync());
+            mail.JoinUrl.Should().EndWith($"/recordings/{ready.Id}");
+        }
+
+        // Taken back.
+        await DataAsync(await PublishAsync(org, null));
+        (await WatchAsync(bea)).Should().NotBe(HttpStatusCode.OK);
+        (await PastAsync(bea)).Should().BeEmpty();
+
+        var (policyScope, policyDb) = stack.Db(tenantId);
+        using (policyScope)
+        {
+            var policy = new Policy { Type = PolicyType.LiveEvents, Name = "Invite-only events publish", Settings = """{"allowedTownhallTypesForRecordingPublish":"InviteOnly"}""" };
+            policyDb.Policies.Add(policy);
+            policyDb.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = org.Id, Type = PolicyType.LiveEvents });
+            await policyDb.SaveChangesAsync();
+        }
+
+        (await RefusedAsync(await PublishAsync(org, ready.Id))).Should().Be((HttpStatusCode.Forbidden, "townhall_recording_publish_off"));
+    }
+
+    [Theory]
+    [InlineData(BlueChat.Infrastructure.Policies.RecordingPublishTypes.Everyone, true, true, true)]
+    [InlineData(BlueChat.Infrastructure.Policies.RecordingPublishTypes.EveryoneInCompanyIncludingGuests, false, true, true)]
+    [InlineData(BlueChat.Infrastructure.Policies.RecordingPublishTypes.InviteOnly, false, false, true)]
+    [InlineData(BlueChat.Infrastructure.Policies.RecordingPublishTypes.None, false, false, false)]
+    public void Which_town_halls_may_publish_their_recording(BlueChat.Infrastructure.Policies.RecordingPublishTypes types, bool open, bool organisation, bool invited)
+    {
+        bool Allowed(BlueChat.Application.Features.Meetings.LobbyBypass audience) =>
+            BlueChat.Application.Features.Meetings.TownHallRecordings.PublishAllowed(types, audience);
+        (Allowed(BlueChat.Application.Features.Meetings.LobbyBypass.Everyone), Allowed(BlueChat.Application.Features.Meetings.LobbyBypass.Organization),
+            Allowed(BlueChat.Application.Features.Meetings.LobbyBypass.Invited)).Should().Be((open, organisation, invited));
     }
 
     [Fact]

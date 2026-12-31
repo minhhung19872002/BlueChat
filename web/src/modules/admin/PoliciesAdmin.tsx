@@ -11,6 +11,7 @@ import { appsApi } from "../../api/apps";
 import { botsApi } from "../../api/bots";
 import { railApps } from "../../layout/apps";
 import { DEFAULT_WATERMARK_OPACITY, Watermark } from "../../media/Watermark";
+import { ConsentMessage } from "../../media/ConsentMessage";
 
 /** The watermark settings shown with a preview under their pattern (T-759: "To set the watermark pattern or transparency, or see a preview"). */
 const WATERMARK_PREVIEWS: Record<string, string> = {
@@ -55,7 +56,11 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "installedBots", kind: "set", options: [] }],
   [PolicyType.Meeting]: [
     { key: "allowCloudRecording", kind: "bool" }, { key: "newMeetingRecordingExpirationDays", kind: "number", min: -1, max: 99999 },
-    { key: "requirePreMeetingConsent", kind: "bool" }, { key: "preMeetingConsentMessage", kind: "text", max: 1500 },
+    { key: "requirePreMeetingConsent", kind: "bool" }, { key: "preMeetingConsentTitle", kind: "text", max: 100 },
+    { key: "preMeetingConsentMessage", kind: "text", max: 1500 },
+    // T-1045: people using BlueChat in one of these languages read its own text instead.
+    { key: "preMeetingConsentTitleEnglish", kind: "text", max: 100 }, { key: "preMeetingConsentMessageEnglish", kind: "text", max: 1500 },
+    { key: "preMeetingConsentTitleVietnamese", kind: "text", max: 100 }, { key: "preMeetingConsentMessageVietnamese", kind: "text", max: 1500 },
     { key: "allowAnonymousUsersToJoinMeeting", kind: "bool" }, { key: "allowAnonymousUsersToStartMeeting", kind: "bool" }, { key: "allowMeetNow", kind: "bool" },
     { key: "allowPrivateMeetingScheduling", kind: "bool" }, { key: "allowChannelMeetingScheduling", kind: "bool" },
     { key: "autoAdmittedUsers", kind: "choice", options: ["OrganizerOnly", "InvitedUsers", "EveryoneInCompany", "Everyone"] },
@@ -124,6 +129,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "recordingForWebinar", kind: "bool" }, { key: "recordingForTownhall", kind: "bool" },
     // T-809: which webinars may publish their recording to registrants (BlueChat has no invite-only webinars).
     { key: "allowedWebinarTypesForRecordingPublish", kind: "choice", options: ["Everyone", "EveryoneInCompanyIncludingGuests", "None"] },
+    // T-1044: which town halls may; invite-only ones exist (only the invited come in).
+    { key: "allowedTownhallTypesForRecordingPublish", kind: "choice", options: ["Everyone", "EveryoneInCompanyIncludingGuests", "InviteOnly", "None"] },
     // T-811: a town hall's polls reach its attendees.
     { key: "broadcastPremiumApps", kind: "bool" },
     { key: "allowEngagementReport", kind: "choice", options: ["Enabled", "Disabled", "ForceEnabled", "ForceDisabled"] },
@@ -265,9 +272,17 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
               onChange={(e) => set(f.key, e.target.value === "" ? undefined : Number(e.target.value))} /></label>;
         }
         if (f.kind === "text") {
-          return <label key={f.key}>{label}
-            <textarea maxLength={f.max} rows={4} placeholder={t("admin.policies.platform")} value={typeof value === "string" ? value : ""}
+          const text = <label key={f.key}>{label}
+            <textarea maxLength={f.max} rows={f.max <= 200 ? 1 : 4} placeholder={t("admin.policies.platform")} value={typeof value === "string" ? value : ""}
               onChange={(e) => set(f.key, e.target.value.trim() === "" ? undefined : e.target.value)} /></label>;
+          // The message to agree to before joining as people will read it (T-1045).
+          if (!f.key.startsWith("preMeetingConsentMessage") || typeof value !== "string") return text;
+          const title = values[f.key.replace("Message", "Title")];
+          return [text, <figure key={`${f.key}-preview`} className="bc-consent-preview">
+            <strong>{typeof title === "string" ? title : t("call.consentTitle")}</strong>
+            <ConsentMessage text={value} />
+            <figcaption>{t("admin.policies.consentPreview")}</figcaption>
+          </figure>];
         }
         if (f.kind === "order") {
           // Ticked apps are pinned, in the order shown; arrows move a pinned app.

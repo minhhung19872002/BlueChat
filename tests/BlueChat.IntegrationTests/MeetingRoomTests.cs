@@ -340,14 +340,35 @@ public sealed class MeetingRoomTests(StackFixture stack)
 
         (await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 1, name = "Global",
             settings = new { requirePreMeetingConsent = true, preMeetingConsentMessage = new string('x', 1501) } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 1, name = "Global",
+        var policy = await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 1, name = "Global",
             settings = new { requirePreMeetingConsent = true, preMeetingConsentMessage = "This meeting may be recorded for compliance." } }));
         var consent = await DataAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}/consent"));
         consent.GetProperty("required").GetBoolean().Should().BeTrue();
         consent.GetProperty("message").GetString().Should().Be("This meeting may be recorded for compliance.");
 
+        consent.GetProperty("title").ValueKind.Should().Be(JsonValueKind.Null);
+
+        // T-1045: a title, and a text of its own for people using Vietnamese; the others read the default one.
+        (await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 1, name = "Global",
+            settings = new { requirePreMeetingConsent = true, preMeetingConsentMessageVietnamese = new string('x', 1501) } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await DataAsync(await admin.PutAsJsonAsync($"/api/v1/admin/policies/{policy.GetProperty("id").GetGuid()}", new { type = 1, name = "Global", settings = new { requirePreMeetingConsent = true,
+            preMeetingConsentTitle = "Terms", preMeetingConsentMessage = "Agree?", preMeetingConsentTitleVietnamese = "Điều khoản", preMeetingConsentMessageVietnamese = "Đồng ý?" } }));
+        async Task<(string?, string?)> AskedAsync(string language)
+        {
+            using var ask = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/calls/{callId}/consent");
+            ask.Headers.AcceptLanguage.ParseAdd(language);
+            var asked = await DataAsync(await an.Client.SendAsync(ask));
+            return (asked.GetProperty("title").GetString(), asked.GetProperty("message").GetString());
+        }
+
+        (await AskedAsync("vi")).Should().Be(("Điều khoản", "Đồng ý?"));
+        (await AskedAsync("en")).Should().Be(("Terms", "Agree?"));
+
         await RefusedAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null), HttpStatusCode.Forbidden, "meeting_consent_required");
         await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/ticket", new { consent = true }));
+        // Agreeing is on the audit log, once (T-1045).
+        var agreed = (await DataAsync(await admin.GetAsync("/api/v1/admin/audit?action=meeting.consent"))).EnumerateArray().ToList();
+        agreed.Should().ContainSingle().Which.GetProperty("userId").GetGuid().Should().Be(an.Id);
         // A new ticket for the same call (reconnecting) does not ask again.
         await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
     }

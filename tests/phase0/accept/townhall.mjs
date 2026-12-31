@@ -61,6 +61,24 @@ const rows = [
     const meeting = listed.find((m) => m.title === title);
     x.made.push(meeting.id);
 
+    // Discover (T-1042): B, not invited, finds it among the organisation's events; A takes it out of there in the options and puts it back.
+    const found = async () => {
+      await b.goto(`${base}/events`);
+      await b.getByRole('tab', { name: 'Khám phá' }).click();
+      const more = b.getByRole('region', { name: 'Sự kiện khác của tổ chức' });
+      await more.waitFor();
+      await b.waitForLoadState('networkidle').catch(() => undefined);
+      return more.getByRole('listitem').filter({ hasText: title });
+    };
+    await (await found()).getByRole('link', { name: 'Mở', exact: true }).waitFor({ timeout: 15000 });
+    const eventsFit = await fits(b);
+    if (!eventsFit.ok) throw new Error(`Discover scrolls sideways: ${eventsFit.scroll} > ${eventsFit.width}`);
+    const options = (await api(a, 'GET', `/api/v1/meetings/${meeting.id}/options`)).body.data;
+    if (options.discoverable !== true) throw new Error('a new town hall is not shown in Discover');
+    await api(a, 'PUT', `/api/v1/meetings/${meeting.id}/options`, { ...options, discoverable: false });
+    if (await (await found()).count() !== 0) throw new Error('Discover shows a town hall taken out of it');
+    await api(a, 'PUT', `/api/v1/meetings/${meeting.id}/options`, options);
+
     // An external presenter (T-864): A adds them on the town hall; their own link, opened without an account, leads past the lobby before the start.
     await card.getByRole('button', { name: 'Người trình bày bên ngoài', exact: true }).click();
     const outside = a.getByRole('dialog', { name: `Người trình bày bên ngoài của ${title}` });

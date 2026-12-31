@@ -77,6 +77,9 @@
 .bc-admin-reaction { inline-size: 2rem; block-size: 2rem; object-fit: contain; }
 
 /* The watermark preview in a meeting policy (T-759): a dark picture the size of a small video tile. */
+.bc-consent-preview { margin: 0; padding: 0.75rem 1rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; max-inline-size: 32rem; overflow-wrap: anywhere; }
+.bc-consent-preview p { margin: 0.4rem 0; white-space: pre-wrap; }
+.bc-consent-preview figcaption { color: var(--bc-textMuted); font-size: 0.85rem; }
 .bc-watermark-preview { margin: 0; display: grid; gap: 0.3rem; }
 .bc-watermark-preview-picture {
   position: relative;

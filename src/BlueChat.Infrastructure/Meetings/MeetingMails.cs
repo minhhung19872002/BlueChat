@@ -493,7 +493,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var when = TimeZoneInfo.ConvertTime(meeting.StartAt, TimeZoneInfo.FindSystemTimeZoneById(meeting.TimeZone)).ToString("f", culture) + " (" + meeting.TimeZone + ")";
         // The recording mail (T-654) carries the registrant's own recording link; the others point at the registration page.
         var page = mail.Method == MeetingMailMethods.Recording && mail.JoinUrl is { } own ? own : $"{settings.WebUrl}/webinar/{meeting.JoinCode}";
-        var body = template?.Body ?? L($"meetingMail.{kind}Text", meeting.Title);
+        var body = template?.Body ?? L(meeting.Type == MeetingType.TownHall ? "meetingMail.townHallRecordingText" : $"meetingMail.{kind}Text", meeting.Title);
         var text = new StringBuilder().AppendLine(subject).AppendLine(when).AppendLine().AppendLine(body).AppendLine(page).ToString();
         var html = "<p><strong>" + WebUtility.HtmlEncode(subject) + "</strong><br>" + WebUtility.HtmlEncode(when) + "</p><p>" + WebUtility.HtmlEncode(body).Replace("\n", "<br>", StringComparison.Ordinal)
             + "</p><p><a href=\"" + WebUtility.HtmlEncode(page) + "\">" + WebUtility.HtmlEncode(page) + "</a></p>";

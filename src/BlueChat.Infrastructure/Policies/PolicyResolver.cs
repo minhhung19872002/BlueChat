@@ -247,7 +247,39 @@ public sealed record MeetingPolicySettings
     /// <summary>The organisation's own wording of that message, "up to 1,500 characters"; null: BlueChat's default text.</summary>
     public string? PreMeetingConsentMessage { get; init; }
 
+    /// <summary>Its title (T-1045; the same page, updated 2026-10-02); null: BlueChat's own.</summary>
+    public string? PreMeetingConsentTitle { get; init; }
+
+    /// <summary>The title and message for people using BlueChat in English or Vietnamese (T-1045): "Participants see the consent message based on
+    /// their device language settings. If a participant's device language isn't configured in the policy, the content from the default language
+    /// is shown." The two fields above are that default.</summary>
+    public string? PreMeetingConsentTitleEnglish { get; init; }
+
+    public string? PreMeetingConsentMessageEnglish { get; init; }
+
+    public string? PreMeetingConsentTitleVietnamese { get; init; }
+
+    public string? PreMeetingConsentMessageVietnamese { get; init; }
+
     public const int MaxConsentMessage = 1500;
+
+    public const int MaxConsentTitle = 100;
+
+    public bool ConsentTextsFit() =>
+        new[] { PreMeetingConsentMessage, PreMeetingConsentMessageEnglish, PreMeetingConsentMessageVietnamese }.All(m => (m?.Length ?? 0) <= MaxConsentMessage)
+        && new[] { PreMeetingConsentTitle, PreMeetingConsentTitleEnglish, PreMeetingConsentTitleVietnamese }.All(t => (t?.Length ?? 0) <= MaxConsentTitle);
+
+    /// <summary>What someone using BlueChat in <paramref name="language"/> reads: a language with a message of its own shows its own title too.</summary>
+    public (string? Title, string? Message) ConsentFor(string language)
+    {
+        var (title, message) = language switch
+        {
+            "en" => (PreMeetingConsentTitleEnglish, PreMeetingConsentMessageEnglish),
+            "vi" => (PreMeetingConsentTitleVietnamese, PreMeetingConsentMessageVietnamese),
+            _ => (null, null),
+        };
+        return string.IsNullOrWhiteSpace(message) ? (PreMeetingConsentTitle, PreMeetingConsentMessage) : (title, message);
+    }
 
     /// <summary>Meeting templates hidden from the people of this policy (T-609). Microsoft Learn "Manage meeting templates in Microsoft
     /// Teams" (read 2026-12-15): in "Viewable templates" "select any templates that you don't want users with this policy to see, and then
@@ -728,6 +760,10 @@ public sealed record EventsPolicySettings
     /// a private webinar (the organisation) needs EveryoneInCompanyIncludingGuests or Everyone, a public one Everyone. BlueChat has no
     /// invite-only webinars, so InviteOnly publishes none.</summary>
     public RecordingPublishTypes AllowedWebinarTypesForRecordingPublish { get; init; } = RecordingPublishTypes.Everyone;
+
+    /// <summary>"AllowedTownhallTypesForRecordingPublish" (T-1044): the same for town halls; learn.microsoft.com/microsoftteams/manage-vod-publishing
+    /// (updated 2026-11-07) names Everyone as the default.</summary>
+    public RecordingPublishTypes AllowedTownhallTypesForRecordingPublish { get; init; } = RecordingPublishTypes.Everyone;
 
     /// <summary>"BroadcastPremiumApps" (T-811; Set-CsTeamsEventsPolicy, updated 2026-08-05): "whether an organizer of an event optimized for a
     /// large audience may add an app that is accessible by everyone, including attendees"; "only certain apps, such as Polls, are supported for

@@ -53,6 +53,10 @@ export interface WebinarInsights {
 export interface DiscoverableEvent { meetingId: string; title: string; startAt: string; endAt: string; joinCode: string; organizerName: string;
   /** 4 a webinar, 5 a town hall (T-1042); `live`: a town hall that has started. */
   type: number; descriptionHtml: string | null; live: boolean;
+  /** Where my registration stands (RegistrationStatus), if I have one (T-1043). */
+  myRegistration?: number | null;
+  /** A past town hall's published recording (T-1044). */
+  recordingId?: string | null;
   registrationOpen: boolean }
 
 /** One of my saved event templates (T-862): an event's details and settings without its date and time. `settings` is a webinar's,
@@ -186,6 +190,8 @@ export const webinarsApi = {
   },
   /** The Events app's Discover tab (T-863). */
   discover: () => request<DiscoverableEvent[]>("GET", "/api/v1/events/discover"),
+  /** Past town halls of my organisation whose recording is published (T-1044). */
+  discoverPast: () => request<DiscoverableEvent[]>("GET", "/api/v1/events/discover?past=true"),
   /** My saved event templates (T-862). */
   templates: () => request<EventTemplate[]>("GET", "/api/v1/me/event-templates"),
   saveTemplate: (meetingId: string, name: string, description: string, townHall = false, replaceId: string | null = null) =>

@@ -40,6 +40,25 @@ describe("policies admin", () => {
       { allowEditSentMessages: false, readReceipts: "OffForEveryone", maxChatFileMegabytes: 50 }));
   });
 
+  it("previews the consent message and saves its languages (T-1045)", async () => {
+    policies.list.mockResolvedValue([]);
+    policies.create.mockResolvedValue({});
+    show();
+    fireEvent.click(await screen.findByRole("tab", { name: "Meetings" }));
+    await waitFor(() => expect(policies.list).toHaveBeenCalledWith(1));
+    fireEvent.click(screen.getByRole("button", { name: "New policy" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Terms" } });
+    expect(screen.queryByText("What people see before they join")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Consent title for people using Vietnamese"), { target: { value: "Điều khoản" } });
+    fireEvent.change(screen.getByLabelText("Consent message for people using Vietnamese"), { target: { value: "Đọc [chính sách](https://acme.test/p)." } });
+    const preview = screen.getByText("What people see before they join").closest("figure")!;
+    expect(preview.textContent).toContain("Điều khoảnĐọc chính sách.");
+    expect(within(preview).getByRole("link", { name: "chính sách" }).getAttribute("href")).toBe("https://acme.test/p");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(policies.create).toHaveBeenCalledWith(1, "Terms", { preMeetingConsentTitleVietnamese: "Điều khoản",
+      preMeetingConsentMessageVietnamese: "Đọc [chính sách](https://acme.test/p)." }));
+  });
+
   it("turns external chat off for some people with an external access policy (T-239)", async () => {
     policies.list.mockResolvedValue([]);
     policies.create.mockResolvedValue({});

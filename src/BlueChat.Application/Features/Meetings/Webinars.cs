@@ -831,9 +831,10 @@ public sealed class ExportWebinarRegistrationsHandler(BlueChatDbContext db, IMed
     }
 }
 
-/// <summary>An event of my organisation to discover (T-863, T-1042). <paramref name="Live"/>: a town hall that has started.</summary>
+/// <summary>An event of my organisation to discover (T-863, T-1042). <paramref name="Live"/>: a town hall that has started.
+/// <paramref name="MyRegistration"/>: where my registration stands, if I have one (T-1043).</summary>
 public sealed record DiscoverableEventDto(Guid MeetingId, string Title, DateTimeOffset StartAt, DateTimeOffset EndAt, string JoinCode, string OrganizerName,
-    bool RegistrationOpen, MeetingType Type, string? DescriptionHtml, bool Live);
+    bool RegistrationOpen, MeetingType Type, string? DescriptionHtml, bool Live, RegistrationStatus? MyRegistration, Guid? RecordingId = null);
 
 /// <summary>
 /// The Events app's Discover tab (T-863; Microsoft Support "Get started with the Microsoft Teams Events app", read 2026-12-21: "In the Discover
@@ -841,9 +842,10 @@ public sealed record DiscoverableEventDto(Guid MeetingId, string Title, DateTime
 /// not ended, soonest first, whether or not I am invited; anyone in the organisation may register for them (public and private alike).
 /// Drafts (T-860) and those whose organisers do not show them there (T-1042) are left out. Town halls too (T-1042; "Discover events in the Microsoft Teams Events app", read 2026-12-31: "Find and register
 /// for events you're eligible to attend."): those whose organisers show them there and that let the whole organisation in; not for guests. At
-/// most 100.
+/// most 100. <paramref name="Past"/> (T-1044; Microsoft Support "Recap and manage past events in the Microsoft Teams Events app", read
+/// 2026-12-31: Discover, "Catch up on past events"): instead the latest past town halls shown there whose recording is published.
 /// </summary>
-public sealed record GetDiscoverableEvents : IRequest<IReadOnlyList<DiscoverableEventDto>>;
+public sealed record GetDiscoverableEvents(bool Past = false) : IRequest<IReadOnlyList<DiscoverableEventDto>>;
 
 public sealed class GetDiscoverableEventsHandler(BlueChatDbContext db, TimeProvider clock, ICurrentUser user) : IRequestHandler<GetDiscoverableEvents, IReadOnlyList<DiscoverableEventDto>>
 {
@@ -854,6 +856,11 @@ public sealed class GetDiscoverableEventsHandler(BlueChatDbContext db, TimeProvi
     {
         var now = clock.GetUtcNow();
         var guest = await BlueChat.Application.Features.People.GuestRules.IsGuestAsync(db, user, ct);
+        if (request.Past)
+        {
+            return guest ? [] : await PastAsync(now, ct);
+        }
+
         var coming = db.Meetings.AsNoTracking().Where(m => m.CancelledAt == null && m.EndAt > now);
         var webinars = await (from m in coming
                               join w in db.Webinars.AsNoTracking() on m.Id equals w.MeetingId
@@ -867,9 +874,26 @@ public sealed class GetDiscoverableEventsHandler(BlueChatDbContext db, TimeProvi
             .OrderBy(f => f.Meeting.StartAt).Take(100).ToList();
         var organizerIds = found.Select(f => f.Meeting.OrganizerId).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => organizerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        var ids = found.Select(f => f.Meeting.Id).ToList();
+        var mine = (await db.WebinarRegistrations.AsNoTracking().Where(r => ids.Contains(r.MeetingId) && r.UserId == user.UserId && !r.Presenter
+                && r.Status != RegistrationStatus.Cancelled).OrderBy(r => r.CreatedAt).Select(r => new { r.MeetingId, r.Status }).ToListAsync(ct))
+            .GroupBy(r => r.MeetingId).ToDictionary(g => g.Key, g => (RegistrationStatus?)g.Last().Status);
         return found.Select(f => new DiscoverableEventDto(f.Meeting.Id, f.Meeting.Title, f.Meeting.StartAt, f.Meeting.EndAt, f.Meeting.JoinCode,
             names.GetValueOrDefault(f.Meeting.OrganizerId, ""), f.Open, f.Meeting.Type, f.Meeting.DescriptionHtml,
-            f.Meeting.Type == MeetingType.TownHall && f.Meeting.EventStartedAt is not null)).ToList();
+            f.Meeting.Type == MeetingType.TownHall && f.Meeting.EventStartedAt is not null, mine.GetValueOrDefault(f.Meeting.Id))).ToList();
+    }
+
+    private async Task<IReadOnlyList<DiscoverableEventDto>> PastAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var past = (await (from m in db.Meetings.AsNoTracking()
+                           join u in db.Users.AsNoTracking() on m.OrganizerId equals u.Id
+                           where m.CancelledAt == null && m.EndAt <= now && m.Type == MeetingType.TownHall && EF.Functions.JsonContains(m.Options, Shown)
+                               && db.Recordings.Any(r => r.Id == m.PublishedRecordingId && r.Status == RecordingStatus.Ready)
+                           orderby m.StartAt descending
+                           select new { Meeting = m, u.DisplayName }).Take(100).ToListAsync(ct))
+            .Where(p => MeetingOptionsDto.Read(p.Meeting.Options).LobbyBypass is LobbyBypass.Organization or LobbyBypass.Everyone);
+        return past.Select(p => new DiscoverableEventDto(p.Meeting.Id, p.Meeting.Title, p.Meeting.StartAt, p.Meeting.EndAt, p.Meeting.JoinCode, p.DisplayName ?? "",
+            false, p.Meeting.Type, p.Meeting.DescriptionHtml, false, null, p.Meeting.PublishedRecordingId)).ToList();
     }
 }
 
