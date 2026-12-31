@@ -26,6 +26,7 @@ import { MeetingLabelsAdmin } from "./MeetingLabelsAdmin";
 import { TeamLabelsAdmin } from "./TeamLabelsAdmin";
 import { MeetingTemplatesAdmin } from "./MeetingTemplatesAdmin";
 import { RoomsAdmin } from "./RoomsAdmin";
+import { DesksAdmin } from "./DesksAdmin";
 import "./AdminPage.css";
 
 /** Admin (spec §10.2): what the signed-in person's permissions allow; the rest arrives in its phase (spec §14). */
@@ -63,6 +64,7 @@ export default function AdminPage() {
     { group: "meetings", key: "meetingLabels", show: policies, view: <MeetingLabelsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} /> },
     { group: "meetings", key: "meetingTemplates", show: policies, view: <MeetingTemplatesAdmin canEdit={permissions.includes("chat.admin.policies.edit")} /> },
     { group: "meetings", key: "rooms", show: policies, view: <RoomsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} /> },
+    { group: "meetings", key: "desks", show: policies, view: <DesksAdmin canEdit={permissions.includes("chat.admin.policies.edit")} /> },
     { group: "reportsGroup", key: "usage", show: reports, view: <UsageAdmin /> },
     { group: "reportsGroup", key: "teamUsage", show: reports, view: <TeamUsageAdmin /> },
     { group: "reportsGroup", key: "monitor", show: reports, view: <CallMonitorAdmin /> },

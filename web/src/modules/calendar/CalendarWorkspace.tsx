@@ -7,12 +7,13 @@ import { dateTimeFormat } from "../../dateFormats";
 import { useCalls } from "../../media/CallProvider";
 import { myWorkDays, watchMyPresence } from "../../presence/myPresence";
 import { MEETING_CATEGORIES, MeetingResponse, meetingsApi, type Meeting, recapMeeting } from "../../api/meetings";
+import { desksApi } from "../../api/desks";
 import { holidaysApi, holidaysOn } from "../../api/holidays";
 import { localeWeekStart } from "../../format";
 import { describeRepeat } from "./repeat";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
-import { addDays, civilDayOf, civilToday, isWorkday, sameDay, startOfWeek, zonedInstant, addMonths, monthGrid } from "./calendarDates";
+import { addDays, civilDayOf, civilToday, isWorkday, sameDay, startOfWeek, zonedInstant, addMonths, monthGrid, clockValue, minuteOfDay } from "./calendarDates";
 import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
 import { BreakoutPanel } from "../../media/BreakoutPanel";
 import { ForwardMeetingDialog } from "./ForwardMeetingDialog";
@@ -26,6 +27,7 @@ import { CopyMeetingLink } from "./CopyMeetingLink";
 import { MeetingJoinInfoButton } from "./MeetingJoinInfo";
 import { MeetingDetails } from "./MeetingDetails";
 import { ProposedTimes, ProposeTime } from "./ProposedTimes";
+import { DeskDialog } from "./DeskDialog";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { MeetNowDialog } from "./MeetNowDialog";
 import { JoinByIdDialog } from "./JoinByIdDialog";
@@ -104,6 +106,10 @@ export function CalendarWorkspace() {
   const setShowHolidays = (on: boolean) => { setShowHolidaysState(on); localStorage.setItem("bc.calendar.holidays", on ? "1" : "0"); };
   const holidays = useQuery({ queryKey: ["holidays"], queryFn: holidaysApi.list, staleTime: 3_600_000, enabled: showHolidays });
   const holidaysOf = (day: Date) => showHolidays ? holidaysOn(holidays.data, day) : [];
+  // My desk reservations (T-1047), shown with the day as holidays are, unless I hide them.
+  const [reservingDesk, setReservingDesk] = useState(false);
+  const [showDesks, setShowDesksState] = useState(() => localStorage.getItem("bc.calendar.desks") !== "0");
+  const setShowDesks = (on: boolean) => { setShowDesksState(on); localStorage.setItem("bc.calendar.desks", on ? "1" : "0"); };
   const setNavPane = (on: boolean) => { setNavPaneState(on); localStorage.setItem("bc.calendar.navPane", on ? "1" : "0"); };
   // A run of two to seven days from a chosen first day (T-398; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read
   // 2026-12-14: "Show 1 day … Show 7 days in the calendar." Alt+1 … Alt+7; "Switch to three-day view." Alt+3).
@@ -350,6 +356,12 @@ export function CalendarWorkspace() {
   const blocksOf = (calendars: ShownCalendar[]) => (day: Date): OtherBlock[] => calendars.flatMap((c) => c.events.filter((e) => covers(e, day)).map((e) => (
     { key: eventKey(c.userId, e), userId: c.userId, owner: c.displayName, tone: c.tone, title: e.title ?? t("calendar.otherBusy"), startAt: e.startAt, endAt: e.endAt, allDay: e.allDay })));
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["meetings"] });
+  const deskSpan = { from: range.from.toISOString(), to: range.to.toISOString() };
+  const myDesks = useQuery({ queryKey: ["desk-reservations", deskSpan.from, deskSpan.to], queryFn: () => desksApi.mine(deskSpan.from, deskSpan.to), enabled: !isGuest && showDesks });
+  const clockAt = (iso: string) => clockValue(minuteOfDay(new Date(iso), timeZone));
+  const dayNotes = (day: Date) => [...holidaysOf(day), ...(showDesks ? myDesks.data ?? [] : [])
+    .filter((r) => new Date(r.startAt) < zonedInstant(addDays(day, 1), 0, timeZone) && new Date(r.endAt) > zonedInstant(day, 0, timeZone))
+    .map((r) => t("desk.onCalendar", { name: r.deskName, from: clockAt(r.startAt), to: clockAt(r.endAt) }))];
   // An invitation, a new time, an answer or a cancellation shows without leaving the calendar (BUG-199).
   useEffect(() => onEvent((event) => {
     if (event.type === "meeting.changed") void queryClient.invalidateQueries({ queryKey: ["meetings"] });
@@ -420,7 +432,7 @@ export function CalendarWorkspace() {
 
   const dayHeads = shown.map((day) => {
       const count = onDay(day).filter((m) => !m.cancelled).length;
-      return <button key={day.toISOString()} type="button" className={sameDay(day, selection) ? "is-selected" : ""} aria-label={[count > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count }) : fullDate(day), ...holidaysOf(day)].join(", ")} aria-pressed={sameDay(day, selection)} onClick={() => setSelection(day)}><span>{format(day, { weekday: "short" })}</span><strong>{format(day, { day: "numeric" })}</strong>{holidaysOf(day).map((name) => <span key={name} className="bc-calendar-holiday">{name}</span>)}{sameDay(day, today) && <span className="bc-calendar-today">{t("calendar.today")}</span>}{count > 0 && <span className="bc-calendar-count" aria-hidden="true">{count}</span>}</button>;
+      return <button key={day.toISOString()} type="button" className={sameDay(day, selection) ? "is-selected" : ""} aria-label={[count > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count }) : fullDate(day), ...dayNotes(day)].join(", ")} aria-pressed={sameDay(day, selection)} onClick={() => setSelection(day)}><span>{format(day, { weekday: "short" })}</span><strong>{format(day, { day: "numeric" })}</strong>{dayNotes(day).map((name) => <span key={name} className="bc-calendar-holiday">{name}</span>)}{sameDay(day, today) && <span className="bc-calendar-today">{t("calendar.today")}</span>}{count > 0 && <span className="bc-calendar-count" aria-hidden="true">{count}</span>}</button>;
     });
   // The grid of the days shown; searching and the month have their own lists.
   const onGrid = timeline && !searching && view !== "month";
@@ -441,6 +453,7 @@ export function CalendarWorkspace() {
             {policy?.webinars !== false && <button type="button" className="bc-narrow-extra" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>}
             {policy?.townHalls !== false && <button type="button" className="bc-narrow-extra" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>}
             {policy?.scheduleMeetings !== false && <button type="button" className="bc-narrow-extra" onClick={() => setManagingTemplates(true)}>{t("meetingTemplates.yours")}</button>}
+            <button type="button" className="bc-narrow-extra" onClick={() => setReservingDesk(true)}>{t("desk.title")}</button>
           </>}
           <button type="button" className="bc-narrow-extra" onClick={() => setJoiningById(true)}>{t("meeting.joinById")}</button>
           <button type="button" className="bc-narrow-extra" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
@@ -501,10 +514,11 @@ export function CalendarWorkspace() {
         {navPane && <MiniMonth selection={selection} today={today} firstDay={firstDay} onPick={setSelection}>
           <fieldset className="bc-minimonth-calendars"><legend>{t("calendar.myCalendars")}</legend>
             <label><input type="checkbox" checked={showHolidays} onChange={(e) => setShowHolidays(e.target.checked)} />{t("calendar.holidays")}</label>
+            {!isGuest && <label><input type="checkbox" checked={showDesks} onChange={(e) => setShowDesks(e.target.checked)} />{t("desk.calendar")}</label>}
           </fieldset>
         </MiniMonth>}
         <div className="bc-calendar-range"><div><h2>{view === "month" ? format(selection, { month: "long", year: "numeric" })
-          : view === "day" ? <>{fullDate(selection)}{holidaysOf(selection).map((name) => <span key={name} className="bc-calendar-holiday">{name}</span>)}</>
+          : view === "day" ? <>{fullDate(selection)}{dayNotes(selection).map((name) => <span key={name} className="bc-calendar-holiday">{name}</span>)}</>
           : <>{format(shown[0]!, { day: "numeric", month: "long" })} – {format(shown[shown.length - 1]!, { day: "numeric", month: "long", year: "numeric" })}</>}</h2>
           <p>{t("calendar.timeZone", { zone: timeZone })}</p></div>
           {!searching && view !== "month" && <div className="bc-calendar-timeline-controls">
@@ -515,7 +529,7 @@ export function CalendarWorkspace() {
           </div>}
         </div>
         {view === "month" ? <SideBySide names={besideNames}>
-          <MonthView {...month} holidaysOf={holidaysOf} entriesOn={(day) => [...onDay(day).filter((m) => !m.cancelled).map((m) => (
+          <MonthView {...month} holidaysOf={dayNotes} entriesOn={(day) => [...onDay(day).filter((m) => !m.cancelled).map((m) => (
             { key: `${m.id}-${m.startAt}`, startAt: m.startAt, allDay: m.allDay, title: m.title })), ...(beside.split ? [] : blocksOf(beside.calendars)(day))]} />
           {beside.split && beside.calendars.map((c) => <MonthView key={c.userId} {...month} name={c.displayName} holidaysOf={() => []} entriesOn={blocksOf([c])} />)}
         </SideBySide> : view === "day" || onGrid ? null : <div className="bc-calendar-days" role="group" aria-label={t("calendar.chooseDay")}>
@@ -540,7 +554,7 @@ export function CalendarWorkspace() {
           {/* The day view's heading already names the day. */}
           {searching ? <div className="bc-calendar-agenda-title"><div><span>{t("calendar.searchResults")}</span><h3>{t("calendar.searchFor", { query: query.trim() })}</h3></div></div>
             : view !== "day" && <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3>
-              {holidaysOf(selection).map((name) => <p key={name} className="bc-calendar-holiday">{name}</p>)}</div></div>}
+              {dayNotes(selection).map((name) => <p key={name} className="bc-calendar-holiday">{name}</p>)}</div></div>}
           {notice && <p className="bc-calendar-unavailable" role="alert">{notice}
             {deniedRecap && <RequestRecapAccess meetingId={deniedRecap} />}
             <button type="button" onClick={() => { setNotice(null); setDeniedRecap(null); }}>{t("call.dismiss")}</button></p>}
@@ -699,6 +713,7 @@ export function CalendarWorkspace() {
       {presentersOf && <TownHallPresentersDialog meeting={presentersOf} onClose={() => setPresentersOf(null)} />}
       {registrationsOf && <RegistrationsDialog meeting={registrationsOf} onClose={() => setRegistrationsOf(null)} />}
       {themingOf && <EventThemingDialog meeting={themingOf} onClose={() => setThemingOf(null)} />}
+      {reservingDesk && <DeskDialog day={selection} timeZone={timeZone} onClose={() => setReservingDesk(false)} />}
       {creatingTownHall && <NewTownHallDialog day={selection} timeZone={timeZone} onClose={() => setCreatingTownHall(false)} onCreated={refresh} />}
       {creatingWebinar && <NewWebinarDialog day={selection} timeZone={timeZone} onClose={() => setCreatingWebinar(false)} onCreated={refresh} />}
       {meetingNow && <MeetNowDialog timeZone={timeZone} onClose={() => setMeetingNow(false)} onCreated={refresh}

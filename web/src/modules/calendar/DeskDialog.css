@@ -1,0 +1,7 @@
+.bc-desk-when { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.bc-desk-when label { flex: 1 1 8rem; min-inline-size: 0; }
+.bc-desk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.bc-desk-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
+.bc-desk-list li > span:first-child { display: grid; flex: 1 1 10rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.bc-desk-list li > span:first-child > span, .bc-desk-state { color: var(--bc-textMuted); font-size: 0.9rem; }
+.bc-desk-list.is-choice { max-block-size: 21rem; overflow-y: auto; }

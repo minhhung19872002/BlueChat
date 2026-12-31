@@ -23,6 +23,9 @@ export const USUAL_WORK_DAYS = 0b0111110;
 /** The days I work (T-482), as last answered. */
 export const myWorkDays = (): number => mine?.workDays || USUAL_WORK_DAYS;
 
+/** When I start and stop work, in minutes after midnight, as last answered; 8:00 to 17:00 until I set them. */
+export const myWorkHours = (): [start: number, end: number] => [mine?.workStartMinute ?? 8 * 60, mine?.workEndMinute ?? 17 * 60];
+
 /**
  * Do not disturb (T-891): "they still receive chat messages, but banner notifications aren't displayed"; people on my priority access list
  * still come through (Microsoft Learn presence-admins, updated 2026-12-09, read 2026-12-22). Set by hand, or by sharing my screen (T-892).

@@ -2237,6 +2237,52 @@ public sealed class BookableRoom : Entity
     public int? Capacity { get; set; }
 }
 
+/// <summary>How a desk is used (T-1047).</summary>
+public enum DeskMode
+{
+    Reservable,
+
+    /// <summary>For whoever comes first; not reserved in advance.</summary>
+    DropIn,
+
+    /// <summary>One person's.</summary>
+    Assigned,
+    Unavailable,
+}
+
+/// <summary>meeting.desks: a desk of the organisation, or a pool of several seats (T-1047), with its place in a building.</summary>
+public sealed class Desk : Entity
+{
+    public required string Name { get; set; }
+
+    public string? Building { get; set; }
+
+    public string? Floor { get; set; }
+
+    public string? Section { get; set; }
+
+    /// <summary>What it has, in words ("two screens, height-adjustable").</summary>
+    public string? Features { get; set; }
+
+    public DeskMode Mode { get; set; }
+
+    public Guid? AssignedTo { get; set; }
+
+    public int Seats { get; set; } = 1;
+}
+
+/// <summary>meeting.desk_reservations: one seat at a desk, one person's from a time to another (T-1047).</summary>
+public sealed class DeskReservation : Entity
+{
+    public Guid DeskId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public DateTimeOffset StartAt { get; set; }
+
+    public DateTimeOffset EndAt { get; set; }
+}
+
 public enum MeetingResponse
 {
     None,
